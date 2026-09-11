@@ -1,0 +1,49 @@
+# Base configuration for SentinelKWS.
+#
+# Values here are defaults for machinery, not measured results. Any number that
+# appears in the README must come from a committed file under results/.
+
+data:
+  root: data/speech_commands_v0.02
+  sample_rate: 16000
+  clip_seconds: 1.0
+  seed: 0
+  # 25 non-target words against 10 targets makes _unknown_ ~70% of the corpus if
+  # left alone, and the model learns to answer "unknown" to everything.
+  unknown_ratio: 0.1
+  silence_ratio: 0.1
+
+features:
+  n_fft: 512
+  hop_length: 160      # 10 ms at 16 kHz
+  win_length: 400      # 25 ms at 16 kHz
+  n_mels: 40
+  f_min: 20
+  f_max: 7600
+
+augment:
+  time_shift_ms: 100
+  noise_prob: 0.8
+  snr_db_range: [0, 20]
+
+model:
+  name: dscnn
+
+train:
+  epochs: 30
+  batch_size: 128
+  lr: 1.0e-3
+  scheduler: cosine
+  label_smoothing: 0.1
+  seeds: [0, 1, 2]
+
+eval:
+  # null is the clean condition; the sweep scales noise only, never the signal.
+  snr_db_sweep: [null, 20, 15, 10, 5, 0, -5]
+
+stream:
+  window_seconds: 1.0
+  hop_seconds: 0.1
+  smoothing_windows: 5
+  threshold: 0.85
+  cooldown_seconds: 1.0

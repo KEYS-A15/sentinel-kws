@@ -1,0 +1,29 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Virtual environments
+.venv/
+
+# Data and artifacts that are large, regenerable, or licensed elsewhere
+data/
+checkpoints/
+recordings/
+*.pt
+*.onnx
+*.engine
+
+# DO NOT add *.md or *.toml here. The previous incarnation of this repo ignored
+# both, which is why it shipped with no README and no pyproject.toml.
+# results/*.json is tracked on purpose: it is the evidence behind every number
+# published in the README. A number without a committed results file is not a
+# result.

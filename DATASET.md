@@ -1,0 +1,100 @@
+# Dataset
+
+## Citation
+
+> Warden, P. (2018). *Speech Commands: A Dataset for Limited-Vocabulary Speech
+> Recognition.* arXiv:1804.03209.
+
+Licensed **CC-BY 4.0**. This repository ships no audio; `data/` is gitignored and
+the archive is downloaded by the user. Version used: **v0.02** (105,829 one-second
+clips, 35 words, plus a `_background_noise_` directory).
+
+## Class scheme
+
+Twelve classes, in this fixed order:
+
+```
+yes no up down left right on off stop go _unknown_ _silence_
+```
+
+The ten target words are the canonical Speech Commands 12-class task. Every one of
+the remaining 25 recorded words (`bed`, `bird`, `cat`, `dog`, `happy`, `house`,
+`marvin`, `sheila`, `tree`, `wow`, the digits, and the v0.02 additions `backward`,
+`follow`, `forward`, `learn`, `visual`) maps to `_unknown_`.
+
+`_silence_` is synthesised from the background recordings at low random gain — not
+from digital zero. Silence in this dataset is quiet room tone. A model trained on
+zeros learns that "not-zero" means "command", and then classifies any faint noise
+in a real room as a keyword.
+
+### Unknown subsampling
+
+25 non-target words against 10 targets means `_unknown_` is roughly 70% of the
+clips if left alone, and the cheapest way to minimise the loss is to answer
+"unknown" to everything. Unknown is therefore subsampled to approximately 10% of
+each split (`data.unknown_ratio` in `configs/base.yaml`).
+
+Subsampling happens **within an already-built split**, so it can never move a clip
+across a split boundary. The seed controls this subsampling and nothing else: the
+set of target-word clips in a split is identical across seeds, which is what makes
+a multi-seed run a measurement of training variance rather than of split variance.
+
+## Split policy
+
+Splits come from the two files shipped with the archive, `validation_list.txt` and
+`testing_list.txt`. Everything not listed in either is training data.
+
+Those lists are not arbitrary. They partition clips by a hash of the **speaker id**
+— the filename segment before `_nohash_`, e.g. `0a7c2a8d` in
+`yes/0a7c2a8d_nohash_0.wav`. This matters because speakers contributed many
+utterances each:
+
+> A random split, even a seeded one, puts the same voice in train and test. The
+> model then gets credit for recognising a voice rather than a word. Reported
+> accuracy rises by several points and the model degrades on deployment, where
+> every speaker is unseen.
+
+`splits.py` enforces the property rather than trusting it: it asserts that no
+speaker id appears in more than one split, and raises on any filename it cannot
+parse a speaker id from. Guessing a speaker id would silently defeat the check.
+
+Hash-based assignment also means adding clips later does not reshuffle existing
+ones.
+
+## Background noise partition
+
+`_background_noise_` contains six long recordings (`doing_the_dishes`,
+`dude_miaowing`, `exercise_bike`, `pink_noise`, `running_tap`,
+`white_noise`). They are partitioned **by file** across train/val/test, so the
+noise mixed into a validation clip was never mixed into a training clip. Otherwise
+noise robustness measures memorisation of six specific recordings.
+
+The partition is deterministic and **independent of file order**: assignment comes
+from a hash of the filename, so adding a seventh recording does not reshuffle the
+first six. Every split is guaranteed at least one recording; this is a tested
+invariant.
+
+### What six files cannot support
+
+Six recordings — two of which are synthetic noise generators — are a thin basis for
+any claim about noise robustness. The in-repo SNR sweep is an internal regression
+check, not a robustness headline.
+
+**Headline noise-robustness numbers belong on an external corpus**: MUSAN, DEMAND
+or WHAM!. Whichever is used must be named, with its version, in the `results/`
+JSON that backs the number.
+
+## What this dataset cannot support
+
+- **No accent, dialect, gender, age or regional claims.** Speech Commands ships no
+  demographic labels of any kind. Speaker ids are opaque hashes. Any such claim
+  would be unfalsifiable from this data, so this project makes none.
+- **No far-field or reverberation claims.** Clips were collected through consumer
+  microphones at close range with no controlled room impulse responses.
+- **No open-set vocabulary claims.** `_unknown_` covers 25 recorded words. It is
+  not a model of arbitrary speech, so the in-domain unknown rejection rate says
+  little about rejection of continuous conversation.
+- **No conclusions about false activations from the test split.** The test split is
+  one-second clips. A false-activation rate is a property of continuous audio and
+  is measured separately, on long non-command recordings, reported with the
+  measurement duration and a confidence interval.

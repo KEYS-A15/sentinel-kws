@@ -1,0 +1,52 @@
+[project]
+name = "sentinel-kws"
+version = "0.1.0"
+description = "Streaming keyword spotting on Google Speech Commands v0.02 with a measured false-activation rate."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Shrey Gajjar", email = "shreydotgajjar@gmail.com" }]
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.2", "torchaudio>=2.2", "tqdm>=4.66"]
+onnx = ["onnx>=1.15", "onnxruntime>=1.17"]
+mic = ["sounddevice>=0.4.6"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6"]
+
+[project.scripts]
+sentinel = "sentinel_kws.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sentinel_kws"]
+
+# torch/torchaudio default to CUDA wheels on PyPI, which drag in several GB of
+# nvidia-* packages. This project is CPU-first by design (see CLAUDE.md), so the
+# train extra is pinned to the CPU index explicitly.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchaudio = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 95
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
