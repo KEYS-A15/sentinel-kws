@@ -1,0 +1,324 @@
+"""Windowing and the trigger state machine.
+
+This module owns no model, no microphone and no clock. Posteriors and timestamps
+come in as arguments; detections come out. That is deliberate and it is the
+reason the module exists separately:
+
+    An offline replay of a recorded file exercises the identical code path as
+    the live daemon, so the false-activation rate measured offline is the rate
+    the daemon actually has.
+
+A trigger policy embedded in the daemon could only be measured by running the
+daemon, in real time, with a microphone attached — which means it would not be
+measured.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from dataclasses import dataclass, field
+from statistics import NormalDist
+
+import numpy as np
+
+from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, NUM_CLASSES
+
+#: Tolerance on the posterior sum. Loose enough for float32 softmax output,
+#: tight enough that logits (which sum to anything) are rejected.
+_POSTERIOR_SUM_TOLERANCE = 1e-3
+
+_SECONDS_PER_HOUR = 3600.0
+
+
+@dataclass(frozen=True)
+class StreamConfig:
+    """Windowing and trigger parameters.
+
+    Frozen: the configuration that produced a false-activation number is part of
+    the number, and a policy whose threshold can be edited mid-run has no single
+    threshold to report.
+    """
+
+    sample_rate: int = 16000
+    window_seconds: float = 1.0
+    hop_seconds: float = 0.1
+    smoothing_windows: int = 5
+    threshold: float = 0.85
+    cooldown_seconds: float = 1.0
+    #: Classes that can never fire. _unknown_ and _silence_ describe the absence
+    #: of a command; a confident _unknown_ is a rejection, not an activation.
+    muted_indices: frozenset[int] = field(default=NON_COMMAND_INDICES)
+
+    def __post_init__(self) -> None:
+        if self.sample_rate <= 0:
+            raise ValueError(f"sample_rate must be positive, got {self.sample_rate}")
+        if self.window_seconds <= 0:
+            raise ValueError(f"window_seconds must be positive, got {self.window_seconds}")
+        if self.hop_seconds <= 0:
+            raise ValueError(f"hop_seconds must be positive, got {self.hop_seconds}")
+        if self.hop_seconds > self.window_seconds:
+            # A hop larger than the window skips audio entirely, so a word can
+            # fall between two windows and never be scored.
+            raise ValueError(
+                f"hop_seconds ({self.hop_seconds}) must not exceed window_seconds "
+                f"({self.window_seconds}): a larger hop leaves gaps in the stream"
+            )
+        if not 0.0 < self.threshold <= 1.0:
+            raise ValueError(f"threshold must be in (0, 1], got {self.threshold}")
+        if self.smoothing_windows < 1:
+            raise ValueError(
+                f"smoothing_windows must be at least 1, got {self.smoothing_windows}"
+            )
+        if self.cooldown_seconds < 0:
+            raise ValueError(
+                f"cooldown_seconds must be non-negative, got {self.cooldown_seconds}"
+            )
+        object.__setattr__(self, "muted_indices", frozenset(self.muted_indices))
+        for index in self.muted_indices:
+            if not 0 <= index < NUM_CLASSES:
+                raise ValueError(f"muted class index {index} out of range")
+
+    @property
+    def window_samples(self) -> int:
+        return int(round(self.window_seconds * self.sample_rate))
+
+    @property
+    def hop_samples(self) -> int:
+        return int(round(self.hop_seconds * self.sample_rate))
+
+
+@dataclass(frozen=True)
+class Detection:
+    """One firing of the trigger."""
+
+    index: int
+    label: str
+    score: float
+    timestamp: float
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "index": self.index,
+            "label": self.label,
+            "score": self.score,
+            "timestamp": self.timestamp,
+        }
+
+
+class TriggerPolicy:
+    """Posterior smoothing, thresholding and a refractory period.
+
+    Feed it one posterior vector per window, in order, with the timestamp of that
+    window. It returns a :class:`Detection` when the policy fires and ``None``
+    otherwise.
+    """
+
+    def __init__(self, config: StreamConfig | None = None) -> None:
+        self._config = config if config is not None else StreamConfig()
+        self._history: deque[np.ndarray] = deque(maxlen=self._config.smoothing_windows)
+        self._last_detection_time: float | None = None
+        self._last_timestamp: float | None = None
+
+    @property
+    def config(self) -> StreamConfig:
+        return self._config
+
+    @property
+    def is_warm(self) -> bool:
+        """Whether enough windows have been seen to score a full average."""
+        return len(self._history) == self._config.smoothing_windows
+
+    def reset(self) -> None:
+        """Clear history, cooldown and the timestamp guard.
+
+        Called between recordings in an offline replay. Without it the last
+        window of one file smooths into the first window of the next, and its
+        timestamp makes the next file's first timestamp look like a rewind.
+        """
+        self._history.clear()
+        self._last_detection_time = None
+        self._last_timestamp = None
+
+    def update(self, posteriors: np.ndarray, timestamp: float) -> Detection | None:
+        """Advance the state machine by one window.
+
+        Nothing fires until the smoothing buffer is full. Averaging over a
+        partial buffer gives each early window more weight than it will ever have
+        again, which produces a burst of spurious detections at the start of
+        every stream — and the start of every stream is exactly where a
+        false-activation measurement begins counting.
+        """
+        vector = self._validated(posteriors)
+        self._check_monotonic(timestamp)
+        self._last_timestamp = float(timestamp)
+        self._history.append(vector)
+
+        if not self.is_warm:
+            return None
+
+        averaged = np.mean(np.stack(self._history), axis=0)
+        scores = averaged.copy()
+        for index in self._config.muted_indices:
+            scores[index] = -np.inf
+
+        best = int(np.argmax(scores))
+        score = float(averaged[best])
+        if score < self._config.threshold:
+            return None
+
+        # The refractory period is not cosmetic. At a 1.0 s window and 0.1 s hop
+        # a single spoken word sits inside roughly nine consecutive windows and
+        # would fire on every one of them, inflating any activation count by an
+        # order of magnitude.
+        if self._last_detection_time is not None:
+            if timestamp - self._last_detection_time < self._config.cooldown_seconds:
+                return None
+
+        self._last_detection_time = float(timestamp)
+        return Detection(
+            index=best, label=LABELS[best], score=score, timestamp=float(timestamp)
+        )
+
+    def _validated(self, posteriors: np.ndarray) -> np.ndarray:
+        array = np.asarray(posteriors, dtype=np.float64)
+        if array.ndim != 1 or array.size != NUM_CLASSES:
+            raise ValueError(
+                f"expected {NUM_CLASSES} posteriors as a 1-D vector, got shape {array.shape}"
+            )
+        if not np.all(np.isfinite(array)):
+            raise ValueError("posteriors contain non-finite values")
+        total = float(array.sum())
+        if abs(total - 1.0) > _POSTERIOR_SUM_TOLERANCE or float(array.min()) < 0.0:
+            raise ValueError(
+                f"expected post-softmax posteriors summing to 1, got sum {total:.6g}. "
+                "Apply softmax to the model output before calling update(); "
+                "thresholding raw logits makes the configured threshold meaningless."
+            )
+        return array
+
+    def _check_monotonic(self, timestamp: float) -> None:
+        value = float(timestamp)
+        if not math.isfinite(value):
+            raise ValueError(f"timestamp must be finite, got {timestamp!r}")
+        if self._last_timestamp is not None and value < self._last_timestamp:
+            # Out-of-order windows would let a detection precede its own
+            # cooldown and be counted twice.
+            raise ValueError(
+                f"timestamps must be non-decreasing: got {value} after {self._last_timestamp}"
+            )
+
+
+def window_offsets(num_samples: int, config: StreamConfig) -> tuple[int, ...]:
+    """Start sample of every full window in a clip of `num_samples`.
+
+    Only complete windows are emitted: a short final window would be padded, and
+    padded audio scored as if it were recorded audio is a source of detections
+    that the live daemon — which always has a full window — cannot produce.
+
+    Replaying a file through these offsets runs the same windowing as the
+    microphone path, which is what makes an offline measurement transferable.
+    """
+    if num_samples < 0:
+        raise ValueError(f"num_samples must be non-negative, got {num_samples}")
+    window = config.window_samples
+    hop = config.hop_samples
+    if num_samples < window:
+        return ()
+    return tuple(range(0, num_samples - window + 1, hop))
+
+
+def window_times(num_samples: int, config: StreamConfig) -> tuple[float, ...]:
+    """Timestamp of each window, taken at its **end**.
+
+    The end of the window is when the daemon could first have scored it, so this
+    is the timestamp a latency measurement must be referenced to.
+    """
+    end = config.window_samples
+    return tuple(
+        (offset + end) / config.sample_rate for offset in window_offsets(num_samples, config)
+    )
+
+
+def false_activations_per_hour(count: int, duration_seconds: float) -> float:
+    """Activation rate, per hour.
+
+    A count alone is meaningless; the duration is a required argument rather than
+    an optional annotation because a rate reported without its measurement
+    duration cannot be compared against anything.
+    """
+    if count < 0:
+        raise ValueError(f"count must be non-negative, got {count}")
+    if duration_seconds <= 0:
+        raise ValueError(f"duration_seconds must be positive, got {duration_seconds}")
+    return count * _SECONDS_PER_HOUR / duration_seconds
+
+
+def poisson_rate_interval(
+    count: int, duration_seconds: float, confidence: float = 0.95
+) -> tuple[float, float]:
+    """Confidence interval on an activation rate, per hour.
+
+    Activations in non-command audio are treated as a Poisson process, so the
+    standard error of a count is its square root and the interval is
+    `(count ± z·sqrt(count)) / T`.
+
+    At zero observed activations that interval collapses to a point, which would
+    claim a measurement of exactly zero from a finite recording. The rule of
+    three is used instead: with no events in `T`, the rate is below
+    `-ln(1 - confidence) / T` — the familiar `3 / T` at 95%. A zero count is a
+    bound, never a zero.
+    """
+    if count < 0:
+        raise ValueError(f"count must be non-negative, got {count}")
+    if duration_seconds <= 0:
+        raise ValueError(f"duration_seconds must be positive, got {duration_seconds}")
+    if not 0.0 < confidence < 1.0:
+        raise ValueError(f"confidence must be in (0, 1), got {confidence}")
+
+    hours = duration_seconds / _SECONDS_PER_HOUR
+    if count == 0:
+        return (0.0, -math.log(1.0 - confidence) / hours)
+
+    z = NormalDist().inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    margin = z * math.sqrt(count)
+    return (max(0.0, (count - margin) / hours), (count + margin) / hours)
+
+
+@dataclass(frozen=True)
+class ActivationMeasurement:
+    """A false-activation rate together with everything needed to read it.
+
+    The duration and the audio source are fields, not commentary, so a results
+    JSON physically cannot carry a rate without them.
+    """
+
+    source: str
+    count: int
+    duration_seconds: float
+    confidence: float = 0.95
+
+    @property
+    def duration_hours(self) -> float:
+        return self.duration_seconds / _SECONDS_PER_HOUR
+
+    @property
+    def rate_per_hour(self) -> float:
+        return false_activations_per_hour(self.count, self.duration_seconds)
+
+    @property
+    def interval_per_hour(self) -> tuple[float, float]:
+        return poisson_rate_interval(self.count, self.duration_seconds, self.confidence)
+
+    def to_dict(self) -> dict[str, object]:
+        low, high = self.interval_per_hour
+        return {
+            "source": self.source,
+            "count": self.count,
+            "duration_seconds": self.duration_seconds,
+            "duration_hours": self.duration_hours,
+            "rate_per_hour": self.rate_per_hour,
+            "interval_per_hour": [low, high],
+            "confidence": self.confidence,
+            "is_upper_bound_only": self.count == 0,
+        }
