@@ -155,22 +155,49 @@ def test_seed_controls_unknown_subsampling_only(dataset):
     b = splits.build_splits(dataset, seed=1)
     changed = False
     for name in splits.SPLIT_NAMES:
-        targets_a = [e.key for e in a.clips[name] if e.label != UNKNOWN_LABEL]
-        targets_b = [e.key for e in b.clips[name] if e.label != UNKNOWN_LABEL]
-        assert targets_a == targets_b
-        unknown_a = {e.key for e in a.clips[name] if e.label == UNKNOWN_LABEL}
-        unknown_b = {e.key for e in b.clips[name] if e.label == UNKNOWN_LABEL}
+        assert [e.key for e in a.targets(name)] == [e.key for e in b.targets(name)]
+        unknown_a = {e.key for e in a.unknown_pool(name)}
+        unknown_b = {e.key for e in b.unknown_pool(name)}
         assert len(unknown_a) == len(unknown_b)
-        changed = changed or unknown_a != unknown_b
-    assert changed, "different seeds should draw different unknown clips"
+        if name != "train":
+            changed = changed or unknown_a != unknown_b
+    assert changed, "different seeds should draw different val/test unknown clips"
 
 
-def test_unknown_is_thinned_to_roughly_the_requested_ratio(dataset):
+def test_train_keeps_the_whole_unknown_pool_for_per_epoch_drawing(dataset):
+    """Thinning train once would show the model the same 10% for every epoch."""
     built = splits.build_splits(dataset, unknown_ratio=0.1)
-    for name in splits.SPLIT_NAMES:
+    on_disk = {
+        PurePosixPath(word, path.name).as_posix()
+        for word in UNKNOWN_WORDS
+        for path in (dataset / word).glob("*.wav")
+    }
+    listed = set((dataset / splits.VALIDATION_LIST).read_text(encoding="utf-8").split()) | set(
+        (dataset / splits.TESTING_LIST).read_text(encoding="utf-8").split()
+    )
+    assert {e.key for e in built.unknown_pool("train")} == on_disk - listed
+
+
+def test_train_unknown_pool_is_identical_across_seeds(dataset):
+    """The seed must not be able to move a train clip in or out of the manifest."""
+    a = splits.build_splits(dataset, seed=0)
+    b = splits.build_splits(dataset, seed=7)
+    assert [e.key for e in a.clips["train"]] == [e.key for e in b.clips["train"]]
+
+
+def test_val_and_test_are_thinned_to_roughly_the_requested_ratio(dataset):
+    """Val and test are fixed sets: an evaluation set that moves is not one."""
+    built = splits.build_splits(dataset, unknown_ratio=0.1)
+    for name in ("val", "test"):
         entries = built.clips[name]
         unknown = sum(1 for e in entries if e.label == UNKNOWN_LABEL)
         assert unknown / len(entries) == pytest.approx(0.1, abs=0.02)
+
+
+def test_unknown_ratio_is_carried_on_the_splits_object(dataset):
+    """The train sampler needs it; reading the full pool as balanced would skew
+    every epoch towards _unknown_."""
+    assert splits.build_splits(dataset, unknown_ratio=0.25).unknown_ratio == 0.25
 
 
 @pytest.mark.parametrize("ratio", [0.0, 0.1, 0.4])

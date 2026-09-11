@@ -78,6 +78,22 @@ class DatasetSplits:
     seed: int
     clips: dict[str, tuple[ClipEntry, ...]]
     background: dict[str, tuple[Path, ...]]
+    #: The unknown fraction val and test were thinned to, and the fraction the
+    #: train sampler must draw its epoch pool down to. Carried here so a consumer
+    #: cannot read the full train pool as if it were already balanced.
+    unknown_ratio: float = 0.1
+
+    def unknown_pool(self, split: str) -> tuple[ClipEntry, ...]:
+        """Every _unknown_ clip available in a split.
+
+        For train this is the full pool, deliberately: the epoch sampler draws
+        from it. For val and test it is the already-thinned set.
+        """
+        return tuple(e for e in self.clips[split] if e.label == UNKNOWN_LABEL)
+
+    def targets(self, split: str) -> tuple[ClipEntry, ...]:
+        """Every target-word clip in a split."""
+        return tuple(e for e in self.clips[split] if e.label != UNKNOWN_LABEL)
 
     def speakers(self, split: str) -> frozenset[str]:
         return frozenset(entry.speaker for entry in self.clips[split])
@@ -340,9 +356,18 @@ def build_splits(
         else:
             assignments["train"].append(entry)
 
+    if not 0.0 <= unknown_ratio < 1.0:
+        raise ValueError(f"unknown_ratio must be in [0, 1), got {unknown_ratio}")
+
+    # Train keeps the WHOLE unknown pool in the manifest and thins it per epoch
+    # instead, so a training run sees a different 10% of the 25 non-target words
+    # every epoch rather than the same fixed slice for all 30. Val and test are
+    # thinned once, here, because an evaluation set that changes between runs is
+    # not an evaluation set.
     clips = {
-        name: _subsample_unknown(assignments[name], unknown_ratio, seed, name)
-        for name in SPLIT_NAMES
+        "train": tuple(sorted(assignments["train"], key=lambda e: e.key)),
+        "val": _subsample_unknown(assignments["val"], unknown_ratio, seed, "val"),
+        "test": _subsample_unknown(assignments["test"], unknown_ratio, seed, "test"),
     }
 
     _assert_speaker_disjoint(clips)
@@ -350,7 +375,13 @@ def build_splits(
     background = partition_background(dataset_root)
     _assert_background_disjoint(background)
 
-    return DatasetSplits(root=dataset_root, seed=seed, clips=clips, background=background)
+    return DatasetSplits(
+        root=dataset_root,
+        seed=seed,
+        clips=clips,
+        background=background,
+        unknown_ratio=unknown_ratio,
+    )
 
 
 def summarize(splits: DatasetSplits) -> dict[str, dict[str, object]]:
