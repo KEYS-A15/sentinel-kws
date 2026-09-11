@@ -15,9 +15,9 @@ htmlcov/
 .venv/
 
 # Data and artifacts that are large, regenerable, or licensed elsewhere
-data/
-checkpoints/
-recordings/
+/data/
+/checkpoints/
+/recordings/
 *.pt
 *.onnx
 *.engine

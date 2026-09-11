@@ -31,13 +31,26 @@ in a real room as a keyword.
 
 25 non-target words against 10 targets means `_unknown_` is roughly 70% of the
 clips if left alone, and the cheapest way to minimise the loss is to answer
-"unknown" to everything. Unknown is therefore subsampled to approximately 10% of
-each split (`data.unknown_ratio` in `configs/base.yaml`).
+"unknown" to everything. Unknown is therefore held to approximately 10%
+(`data.unknown_ratio` in `configs/base.yaml`), but train and evaluation get there
+by different routes:
 
-Subsampling happens **within an already-built split**, so it can never move a clip
-across a split boundary. The seed controls this subsampling and nothing else: the
-set of target-word clips in a split is identical across seeds, which is what makes
-a multi-seed run a measurement of training variance rather than of split variance.
+- **Train keeps the whole unknown pool in the manifest** and draws its 10% fresh
+  each epoch. Thinning once would show the model the same tenth of the 25
+  non-target words for all thirty epochs, which is a much narrower view of
+  "not a command" than the data supports.
+- **Val and test are thinned once**, at manifest build time, and stay fixed. An
+  evaluation set that changes between runs is not an evaluation set.
+
+Thinning happens **within an already-built split**, so it can never move a clip
+across a split boundary. The seed controls this thinning and nothing else: the set
+of target-word clips in a split is identical across seeds, and so is the train
+unknown pool, which is what makes a multi-seed run a measurement of training
+variance rather than of split variance.
+
+Clips thinned out of val and test are recorded rather than discarded, so the
+waveform cache can store them. The cache then stays valid across seeds instead of
+needing a full rebuild whenever the draw moves.
 
 ## Split policy
 
@@ -83,6 +96,37 @@ check, not a robustness headline.
 **Headline noise-robustness numbers belong on an external corpus**: MUSAN, DEMAND
 or WHAM!. Whichever is used must be named, with its version, in the `results/`
 JSON that backs the number.
+
+### How the partition is enforced at sampling time
+
+A sampling plan is built against a single split's `BackgroundBank`, which loads
+only that split's recordings; asking it for another split's recording raises. The
+plan builder then re-checks every recording it emitted against that partition
+before returning. Three layers, because the failure is invisible in the output —
+noise leaking across the partition does not produce an error or an obviously
+wrong number, it produces an accuracy that is quietly better than it should be.
+
+## The waveform cache
+
+`data/cache.py` decodes the manifest once into one int16 memmap with a sidecar
+JSON index keyed by clip key, and re-decodes nothing thereafter. Decoding ~105k
+WAV files per epoch makes the loader the bottleneck and puts training-time
+measurements at the mercy of filesystem latency, which varies per machine.
+
+Clips are centre-padded or centre-trimmed to exactly one second on the way in —
+end-padding every short clip would put the word at t=0 in every training example,
+after which the model misses words spoken late in a streaming window.
+
+The index is written **last**, so a crash mid-build leaves no index and the next
+run rebuilds rather than serving a cache that looks complete. A cache whose
+contents do not cover the current splits is **refused, not silently rebuilt or
+partially served**: serving anyway would make the evaluation set something other
+than what the results JSON claims it was.
+
+`_silence_` clips are never stored. They are synthesised per plan from background
+recordings at a random offset and low random gain, because silence in this dataset
+is quiet room tone and a model trained on digital zero treats any faint noise in a
+real room as a command.
 
 ## What this dataset cannot support
 

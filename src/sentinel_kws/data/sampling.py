@@ -1,0 +1,346 @@
+"""Sampling policy: what each split draws, and with what randomness.
+
+The design rule this module exists to enforce:
+
+    **Sampling resolves every random choice into a plan. Rendering is a pure
+    function of that plan.**
+
+An :class:`Example` carries the clip key, the shift, the chosen background
+recording, its offset, the SNR and the silence gain -- all as concrete numbers.
+:func:`render` turns one into a waveform with no generator in sight. Three
+things follow, and each of them is an invariant the tests hold:
+
+- A val or test pass is byte-reproducible, because the plan it renders is a pure
+  function of `(manifest, eval seed, split, snr)`. Nothing about "which epoch" is
+  an input; the builder has no epoch parameter to pass one through.
+- A train epoch differs from the next, because the epoch index is mixed into the
+  train generator -- and only into the train generator.
+- Noise leakage is structurally impossible rather than merely untested: a plan is
+  built against one split's :class:`~sentinel_kws.data.cache.BackgroundBank`, and
+  the builder re-checks every name it emitted against that split's recordings
+  before returning.
+
+Composition policy, per split:
+
+- **Train** draws `_unknown_` fresh each epoch from the *whole* train unknown
+  pool. The manifest keeps that pool intact (see `splits.build_splits`) so a run
+  sees a different tenth of the 25 non-target words every epoch instead of the
+  same tenth thirty times.
+- **Train** synthesises `_silence_` per epoch from train background recordings
+  only, at random offsets and low random gain -- room tone, not digital zero,
+  for the reason in `audio.synthesize_silence`.
+- **Val and test** take the unknown set already fixed in the manifest, and
+  synthesise silence deterministically from their own recordings.
+
+numpy and the standard library only. The plan has to be buildable without torch
+so an offline replay can reproduce exactly what the loader fed the model.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+
+from sentinel_kws import audio
+from sentinel_kws.config import AugmentConfig, DataConfig
+from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+from sentinel_kws.labels import SILENCE_INDEX, UNKNOWN_LABEL
+from sentinel_kws.splits import DatasetSplits
+
+#: Upper end of the gain applied to a background segment when it stands in for a
+#: _silence_ clip. Matches `audio.synthesize_silence`'s default: silence in this
+#: dataset is quiet room tone, and a model trained on loud "silence" learns the
+#: level rather than the absence of a word.
+SILENCE_MAX_GAIN = 0.1
+
+_TRAIN = "train"
+
+
+@dataclass(frozen=True)
+class Example:
+    """One training or evaluation item, with every random choice already made.
+
+    Frozen and fully resolved so that rendering is reproducible and so that a
+    plan can be serialised into a results record: "this is the audio the number
+    was measured on" is then a statement that can be checked.
+    """
+
+    label_index: int
+    #: Cache key of the source clip; None for a synthesised _silence_ example.
+    clip_key: str | None = None
+    shift_samples: int = 0
+    #: Background recording used for noise or for silence; None means clean.
+    background_name: str | None = None
+    background_offset: int = 0
+    snr_db: float | None = None
+    silence_gain: float | None = None
+
+    @property
+    def is_silence(self) -> bool:
+        return self.clip_key is None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "label_index": self.label_index,
+            "clip_key": self.clip_key,
+            "shift_samples": self.shift_samples,
+            "background_name": self.background_name,
+            "background_offset": self.background_offset,
+            "snr_db": self.snr_db,
+            "silence_gain": self.silence_gain,
+        }
+
+
+def _generator(*parts: object) -> np.random.Generator:
+    """A generator seeded by the meaning of its inputs, not by call order.
+
+    Derived from a SHA-256 of the parts rather than from `hash()`, which is
+    salted per process: a val plan built in two different runs has to come out
+    identical, and a process-dependent seed would make "same clips every run" a
+    claim that happens to hold within one process only.
+    """
+    material = "|".join(str(part) for part in parts).encode("utf-8")
+    digest = hashlib.sha256(material).digest()
+    return np.random.default_rng(list(np.frombuffer(digest, dtype=np.uint32)))
+
+
+def render(
+    example: Example,
+    cache: WaveformCache,
+    backgrounds: BackgroundBank,
+) -> np.ndarray:
+    """Turn one :class:`Example` into a waveform. Pure.
+
+    No generator, no clock, no global state: the same example and the same cache
+    always produce the same samples, which is what makes an evaluation pass
+    byte-reproducible and a training epoch auditable after the fact.
+    """
+    length = cache.clip_samples
+
+    if example.is_silence:
+        if example.background_name is None or example.silence_gain is None:
+            raise ValueError("a silence example needs a background recording and a gain")
+        segment = backgrounds.segment(
+            example.background_name, example.background_offset, length
+        )
+        return (segment * example.silence_gain).astype(np.float32)
+
+    waveform = cache.waveform(example.clip_key)
+    if example.shift_samples:
+        waveform = audio.time_shift(waveform, example.shift_samples)
+    if example.background_name is None:
+        return waveform
+    if example.snr_db is None:
+        raise ValueError("a noisy example needs an snr_db")
+    noise = backgrounds.segment(example.background_name, example.background_offset, length)
+    return audio.mix_at_snr(waveform, noise, example.snr_db)
+
+
+def _silence_count(n_speech: int, silence_ratio: float) -> int:
+    """How many _silence_ clips to add so they are `silence_ratio` of the whole."""
+    if silence_ratio <= 0.0:
+        return 0
+    return max(1, int(round(silence_ratio * n_speech / (1.0 - silence_ratio))))
+
+
+def _check_backgrounds(examples: Sequence[Example], backgrounds: BackgroundBank) -> None:
+    """Refuse a plan naming a recording outside this split's partition.
+
+    The split builder already partitions the recordings, and the plan builders
+    already draw from one bank. This is the third check because the failure it
+    catches -- held-out noise mixed into training, or training noise mixed into
+    the evaluation set -- is invisible in the resulting numbers, which simply come
+    out better than they should.
+    """
+    allowed = set(backgrounds.names)
+    used = {e.background_name for e in examples if e.background_name is not None}
+    leaked = sorted(used - allowed)
+    if leaked:
+        raise ValueError(
+            f"plan for split {backgrounds.split!r} draws noise from {leaked}, which is "
+            f"not in its partition {backgrounds.names}"
+        )
+
+
+def build_train_epoch(
+    splits: DatasetSplits,
+    backgrounds: BackgroundBank,
+    data: DataConfig,
+    augment: AugmentConfig,
+    epoch: int,
+    seed: int,
+) -> tuple[Example, ...]:
+    """The plan for one training epoch.
+
+    `epoch` is mixed into the generator, so successive epochs draw a different
+    tenth of the unknown pool, different shifts, different noise and different
+    silence. Two runs at the same `(seed, epoch)` draw the same thing, which is
+    what makes a training run reproducible rather than merely random.
+    """
+    if backgrounds.split != _TRAIN:
+        raise ValueError(
+            f"train epochs must draw noise from the train partition, got "
+            f"{backgrounds.split!r}"
+        )
+    if epoch < 0:
+        raise ValueError(f"epoch must be non-negative, got {epoch}")
+
+    rng = _generator("train", seed, epoch)
+    targets = splits.targets(_TRAIN)
+    pool = splits.unknown_pool(_TRAIN)
+
+    # Unknown is thinned to its share of the epoch, not of the pool: the pool is
+    # roughly 70% of train, and left alone the model learns to answer "unknown".
+    denominator = 1.0 - data.unknown_ratio - data.silence_ratio
+    if denominator <= 0.0:
+        raise ValueError(
+            f"unknown_ratio ({data.unknown_ratio}) and silence_ratio "
+            f"({data.silence_ratio}) leave no room for target words"
+        )
+    epoch_size = len(targets) / denominator
+    unknown_count = min(len(pool), int(round(data.unknown_ratio * epoch_size)))
+    silence_count = int(round(data.silence_ratio * epoch_size))
+
+    chosen_unknown = (
+        [pool[i] for i in rng.choice(len(pool), size=unknown_count, replace=False)]
+        if unknown_count
+        else []
+    )
+
+    max_shift = int(round(augment.time_shift_ms * data.sample_rate / 1000.0))
+    low, high = float(augment.snr_db_range[0]), float(augment.snr_db_range[1])
+
+    examples: list[Example] = []
+    for entry in (*targets, *chosen_unknown):
+        shift = int(rng.integers(-max_shift, max_shift + 1)) if max_shift else 0
+        if rng.random() < augment.noise_prob:
+            name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+            examples.append(
+                Example(
+                    label_index=entry.label_index,
+                    clip_key=entry.key,
+                    shift_samples=shift,
+                    background_name=name,
+                    background_offset=int(rng.integers(backgrounds.length_of(name))),
+                    snr_db=float(rng.uniform(low, high)),
+                )
+            )
+        else:
+            examples.append(
+                Example(
+                    label_index=entry.label_index,
+                    clip_key=entry.key,
+                    shift_samples=shift,
+                )
+            )
+
+    for _ in range(silence_count):
+        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+        examples.append(
+            Example(
+                label_index=SILENCE_INDEX,
+                background_name=name,
+                background_offset=int(rng.integers(backgrounds.length_of(name))),
+                silence_gain=float(rng.uniform(0.0, SILENCE_MAX_GAIN)),
+            )
+        )
+
+    rng.shuffle(examples)
+    _check_backgrounds(examples, backgrounds)
+    return tuple(examples)
+
+
+def build_eval_plan(
+    splits: DatasetSplits,
+    backgrounds: BackgroundBank,
+    data: DataConfig,
+    split: str,
+    eval_seed: int = 0,
+    snr_db: float | None = None,
+) -> tuple[Example, ...]:
+    """The plan for one evaluation pass. A pure function of its arguments.
+
+    **There is no `epoch` parameter, and that is the point.** Val and test must be
+    the same clips, the same silence offsets and the same noise on every run and
+    in every epoch; an epoch that could reach them would make a validation curve
+    a measurement of two moving things at once. A caller that wants variation has
+    to change `eval_seed` deliberately.
+
+    `snr_db` of None is the clean condition. A value mixes noise from **this
+    split's** recordings at that exact SNR, which is what the sweep in
+    `configs/base.yaml` walks.
+
+    Augmentation is not applied: no time shift, no random SNR, no per-epoch
+    redraw. An evaluation set that is augmented is not measuring the model on the
+    data it claims to.
+    """
+    if split == _TRAIN:
+        raise ValueError(
+            "build_eval_plan is for val and test; train draws per epoch via "
+            "build_train_epoch"
+        )
+    if backgrounds.split != split:
+        raise ValueError(
+            f"evaluation of split {split!r} must draw noise from its own partition, "
+            f"got {backgrounds.split!r}. Mixing train noise into an evaluation pass "
+            "makes the noise-robustness number a memorisation score."
+        )
+
+    entries = splits.clips[split]
+    rng = _generator("eval", split, eval_seed, snr_db)
+
+    examples: list[Example] = []
+    for entry in entries:
+        if snr_db is None:
+            examples.append(Example(label_index=entry.label_index, clip_key=entry.key))
+            continue
+        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+        examples.append(
+            Example(
+                label_index=entry.label_index,
+                clip_key=entry.key,
+                background_name=name,
+                background_offset=int(rng.integers(backgrounds.length_of(name))),
+                snr_db=float(snr_db),
+            )
+        )
+
+    for _ in range(_silence_count(len(entries), data.silence_ratio)):
+        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+        examples.append(
+            Example(
+                label_index=SILENCE_INDEX,
+                background_name=name,
+                background_offset=int(rng.integers(backgrounds.length_of(name))),
+                silence_gain=float(rng.uniform(0.0, SILENCE_MAX_GAIN)),
+            )
+        )
+
+    _check_backgrounds(examples, backgrounds)
+    # Sorted by a stable key rather than shuffled: evaluation order is an output
+    # too, and a metric computed over a shuffled list is only reproducible if the
+    # shuffle is.
+    return tuple(
+        sorted(examples, key=lambda e: (e.clip_key is None, e.clip_key or "", e.label_index))
+    )
+
+
+def class_counts(examples: Sequence[Example]) -> dict[int, int]:
+    """Examples per class index, for the manifest block of a results record."""
+    counts: dict[int, int] = {}
+    for example in examples:
+        counts[example.label_index] = counts.get(example.label_index, 0) + 1
+    return counts
+
+
+def unknown_fraction(examples: Sequence[Example]) -> float:
+    """Share of a plan that is `_unknown_`, for checking a composition at a glance."""
+    from sentinel_kws.labels import LABEL_TO_INDEX
+
+    if not examples:
+        return 0.0
+    unknown_index = LABEL_TO_INDEX[UNKNOWN_LABEL]
+    return sum(1 for e in examples if e.label_index == unknown_index) / len(examples)

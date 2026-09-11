@@ -18,8 +18,9 @@ its measurement duration and a confidence interval.
 | Phase | State |
 | --- | --- |
 | Core utilities (labels, audio, splits, streaming) | Implemented, tested |
-| Dataset layer | Not started |
-| Log-mel features | Not started |
+| Config loading | Implemented, tested |
+| Dataset layer (cache, sampling policy, loader) | Implemented, tested |
+| Log-mel features (numpy + torch, parity-tested) | Implemented, tested |
 | DS-CNN model | Not started |
 | Training | Not started |
 | Evaluation (SNR sweep, held-out noise) | Not started |
@@ -94,6 +95,22 @@ uv run ruff check src tests        # lint
 uv run sentinel --help             # CLI entry point
 ```
 
+The dataset itself is not committed. Download Speech Commands v0.02 into the
+`data.root` named in `configs/base.yaml`, then build the waveform cache once:
+
+```python
+from sentinel_kws.config import load_config
+from sentinel_kws.data.cache import build_cache
+from sentinel_kws.splits import build_splits
+
+config = load_config()
+splits = build_splits(config.data.root_path, seed=config.data.seed,
+                      unknown_ratio=config.data.unknown_ratio)
+build_cache(splits, "data/cache", config.data.sample_rate, config.data.clip_samples)
+```
+
+`build_cache` is idempotent, so it can sit unconditionally at the top of a job.
+
 Dataset, training, evaluation and daemon subcommands arrive with their phases.
 
 ## Design notes
@@ -123,6 +140,35 @@ for the same reason: clipping the sum makes the effective SNR differ from the
 requested one, and the results table would then be labelled with numbers that are
 not the numbers that were run. Short noise is tiled, long noise is offset at
 random, and silent signal or silent noise is handled without dividing by zero.
+
+**Sampling produces a plan; rendering is a pure function of it.** Every random
+choice an example involves — which unknown clip, how far it is shifted, which
+background recording, at what offset, at what SNR, at what silence gain — is
+resolved into an `Example` when the plan is built. Rendering one takes a plan, a
+cache and a background bank, and no generator at all. Three properties follow.
+A val or test pass is byte-reproducible, because its plan is a pure function of
+`(manifest, eval seed, split, snr)` and the builder has no `epoch` parameter for
+an epoch to reach it through — a validation curve that moved for sampling reasons
+would be measuring two things at once. A train epoch differs from the next,
+because the epoch index is mixed into the train generator and only that one, so
+the model sees a different tenth of the unknown pool each epoch rather than the
+same tenth thirty times. And noise cannot leak across the split partition: a plan
+is built against one split's background bank and re-checked against it before
+being returned, which matters because leaked noise produces no error and no
+obviously wrong number — just an accuracy quietly better than it should be.
+
+**The front end is implemented twice and pinned together.** `mel_numpy` is
+canonical and runs on device; `mel_torch` mirrors it for batched training and
+converts the numpy filterbank rather than building its own. A parity test holds
+them to 1e-4 across 256 real-shaped inputs, including digital silence, full scale
+and clips with leading and trailing silence. Both compute the transform in float64
+and emit float32: a quiet mel band is a near-cancellation of much larger bin
+energies, and in float32 the residual is numerical noise that differs between FFT
+implementations. Without the parity test a divergence would surface only after
+export, as an accuracy drop nobody could localise because both halves look correct
+in isolation. Note that the DS-CNN reference feeds MFCCs and this project feeds
+log-mel by choice — a gap against the published baseline is a different front end,
+not a bug.
 
 **The trigger policy is a pure state machine.** `streaming.py` owns no model, no
 microphone and no clock — posteriors and timestamps come in as arguments,

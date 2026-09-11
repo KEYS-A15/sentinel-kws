@@ -27,7 +27,7 @@ from __future__ import annotations
 import hashlib
 import random
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from sentinel_kws.labels import (
@@ -82,6 +82,23 @@ class DatasetSplits:
     #: train sampler must draw its epoch pool down to. Carried here so a consumer
     #: cannot read the full train pool as if it were already balanced.
     unknown_ratio: float = 0.1
+    #: Unknown clips thinned out of val and test. Kept rather than discarded so
+    #: the waveform cache can cover them: the cache then stays valid across seeds
+    #: instead of needing a multi-gigabyte rebuild every time the draw moves.
+    dropped_unknown: dict[str, tuple[ClipEntry, ...]] = field(default_factory=dict)
+
+    def all_entries(self) -> tuple[ClipEntry, ...]:
+        """Every clip the manifest touched, thinned-out unknowns included.
+
+        This is what the waveform cache is built over. Caching only the selected
+        clips would tie the cache to the seed, and a seed sweep would then pay
+        for a full rebuild per seed.
+        """
+        seen: dict[str, ClipEntry] = {}
+        for name in SPLIT_NAMES:
+            for entry in (*self.clips[name], *self.dropped_unknown.get(name, ())):
+                seen.setdefault(entry.key, entry)
+        return tuple(seen[key] for key in sorted(seen))
 
     def unknown_pool(self, split: str) -> tuple[ClipEntry, ...]:
         """Every _unknown_ clip available in a split.
@@ -239,7 +256,7 @@ def partition_background(root: Path) -> dict[str, tuple[Path, ...]]:
 
 def _subsample_unknown(
     entries: Sequence[ClipEntry], unknown_ratio: float, seed: int, split: str
-) -> tuple[ClipEntry, ...]:
+) -> tuple[tuple[ClipEntry, ...], tuple[ClipEntry, ...]]:
     """Thin `_unknown_` down to roughly `unknown_ratio` of the split.
 
     25 non-target words against 10 targets makes unknown about 70% of the clips,
@@ -254,6 +271,9 @@ def _subsample_unknown(
 
     At least one unknown clip is always kept; a split with none cannot measure
     rejection at all.
+
+    Returns `(kept, dropped)`. The dropped clips are not discarded: the waveform
+    cache stores them too, so changing the seed does not invalidate the cache.
     """
     if not 0.0 <= unknown_ratio < 1.0:
         raise ValueError(f"unknown_ratio must be in [0, 1), got {unknown_ratio}")
@@ -263,13 +283,15 @@ def _subsample_unknown(
         (entry for entry in entries if entry.label == UNKNOWN_LABEL), key=lambda e: e.key
     )
     if not unknowns:
-        return tuple(sorted(entries, key=lambda e: e.key))
+        return tuple(sorted(entries, key=lambda e: e.key)), ()
 
     wanted = int(round(unknown_ratio * len(targets) / (1.0 - unknown_ratio)))
     keep_count = max(1, min(len(unknowns), wanted))
     rng = random.Random(_stable_hash(f"{seed}:{split}"))
     kept = rng.sample(unknowns, keep_count)
-    return tuple(sorted([*targets, *kept], key=lambda e: e.key))
+    kept_keys = {entry.key for entry in kept}
+    dropped = tuple(entry for entry in unknowns if entry.key not in kept_keys)
+    return tuple(sorted([*targets, *kept], key=lambda e: e.key)), dropped
 
 
 def _assert_speaker_disjoint(clips: dict[str, tuple[ClipEntry, ...]]) -> None:
@@ -364,11 +386,16 @@ def build_splits(
     # every epoch rather than the same fixed slice for all 30. Val and test are
     # thinned once, here, because an evaluation set that changes between runs is
     # not an evaluation set.
+    val_kept, val_dropped = _subsample_unknown(assignments["val"], unknown_ratio, seed, "val")
+    test_kept, test_dropped = _subsample_unknown(
+        assignments["test"], unknown_ratio, seed, "test"
+    )
     clips = {
         "train": tuple(sorted(assignments["train"], key=lambda e: e.key)),
-        "val": _subsample_unknown(assignments["val"], unknown_ratio, seed, "val"),
-        "test": _subsample_unknown(assignments["test"], unknown_ratio, seed, "test"),
+        "val": val_kept,
+        "test": test_kept,
     }
+    dropped_unknown = {"train": (), "val": val_dropped, "test": test_dropped}
 
     _assert_speaker_disjoint(clips)
     _assert_class_coverage(clips)
@@ -381,6 +408,7 @@ def build_splits(
         clips=clips,
         background=background,
         unknown_ratio=unknown_ratio,
+        dropped_unknown=dropped_unknown,
     )
 
 
@@ -409,3 +437,48 @@ def iter_clips(
         if name not in splits.clips:
             raise KeyError(f"unknown split {name!r}, expected one of {SPLIT_NAMES}")
         yield from splits.clips[name]
+
+
+def manifest_hash(splits: DatasetSplits) -> str:
+    """Identity of a split assignment, for the provenance block of results JSON.
+
+    Covers every clip in every split, its class, and the background partition, so
+    two runs claiming the same manifest really saw the same data. The seed and
+    the unknown ratio are included through their effect on the val and test clip
+    lists rather than as separate inputs, so the hash changes exactly when the
+    data does.
+
+    This is **not** the hash the waveform cache validates against -- see
+    :func:`cache_hash`, which covers the stored bytes instead.
+    """
+    digest = hashlib.sha256()
+    for name in SPLIT_NAMES:
+        digest.update(f"split:{name}\n".encode())
+        for entry in splits.clips[name]:
+            digest.update(f"{entry.key}:{entry.label_index}\n".encode())
+        for path in splits.background[name]:
+            digest.update(f"bg:{path.name}\n".encode())
+    return digest.hexdigest()
+
+
+def cache_hash(splits: DatasetSplits, sample_rate: int, clip_samples: int) -> str:
+    """Identity of the *bytes* a waveform cache built from these splits holds.
+
+    Covers the clip keys stored, the background recordings, and the audio
+    geometry. It deliberately does not depend on which split a clip landed in or
+    on the seed: neither changes a single stored sample, and tying a
+    multi-gigabyte cache to the seed would make a three-seed sweep rebuild it
+    three times.
+
+    What it does catch is the case that matters -- a cache built from a different
+    dataset, a different sample rate, or a different clip length being served to
+    the current splits.
+    """
+    digest = hashlib.sha256()
+    digest.update(f"sample_rate={sample_rate};clip_samples={clip_samples}\n".encode())
+    for entry in splits.all_entries():
+        digest.update(f"{entry.key}\n".encode())
+    for name in SPLIT_NAMES:
+        for path in splits.background[name]:
+            digest.update(f"bg:{path.name}\n".encode())
+    return digest.hexdigest()

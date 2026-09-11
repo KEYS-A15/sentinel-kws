@@ -28,13 +28,15 @@ Build machinery. Do not produce evidence.
 
 Each phase lands on its own branch, tested and green, before the next begins.
 
-1. **Core (this phase)** — `labels.py`, `audio.py`, `splits.py`, `streaming.py`.
+1. **Core** *(done)* — `labels.py`, `audio.py`, `splits.py`, `streaming.py`.
    Pure Python: numpy and the standard library only. No torch.
-2. **Dataset layer** — manifest construction, clip loading, the `torch.utils.data`
-   dataset, augmentation wiring.
-3. **Features** — log-mel front end, shared by training and streaming so the
-   deployed feature path is the trained feature path.
-4. **Model** — DS-CNN.
+2. **Dataset layer** *(done)* — `config.py`, `data/wavio.py`, `data/cache.py`,
+   `data/sampling.py`, `data/dataset.py`. Waveform cache, sampling policy, and a
+   thin `torch.utils.data` wrapper.
+3. **Features** *(done)* — `features/mel_numpy.py` (canonical, on device) and
+   `features/mel_torch.py` (batched, for training), held together by a parity
+   test so the deployed feature path is the trained feature path.
+4. **Model (next)** — DS-CNN.
 5. **Training** — multi-seed runs, checkpointing, `results/*.json` emission.
 6. **Evaluation** — SNR sweep, held-out-noise evaluation, confusion matrices.
 7. **Export and streaming daemon** — ONNX export, parity check against PyTorch,
@@ -50,6 +52,27 @@ Each phase lands on its own branch, tested and green, before the next begins.
   order. Every split gets at least one.
 - **The seed controls unknown subsampling only.** The set of target-word clips in a
   split is identical across seeds.
+- **Train keeps the whole unknown pool; val and test are thinned once.** Train
+  draws its tenth fresh each epoch, so a run sees a different slice of the 25
+  non-target words every epoch instead of the same slice thirty times. Val and
+  test are fixed sets — an evaluation set that moves between runs is not one.
+- **Sampling produces a plan; rendering is a pure function of it.** Every random
+  choice — the unknown draw, the shift, the noise recording, its offset, the SNR,
+  the silence gain — is resolved into an `Example` up front. A val or test plan is
+  a pure function of `(manifest, eval seed, split, snr)` and the builder has no
+  `epoch` parameter, so an epoch cannot reach the evaluation set.
+- **Noise is drawn per split.** A plan is built against one split's
+  `BackgroundBank` and re-checked against that split's recordings before it is
+  returned. Held-out noise leaking into training is invisible in the resulting
+  numbers, which simply come out better than they should.
+- **One front end, two implementations.** `mel_numpy` is canonical; `mel_torch`
+  mirrors it and converts its filterbank rather than rebuilding one. Both compute
+  in float64 and emit float32, and a parity test pins them together. The DS-CNN
+  reference uses MFCCs and this project uses log-mel deliberately — a gap against
+  that baseline is a different front end, not a bug.
+- **Nothing hardcodes a config value.** `n_fft`, ratios and SNR ranges come from
+  `configs/base.yaml` through `config.py`, which raises on both a missing and an
+  unknown key.
 - **Parse, do not guess.** A filename with no recoverable speaker id raises. A
   silently wrong speaker id defeats the disjointness check, which is the whole
   point of the split policy.
