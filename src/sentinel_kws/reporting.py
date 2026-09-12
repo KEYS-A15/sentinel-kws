@@ -40,6 +40,12 @@ PENDING = "PENDING"
 #: Confidence level for every interval this module renders.
 CONFIDENCE = 0.95
 
+#: How several records for one task may be combined into one cell. `unique` is the
+#: default; `mean` has to be asked for by name. There is deliberately no "decide for
+#: me" option -- one existed, defaulted to averaging on disagreement, and turned a
+#: contradiction between two records into a plausible-looking number.
+AGGREGATES: frozenset[str] = frozenset({"unique", "mean", "interval", "n"})
+
 #: Two-sided 95% critical values of Student's t by degrees of freedom. A table
 #: rather than a computed quantile because the standard library has no t
 #: distribution and this module may not import scipy. A normal quantile would be
@@ -138,16 +144,21 @@ class Column:
     that supplied the row rather than typed next to it where it can come to name
     something else.
 
-    `aggregate` says how several records for one task combine: `mean`, `interval`,
-    `unique` (every record must agree, and disagreement is shown rather than
-    hidden), `n` (how many records), or `auto` -- the value itself when every record
-    agrees, the mean when they do not.
+    `aggregate` says how several records for one task combine: `unique` (the default
+    -- every distinct value is shown, so a disagreement between records is surfaced
+    rather than resolved), `mean`, `interval`, or `n` (how many records).
+
+    **The default is deliberately not an average.** Averaging has to be asked for. A
+    column that averaged whatever it was handed would render two records reporting
+    23180 and 91234 parameters as their mean -- a number describing no run that
+    happened -- and the reader would have no way to tell it apart from a number that
+    was measured. `unique` shows both and leaves the contradiction visible.
     """
 
     header: str
     key: str
     precision: int | None = None
-    aggregate: str = "auto"
+    aggregate: str = "unique"
 
     def __post_init__(self) -> None:
         if self.key.startswith("@") and self.key not in _PROVENANCE:
@@ -159,7 +170,7 @@ class Column:
             raise ValueError(
                 f"unknown derived column {self.key!r}; known keys are {sorted(_DERIVED)}"
             )
-        if self.aggregate not in ("auto", "mean", "interval", "unique", "n"):
+        if self.aggregate not in AGGREGATES:
             raise ValueError(f"unknown aggregate {self.aggregate!r}")
 
 
@@ -204,6 +215,46 @@ def _format_interval(bounds: tuple[float, float] | None, precision: int | None) 
     return f"[{format_cell(low, precision)}, {format_cell(high, precision)}]"
 
 
+def _distinct(cells: Iterable[str]) -> list[str]:
+    """Rendered cells with duplicates dropped, in the order the records came in."""
+    seen: list[str] = []
+    for cell in cells:
+        if cell not in seen:
+            seen.append(cell)
+    return seen
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
+
+
+def _combine_intervals(present: Sequence[Any], column: Column) -> str:
+    """One cell for an `interval` column.
+
+    Two shapes reach here. A derived key such as `#rate_interval` carries a
+    ready-made interval per record -- a Poisson bound on that record's own count --
+    and several records mean several intervals, every one of which is rendered.
+    A plain metric key carries one number per record, and the interval is the spread
+    across those numbers.
+
+    Rendering only the first of several ready-made intervals is what this replaces:
+    three false-activation measurements of one task showed as one interval, with
+    nothing to indicate the other two existed. That is the failure the evidence rule
+    exists to prevent, and it was sitting in the project's headline metric.
+    """
+    intervals = [v for v in present if isinstance(v, tuple)]
+    if intervals and len(intervals) != len(present):
+        raise ValueError(
+            f"column {column.header!r} mixes ready-made intervals with plain values; "
+            "one record's interval cannot be pooled with another record's point value"
+        )
+    if intervals:
+        return " / ".join(
+            _distinct(_format_interval(bounds, column.precision) for bounds in intervals)
+        )
+    return _format_interval(confidence_interval(present), column.precision)
+
+
 def _combine(values: Sequence[Any], column: Column) -> str:
     """Reduce one column's per-record values to one cell."""
     present = [v for v in values if v is not None]
@@ -212,32 +263,17 @@ def _combine(values: Sequence[Any], column: Column) -> str:
     if column.aggregate == "n":
         return str(len(present))
     if column.aggregate == "interval":
-        if isinstance(present[0], tuple):
-            # Already an interval, from a derived key -- a Poisson bound on one
-            # record, not a spread across seeds.
-            return _format_interval(present[0], column.precision)
-        return _format_interval(confidence_interval(present), column.precision)
-
-    rendered: list[str] = []
-    for value in present:
-        cell = format_cell(value, column.precision)
-        if cell not in rendered:
-            rendered.append(cell)
-    numeric = all(
-        isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
-        for v in present
-    )
-    if column.aggregate == "mean" or (
-        column.aggregate == "auto" and numeric and len(rendered) > 1
-    ):
-        if not numeric:
+        return _combine_intervals(present, column)
+    if column.aggregate == "mean":
+        if not all(_is_number(v) for v in present):
             raise ValueError(
                 f"column {column.header!r} cannot average non-numeric values"
             )
         return format_cell(_mean(float(v) for v in present), column.precision)
-    # `unique`, or `auto` where every record agrees. A disagreement is shown rather
-    # than hidden: two seeds reporting different parameter counts is information.
-    return " / ".join(rendered)
+    # `unique`: a disagreement is shown rather than hidden, because two records
+    # reporting different parameter counts is information, and their average is a
+    # number neither of them measured.
+    return " / ".join(_distinct(format_cell(v, column.precision) for v in present))
 
 
 def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:

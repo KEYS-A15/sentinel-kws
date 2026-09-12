@@ -26,6 +26,7 @@ from sentinel_kws.results import (
     RuntimeVersions,
     hash_mapping,
 )
+from sentinel_kws.streaming import poisson_rate_interval
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TIMESTAMP = "2026-09-12T14:30:00+00:00"
@@ -61,6 +62,11 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
+
+
+def results_poisson(count: int, seconds: float = 3600.0) -> tuple[float, float]:
+    """The bound the renderer should show, from the function it calls."""
+    return poisson_rate_interval(count, seconds, reporting.CONFIDENCE)
 
 
 def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:
@@ -200,6 +206,61 @@ def test_a_disagreement_across_records_is_shown_not_hidden():
     assert "1234 / 9999" in reporting.markdown_table(columns, rows, records)
 
 
+def test_a_default_column_surfaces_disagreement_instead_of_averaging_it():
+    """`unique` is the default because averaging must be asked for.
+
+    Two records reporting different parameter counts average to a number describing
+    no run that happened, and nothing in the rendered cell would distinguish it from
+    a measurement.
+    """
+    records = [
+        _accuracy_at(0, 0.9),
+        _record(
+            "accuracy",
+            provenance=_provenance("accuracy", seeds=(1,)),
+            metrics={"test_accuracy": 0.9, "val_accuracy": 0.9, "parameters": 91234},
+        ),
+    ]
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    default = Column(header="Params", key="parameters")  # no aggregate= given
+    assert default.aggregate == "unique"
+
+    cell = reporting.markdown_table((default,), rows, records).splitlines()[2]
+    assert "1234 / 91234" in cell
+    # 57234 is the mean of the two invented counts. It must not appear.
+    assert "57234" not in cell
+
+
+def test_averaging_is_only_ever_explicit():
+    """The mean of two disagreeing records is available, but only when asked for."""
+    records = [
+        _accuracy_at(0, 0.90),
+        _accuracy_at(1, 0.92),
+    ]
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    asked = Column(header="Acc", key="test_accuracy", precision=2, aggregate="mean")
+    assert "| 0.91 |" in reporting.markdown_table((asked,), rows, records)
+
+
+def test_there_is_no_decide_for_me_aggregate():
+    """An `auto` aggregate existed, defaulted to averaging, and hid contradictions."""
+    assert "auto" not in reporting.AGGREGATES
+    with pytest.raises(ValueError, match="unknown aggregate"):
+        Column(header="Oops", key="parameters", aggregate="auto")
+
+
+def test_every_declared_column_states_its_aggregate():
+    """A README column must not inherit a default that later changes under it."""
+    declared = [
+        *reporting.ACCURACY_COLUMNS,
+        *reporting.LATENCY_COLUMNS,
+        *reporting.FALSE_ACTIVATION_COLUMNS,
+        *reporting.snr_sweep_columns(load_config().eval.snr_db_sweep),
+    ]
+    assert declared
+    assert all(c.aggregate in reporting.AGGREGATES for c in declared)
+
+
 def test_agreeing_records_render_the_value_once():
     records = [_accuracy_at(0, 0.9), _accuracy_at(1, 0.9)]
     columns = (Column(header="Params", key="parameters"),)
@@ -223,6 +284,62 @@ def test_a_derived_rate_is_computed_from_count_and_duration():
     assert "| 2.00 |" in line
     assert "| 1.00 |" in line
     assert "[" in line
+
+
+def test_several_ready_made_intervals_are_all_rendered():
+    """Three false-activation records must not render as the first one's interval.
+
+    Each record carries its own Poisson bound on its own count, so there is no pooled
+    interval to show -- there are three, and silently keeping the first is the failure
+    the evidence rule exists to prevent, in the project's headline metric.
+    """
+    records = [
+        _record(
+            "false-activation",
+            provenance=_provenance("false-activation", seeds=(seed,)),
+            metrics={
+                "audio_source": "invented",
+                "audio_seconds": 3600.0,
+                "count": count,
+                "threshold": 0.85,
+            },
+        )
+        for seed, count in enumerate((2, 7, 19))
+    ]
+    column = Column(
+        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+    )
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+
+    assert cell.count("[") == 3, cell
+    # Each record's own bound, computed from its own count.
+    for count in (2, 7, 19):
+        bounds = results_poisson(count)
+        assert f"[{bounds[0]:.2f}, {bounds[1]:.2f}]" in cell
+
+
+def test_identical_intervals_across_records_collapse_to_one():
+    """Deduplication, not truncation: three agreeing records are not three cells."""
+    records = [
+        _record(
+            "false-activation", provenance=_provenance("false-activation", seeds=(seed,))
+        )
+        for seed in (0, 1, 2)
+    ]
+    column = Column(
+        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+    )
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+    assert cell.count("[") == 1
+
+
+def test_a_ready_made_interval_cannot_be_pooled_with_a_point_value():
+    """Mixing the two shapes has no meaning, so it raises rather than picking one."""
+    column = Column(header="i", key="#rate_interval", aggregate="interval")
+    with pytest.raises(ValueError, match="mixes ready-made intervals"):
+        reporting._combine([(1.0, 2.0), 3.0], column)
 
 
 # --- PENDING behaviour --------------------------------------------------------
