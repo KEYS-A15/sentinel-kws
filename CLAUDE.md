@@ -114,5 +114,9 @@ the device, the runtime version and the thread count.
   swallowed the whole `src/sentinel_kws/data/` package while its tests committed
   fine. Run `git status` and confirm every new source file is staged.
 - A milestone is not done until a fresh clone passes: `git clone . ../verify &&
-  cd ../verify && uv sync --extra dev && uv run pytest`. Report that this ran.
+  cd ../verify && uv sync --extra dev --extra train && uv run pytest`. Report
+  that this ran.
+- Never commit `.python-version`. It is a local pin; committed, it overrides the
+  CI version matrix and every leg silently collapses to one version. The tell is
+  `Removed virtual environment` in a uv log.
 - Never add attribution trailers to commit messages or PR descriptions.
