@@ -85,6 +85,37 @@ def test_noisy_evaluation_passes_are_also_byte_identical(
     assert _fingerprint(first, cache, bank) == _fingerprint(second, cache, bank)
 
 
+@pytest.mark.parametrize("split", ["val", "test"])
+def test_silence_is_identical_across_every_row_of_the_snr_sweep(
+    split, built_splits, banks, cache, data_config
+):
+    """Silence is background at low gain, never mixed at the eval SNR.
+
+    So it must not move with snr_db. Sharing the speech generator moved it twice
+    over -- snr_db was in the seed, and the entry loop consumes a different number
+    of draws in the clean condition than in a noisy one -- which put roughly a
+    tenth of the evaluation set on the axis the sweep exists to isolate. The
+    determinism tests above compare two passes at one SNR and cannot see this.
+    """
+    bank = banks[split]
+
+    def silence(snr_db):
+        plan = sampling.build_eval_plan(
+            built_splits, bank, data_config, split, snr_db=snr_db
+        )
+        return [e for e in plan if e.is_silence]
+
+    rows = {snr: silence(snr) for snr in (None, 20.0, 5.0, 0.0, -5.0)}
+    baseline = rows[None]
+    assert baseline
+    assert all(e.snr_db is None for e in baseline)
+    for snr, examples in rows.items():
+        assert examples == baseline, f"silence moved at snr_db={snr}"
+        assert _fingerprint(examples, cache, bank) == _fingerprint(
+            baseline, cache, bank
+        ), f"silence waveforms moved at snr_db={snr}"
+
+
 def test_the_eval_builder_has_no_epoch_parameter():
     """Structural, not incidental: an epoch must not be able to reach val or test."""
     import inspect
