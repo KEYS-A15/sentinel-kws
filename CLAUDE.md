@@ -85,4 +85,11 @@ the device, the runtime version and the thread count.
 - Docstrings explain *why* a decision was made and name the failure it guards
   against, not what the line does.
 - `uv run pytest` and `uv run ruff check src tests` clean before every commit.
-- Conventional commit messages describing the change and its motivation.
+- A commit is not done until `git status --short` is clean. Green tests on your
+  own disk mean nothing if the code under test is untracked: `.gitignore`
+  patterns without a leading slash match at every level, and `data/` once
+  swallowed the whole `src/sentinel_kws/data/` package while its tests committed
+  fine. Run `git status` and confirm every new source file is staged.
+- A milestone is not done until a fresh clone passes: `git clone . ../verify &&
+  cd ../verify && uv sync --extra dev && uv run pytest`. Report that this ran.
+- Never add attribution trailers to commit messages or PR descriptions.
