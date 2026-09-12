@@ -30,6 +30,14 @@ _POSTERIOR_SUM_TOLERANCE = 1e-3
 
 _SECONDS_PER_HOUR = 3600.0
 
+#: Largest gap between consecutive timestamps, in hops, that is accepted as a
+#: live stream rather than a units error. Deliberately below ten: a caller
+#: passing window indices instead of seconds produces a gap of exactly ten hops
+#: at the default 0.1 s hop, so a ten-hop bound would sit on the boundary and
+#: let the error through. Eight hops still tolerates a daemon dropping several
+#: consecutive buffers.
+_MAX_TIMESTAMP_GAP_HOPS = 8.0
+
 
 @dataclass(frozen=True)
 class StreamConfig:
@@ -158,11 +166,18 @@ class TriggerPolicy:
             return None
 
         averaged = np.mean(np.stack(self._history), axis=0)
-        scores = averaged.copy()
-        for index in self._config.muted_indices:
-            scores[index] = -np.inf
+        candidates = [
+            index for index in range(NUM_CLASSES) if index not in self._config.muted_indices
+        ]
+        if not candidates:
+            # With every class muted there is nothing that may fire, and the
+            # empty case has to be rejected before the argmax rather than
+            # expressed as a mask: writing -inf over every entry and taking an
+            # argmax silently returns index 0, so the policy would report a
+            # detection on a muted class carrying that class's own score.
+            return None
 
-        best = int(np.argmax(scores))
+        best = max(candidates, key=lambda index: averaged[index])
         score = float(averaged[best])
         if score < self._config.threshold:
             return None
@@ -201,11 +216,28 @@ class TriggerPolicy:
         value = float(timestamp)
         if not math.isfinite(value):
             raise ValueError(f"timestamp must be finite, got {timestamp!r}")
-        if self._last_timestamp is not None and value < self._last_timestamp:
+        if self._last_timestamp is None:
+            return
+        if value < self._last_timestamp:
             # Out-of-order windows would let a detection precede its own
             # cooldown and be counted twice.
             raise ValueError(
                 f"timestamps must be non-decreasing: got {value} after {self._last_timestamp}"
+            )
+        # Order alone does not pin the unit. Window indices are non-decreasing
+        # too, and feeding them makes cooldown_seconds=1.0 mean one window
+        # instead of one second, so the refractory period stops suppressing the
+        # windows that overlap a single word and the activation count inflates
+        # by an order of magnitude — with no error raised anywhere.
+        max_gap = _MAX_TIMESTAMP_GAP_HOPS * self._config.hop_seconds
+        gap = value - self._last_timestamp
+        if gap > max_gap:
+            raise ValueError(
+                f"timestamp gap {gap:.6g} exceeds {max_gap:.6g} s "
+                f"({_MAX_TIMESTAMP_GAP_HOPS:g} hops of {self._config.hop_seconds:g} s): "
+                "timestamps must be in seconds, not window indices or samples. "
+                "Window indices silently rescale cooldown_seconds and inflate the "
+                "false-activation count."
             )
 
 

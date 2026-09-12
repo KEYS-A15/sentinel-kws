@@ -101,6 +101,15 @@ def test_unknown_and_silence_never_fire():
         assert feed(policy, [posterior(index, 1.0)] * 30) == []
 
 
+def test_muting_every_class_fires_nothing():
+    """With no candidate left, the empty case must not fall through to index 0."""
+    config = StreamConfig(
+        cooldown_seconds=0.0, muted_indices=frozenset(range(NUM_CLASSES))
+    )
+    policy = TriggerPolicy(config)
+    assert feed(policy, [posterior(YES, 1.0)] * 30) == []
+
+
 def test_a_confident_command_fires_with_its_label_and_score():
     policy = TriggerPolicy(StreamConfig(smoothing_windows=3))
     detections = feed(policy, [posterior(YES)] * 3)
@@ -199,6 +208,31 @@ def test_non_finite_timestamp_is_rejected():
     policy = TriggerPolicy()
     with pytest.raises(ValueError, match="finite"):
         policy.update(posterior(YES), float("nan"))
+
+
+def test_window_indices_are_rejected_as_timestamps():
+    """Indices are non-decreasing too, and silently rescale the cooldown.
+
+    Passing them makes cooldown_seconds=1.0 mean one window rather than one
+    second, so a run of confident windows yields roughly ten times the
+    detections with no error raised anywhere.
+    """
+    config = StreamConfig(smoothing_windows=5, hop_seconds=0.1, cooldown_seconds=1.0)
+    policy = TriggerPolicy(config)
+    with pytest.raises(ValueError, match="seconds, not window indices"):
+        feed(policy, [posterior(YES)] * 30, hop=1.0)
+
+
+def test_a_dropped_buffer_sized_gap_is_tolerated():
+    """A live daemon drops buffers; the bound catches units, not hiccups."""
+    config = StreamConfig(smoothing_windows=3, hop_seconds=0.1, cooldown_seconds=0.0)
+    policy = TriggerPolicy(config)
+    assert policy.update(posterior(YES), 0.0) is None
+    assert policy.update(posterior(YES), 0.1) is None
+    # Five hops missing, as if the callback lost half a second of audio.
+    detection = policy.update(posterior(YES), 0.7)
+    assert detection is not None
+    assert detection.timestamp == pytest.approx(0.7)
 
 
 # --- reset --------------------------------------------------------------------
