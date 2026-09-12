@@ -27,7 +27,8 @@ its measurement duration and a confidence interval.
 | Dataset layer (cache, sampling policy, loader) | Implemented, tested |
 | Log-mel features (numpy + torch, parity-tested) | Implemented, tested |
 | DS-CNN model | Implemented, tested |
-| Results-record schema (provenance, loader, table renderer) | Implemented, tested |
+| Results-record schema (typed kinds, provenance, loader) | Implemented, tested |
+| Reporting (render-time aggregation, README tables) | Implemented, tested |
 | Training | Not started |
 | Evaluation (SNR sweep, held-out noise) | Not started |
 | ONNX export and parity check | Not started |
@@ -40,9 +41,9 @@ its measurement duration and a confidence interval.
 
 Mean ± std over seeds `[0, 1, 2]`.
 
-| Model | Params | Test accuracy | Std | Seeds | Source |
-| --- | --- | --- | --- | --- | --- |
-| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING |
+| Model | Params | Test accuracy | 95% interval | Seeds | Runs | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
