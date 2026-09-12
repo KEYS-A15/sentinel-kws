@@ -10,6 +10,7 @@ wheels/
 .coverage
 coverage.xml
 htmlcov/
+.python-version
 
 # Virtual environments
 .venv/
