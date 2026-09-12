@@ -30,7 +30,9 @@ Composition policy, per split:
   only, at random offsets and low random gain -- room tone, not digital zero,
   for the reason in `audio.synthesize_silence`.
 - **Val and test** take the unknown set already fixed in the manifest, and
-  synthesise silence deterministically from their own recordings.
+  synthesise silence deterministically from their own recordings. That silence is
+  a function of `(split, eval seed)` and *not* of the SNR, so an SNR sweep varies
+  the speech condition and nothing else.
 
 numpy and the standard library only. The plan has to be buildable without torch
 so an offline replay can reproduce exactly what the loader fed the model.
@@ -271,7 +273,9 @@ def build_eval_plan(
 
     `snr_db` of None is the clean condition. A value mixes noise from **this
     split's** recordings at that exact SNR, which is what the sweep in
-    `configs/base.yaml` walks.
+    `configs/base.yaml` walks. It reaches the speech examples only: the
+    `_silence_` examples are identical across every row of the sweep, because
+    they are built from a generator that `snr_db` is not part of.
 
     Augmentation is not applied: no time shift, no random SNR, no per-epoch
     redraw. An evaluation set that is augmented is not measuring the model on the
@@ -291,6 +295,15 @@ def build_eval_plan(
 
     entries = splits.clips[split]
     rng = _generator("eval", split, eval_seed, snr_db)
+    # Silence draws from its own generator, seeded without snr_db, because a
+    # _silence_ example is never mixed at the eval SNR -- it is background at low
+    # gain, and snr_db does not appear in its rendering. Sharing the speech
+    # generator made the silence clips change at every row of the sweep, twice
+    # over: the seed included snr_db, and the entry loop consumes no draws in the
+    # clean condition against two per entry in a noisy one, so the stream sat
+    # somewhere else entirely by the time silence was built. That moved roughly a
+    # tenth of the evaluation set underneath the one axis the sweep isolates.
+    silence_rng = _generator("eval-silence", split, eval_seed)
 
     examples: list[Example] = []
     for entry in entries:
@@ -309,13 +322,13 @@ def build_eval_plan(
         )
 
     for _ in range(_silence_count(len(entries), data.silence_ratio)):
-        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+        name = backgrounds.names[int(silence_rng.integers(len(backgrounds.names)))]
         examples.append(
             Example(
                 label_index=SILENCE_INDEX,
                 background_name=name,
-                background_offset=int(rng.integers(backgrounds.length_of(name))),
-                silence_gain=float(rng.uniform(0.0, SILENCE_MAX_GAIN)),
+                background_offset=int(silence_rng.integers(backgrounds.length_of(name))),
+                silence_gain=float(silence_rng.uniform(0.0, SILENCE_MAX_GAIN)),
             )
         )
 
