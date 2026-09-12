@@ -142,7 +142,53 @@ class AugmentConfig:
 
 @dataclass(frozen=True)
 class ModelConfig:
+    """Architecture shape. Width and depth are config, never constants.
+
+    A model whose width lives in a source constant cannot be swept, and the
+    results record would carry a `model` section that does not describe the graph
+    that ran.
+
+    `stem_kernel`, `stem_stride` and `block_kernel` are `(n_mels, n_frames)` --
+    frequency first, time second, matching the tensor layout the model is fed.
+    """
+
     name: str
+    width: int
+    blocks: int
+    stem_kernel: list[int]
+    stem_stride: list[int]
+    block_kernel: list[int]
+    dropout: float
+
+    def __post_init__(self) -> None:
+        if self.width <= 0:
+            raise ValueError(f"model.width must be positive, got {self.width}")
+        if self.blocks < 1:
+            raise ValueError(f"model.blocks must be at least 1, got {self.blocks}")
+        if not 0.0 <= self.dropout < 1.0:
+            raise ValueError(f"model.dropout must be in [0, 1), got {self.dropout}")
+        for name in ("stem_kernel", "stem_stride", "block_kernel"):
+            value = getattr(self, name)
+            # A scalar kernel would broadcast to both axes silently, and a
+            # frequency kernel applied along time is a different architecture
+            # reported under the same name.
+            if len(value) != 2 or any(int(v) <= 0 for v in value):
+                raise ValueError(
+                    f"model.{name} must be two positive ints as (n_mels, n_frames), "
+                    f"got {value}"
+                )
+
+    @property
+    def stem_kernel_size(self) -> tuple[int, int]:
+        return (int(self.stem_kernel[0]), int(self.stem_kernel[1]))
+
+    @property
+    def stem_stride_size(self) -> tuple[int, int]:
+        return (int(self.stem_stride[0]), int(self.stem_stride[1]))
+
+    @property
+    def block_kernel_size(self) -> tuple[int, int]:
+        return (int(self.block_kernel[0]), int(self.block_kernel[1]))
 
 
 @dataclass(frozen=True)

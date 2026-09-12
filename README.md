@@ -21,7 +21,7 @@ its measurement duration and a confidence interval.
 | Config loading | Implemented, tested |
 | Dataset layer (cache, sampling policy, loader) | Implemented, tested |
 | Log-mel features (numpy + torch, parity-tested) | Implemented, tested |
-| DS-CNN model | Not started |
+| DS-CNN model | Implemented, tested |
 | Training | Not started |
 | Evaluation (SNR sweep, held-out noise) | Not started |
 | ONNX export and parity check | Not started |
