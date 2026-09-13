@@ -22,6 +22,7 @@ records on device and may need to print them there too.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from statistics import mean as _mean
@@ -477,3 +478,62 @@ def readme_tables(
             label_header="Measurement",
         ),
     }
+
+
+# --- splicing the tables into README.md ---------------------------------------
+
+#: Any marker comment, whether or not it names a section this module renders. HTML
+#: comments, so GitHub shows nothing for them and the prose around each table reads
+#: exactly as it was written.
+_MARKER = re.compile(r"<!-- sentinel:report ([A-Za-z0-9_-]+) (begin|end) -->")
+
+
+class ReadmeSectionError(ValueError):
+    """A generated README section cannot be located unambiguously."""
+
+
+def section_markers(name: str) -> tuple[str, str]:
+    """The begin and end marker comments delimiting section `name` in the README."""
+    return (
+        f"<!-- sentinel:report {name} begin -->",
+        f"<!-- sentinel:report {name} end -->",
+    )
+
+
+def splice_tables(text: str, tables: Mapping[str, str]) -> str:
+    """Replace each section's content between its markers, and nothing else.
+
+    Only the text strictly between a pair of markers is replaced, so hand-written
+    prose around a table survives every render.
+
+    **A section whose markers are missing raises, naming it.** Skipping it would
+    leave that table exactly as it was, and from then on it drifts from the records
+    with no failure anywhere -- the drift rendering exists to make impossible. A
+    marker naming a section nothing renders raises for the same reason: it is a
+    table that has quietly stopped being generated, typically after a section was
+    renamed on one side only. A duplicated or reversed pair raises rather than
+    guessing which region was meant.
+    """
+    unknown = sorted({m.group(1) for m in _MARKER.finditer(text)} - set(tables))
+    if unknown:
+        raise ReadmeSectionError(
+            f"README carries markers for {unknown}, which no table renders; the "
+            f"rendered sections are {sorted(tables)}. A section nothing regenerates "
+            "is a table that has stopped tracking its records."
+        )
+    for name, table in tables.items():
+        begin, end = section_markers(name)
+        counts = (text.count(begin), text.count(end))
+        if counts != (1, 1):
+            raise ReadmeSectionError(
+                f"README section {name!r} needs exactly one {begin!r} and one "
+                f"{end!r}, found {counts[0]} and {counts[1]}. Without both, the {name} "
+                "table stops regenerating and drifts from results/ unnoticed."
+            )
+        start, stop = text.index(begin), text.index(end)
+        if stop < start:
+            raise ReadmeSectionError(
+                f"README section {name!r} has its end marker before its begin marker"
+            )
+        text = f"{text[: start + len(begin)]}\n{table}\n{text[stop:]}"
+    return text

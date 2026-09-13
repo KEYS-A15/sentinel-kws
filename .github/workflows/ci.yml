@@ -33,6 +33,13 @@ jobs:
         env:
           UV_PYTHON: ${{ matrix.python-version }}
 
+      # A README table that differs from what results/ renders fails the build,
+      # whether a cell was typed by hand or a record landed without a re-render.
+      - name: README tables match results/
+        run: uv run sentinel report --check
+        env:
+          UV_PYTHON: ${{ matrix.python-version }}
+
       - name: Pytest
         run: uv run pytest --cov=sentinel_kws --cov-report=term-missing
         env:

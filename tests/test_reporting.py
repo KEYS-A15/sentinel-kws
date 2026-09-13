@@ -558,9 +558,12 @@ def test_the_readme_carries_the_rendered_tables_verbatim():
 
     text = readme.read_text(encoding="utf-8")
     committed = results.load_records(readme.parent / "results")
-    sweep = load_config().eval.snr_db_sweep
-    for name, table in reporting.readme_tables(committed, sweep).items():
-        assert table in text, f"README does not carry the rendered {name} table"
+    tables = reporting.readme_tables(committed, load_config().eval.snr_db_sweep)
+    # Equality after splicing, not containment: a stale copy of a table left beside
+    # the generated one would pass a containment check.
+    assert reporting.splice_tables(text, tables) == text, (
+        "README tables differ from the committed records; run `uv run sentinel report`"
+    )
 
 
 def test_the_committed_results_directory_holds_only_valid_records():

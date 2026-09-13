@@ -16,6 +16,7 @@ print a paragraph.
 from __future__ import annotations
 
 import argparse
+import difflib
 import sys
 import time
 from collections.abc import Sequence
@@ -33,6 +34,9 @@ DEFAULT_RESULTS_DIR = Path("results")
 #: Where checkpoints land. Gitignored: a `.pt` is regenerable from a seed and a
 #: commit, and the record that cites it is what has to be committed.
 DEFAULT_CHECKPOINT_DIR = Path("checkpoints")
+
+#: The file `sentinel report` renders the results tables into.
+DEFAULT_README = Path("README.md")
 
 #: Config sections that must agree between a checkpoint and the config an
 #: evaluation is run under. `eval` and `train` may legitimately differ -- a sweep
@@ -249,6 +253,72 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel report ----------------------------------------------------------
+
+
+def _read_text_keeping_newlines(path: Path) -> tuple[str, str]:
+    """The file's text with LF line endings, and the line ending it had on disk.
+
+    A Windows checkout can carry CRLF where the index holds LF. Comparing raw text
+    would fail `--check` on such a checkout for a difference git does not see, and
+    rewriting in LF would dirty the working tree for the same non-reason.
+    """
+    raw = path.read_bytes().decode("utf-8")
+    return raw.replace("\r\n", "\n"), ("\r\n" if "\r\n" in raw else "\n")
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    """Render the README tables from the committed records. Measures nothing.
+
+    Writes no record: the only inputs are `results/`, the sweep in the config and
+    the README itself, so a number reaching the README this way is one a committed
+    record already states. `--check` is the same render compared instead of written,
+    which is what lets CI fail on a table that drifted from its records in either
+    direction -- a hand-typed cell, or a record committed without re-rendering.
+    """
+    results_dir = Path(args.results_dir)
+    if not results_dir.is_dir():
+        # `load_records` treats a missing directory as "no runs yet". Here that
+        # would turn a mistyped path into a README with every measured cell
+        # overwritten by PENDING.
+        print(f"error: no results directory at {results_dir}", file=sys.stderr)
+        return 2
+    config = load_config(args.config)
+    records = results.load_records(results_dir)
+    tables = reporting.readme_tables(records, config.eval.snr_db_sweep)
+
+    readme = Path(args.readme)
+    current, newline = _read_text_keeping_newlines(readme)
+    rendered = reporting.splice_tables(current, tables)
+    source = f"{len(records)} records in {results_dir}"
+
+    if args.check:
+        if rendered == current:
+            print(f"{readme} matches the {source}")
+            return 0
+        sys.stdout.writelines(
+            difflib.unified_diff(
+                current.splitlines(keepends=True),
+                rendered.splitlines(keepends=True),
+                fromfile=f"{readme} (on disk)",
+                tofile=f"{readme} (rendered from {results_dir})",
+            )
+        )
+        print(
+            f"error: {readme} differs from what the {source} render. "
+            "Run `uv run sentinel report` and commit the result.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if rendered == current:
+        print(f"{readme} already matches the {source}")
+        return 0
+    readme.write_bytes(rendered.replace("\n", newline).encode("utf-8"))
+    print(f"rewrote {readme} from the {source}")
+    return 0
+
+
 # --- parser -------------------------------------------------------------------
 
 
@@ -338,6 +408,25 @@ def build_parser() -> argparse.ArgumentParser:
         "disagrees with the config",
     )
     evaluate.set_defaults(handler=_cmd_eval)
+
+    report = subparsers.add_parser(
+        "report", help="render the README results tables from the committed records"
+    )
+    report.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    report.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="records to render"
+    )
+    report.add_argument(
+        "--readme", type=Path, default=DEFAULT_README, help="file to render into"
+    )
+    report.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; print the diff and exit 1 if the README is stale",
+    )
+    report.set_defaults(handler=_cmd_report)
 
     return parser
 
