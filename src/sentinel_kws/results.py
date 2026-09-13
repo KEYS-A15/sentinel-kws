@@ -75,6 +75,12 @@ SCHEMA_VERSION = 2
 _FILENAME_DATE = "%Y%m%d"
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
 
+#: Where records are written, relative to the repository root. Committed, because a
+#: number without a committed results file is not a result. Also what
+#: :func:`git_tree_is_dirty` leaves out, so one run's record does not mark the next
+#: run dirty.
+DEFAULT_RESULTS_DIR = Path("results")
+
 
 def _slug(text: str) -> str:
     """Filename-safe form of a free-text field.
@@ -572,14 +578,44 @@ def git_commit_sha(repo: Path | str | None = None) -> str:
     return _git(_repo_path(repo), "rev-parse", "HEAD")
 
 
-def git_tree_is_dirty(repo: Path | str | None = None) -> bool:
-    """Whether the working tree differs from `HEAD`.
+def git_tree_is_dirty(
+    repo: Path | str | None = None, exclude: Path | str = DEFAULT_RESULTS_DIR
+) -> bool:
+    """Whether the working tree differs from `HEAD`, outside the results directory.
 
     Untracked files count. A results script that is itself untracked produces a
     number nobody else can reproduce, and that is exactly the case a
     tracked-files-only check would call clean.
+
+    `exclude`, relative to the repository root, does not count, tracked or not. A run
+    writes its record there before the next run collects provenance, so without the
+    exclusion every seed after the first in a sweep was flagged dirty by the previous
+    seed's own output: runs from one commit and one config, recorded as though they
+    might not be reproducible. A record changes no code a run executes, so a modified
+    tracked record is left out on the same grounds as a new one.
+
+    A relative path only. An absolute one names nothing a pathspec can exclude, and
+    an empty one or one climbing out with `..` would exclude the whole tree or
+    nothing -- in every case the check would silently stop meaning what it says.
     """
-    return bool(_git(_repo_path(repo), "status", "--porcelain"))
+    excluded = Path(exclude)
+    if excluded.anchor or excluded == Path() or ".." in excluded.parts:
+        raise ValueError(
+            f"exclude must be a path inside the repository, relative to its root; got "
+            f"{str(exclude)!r}"
+        )
+    return bool(
+        _git(
+            _repo_path(repo),
+            "status",
+            "--porcelain",
+            "--",
+            # Pathspecs are anchored at the repository root rather than the cwd, and
+            # always use forward slashes, whatever the host OS.
+            ":(top)",
+            f":(top,exclude){excluded.as_posix()}",
+        )
+    )
 
 
 def describe_cpu() -> str:

@@ -11,6 +11,7 @@ Rendering -- aggregation across seeds, PENDING, the README tables -- is
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -324,6 +325,93 @@ def test_build_provenance_derives_the_config_hash_itself():
     assert len(provenance.git_commit) == 40
     assert isinstance(provenance.git_dirty, bool)
     assert provenance.timestamp.endswith("+00:00")
+
+
+# --- the dirty check, against a real repository ----------------------------------
+
+
+def _run_git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    """A committed checkout shaped like this one: source, plus a tracked results/."""
+    _run_git(tmp_path, "init", "-q")
+    for key, value in (
+        ("user.email", "test@example.invalid"),
+        ("user.name", "test"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ):
+        _run_git(tmp_path, "config", key, value)
+    (tmp_path / "train.py").write_text("print('train')\n", encoding="utf-8")
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "README.md").write_text("records\n", encoding="utf-8")
+    _run_git(tmp_path, "add", ".")
+    _run_git(tmp_path, "commit", "-q", "-m", "init")
+    return tmp_path
+
+
+def _untracked(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{}\n", encoding="utf-8")
+
+
+def test_a_committed_tree_is_clean(repo):
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_an_untracked_source_file_is_dirty(repo):
+    """The case the check exists for: code the record's commit does not contain."""
+    _untracked(repo / "augment.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_an_untracked_results_file_alone_is_clean(repo):
+    """Seed 0's record must not mark seed 1 dirty: same commit, same config."""
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_an_untracked_source_file_beside_a_results_file_is_dirty(repo):
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    _untracked(repo / "augment.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_a_modified_tracked_source_file_is_dirty(repo):
+    (repo / "train.py").write_text("print('changed')\n", encoding="utf-8")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_a_results_file_is_clean_before_anything_in_results_is_tracked(repo):
+    """git collapses a wholly untracked directory to one `?? results/` line."""
+    _run_git(repo, "rm", "-q", str(Path("results") / "README.md"))
+    _run_git(repo, "commit", "-q", "-m", "no tracked records yet")
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_a_file_merely_named_like_the_results_directory_still_counts(repo):
+    """The exclusion is a path, not a prefix of a filename."""
+    _untracked(repo / "results_scratch.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_the_excluded_directory_is_a_parameter(repo):
+    _untracked(repo / "records" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is True
+    assert results.git_tree_is_dirty(repo, exclude=Path("records")) is False
+    # Naming another directory stops excluding the default one.
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo, exclude=Path("records")) is True
+
+
+@pytest.mark.parametrize("exclude", ["", ".", "..", str(Path.cwd().resolve())])
+def test_an_exclusion_that_is_not_a_path_inside_the_repo_raises(repo, exclude):
+    with pytest.raises(ValueError, match="exclude"):
+        results.git_tree_is_dirty(repo, exclude=exclude)
 
 
 # --- one record per (task, seed) ----------------------------------------------

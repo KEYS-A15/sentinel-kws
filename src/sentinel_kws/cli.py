@@ -27,9 +27,10 @@ from sentinel_kws import __version__, reporting, results
 from sentinel_kws.config import Config, load_config, to_mapping
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
-#: Where records land unless `--results-dir` says otherwise. Committed, because a
-#: number without a committed results file is not a result.
-DEFAULT_RESULTS_DIR = Path("results")
+#: Where records land unless `--results-dir` says otherwise. Defined beside the dirty
+#: check that excludes it, so the directory written to and the directory ignored
+#: cannot come to name different places.
+DEFAULT_RESULTS_DIR = results.DEFAULT_RESULTS_DIR
 
 #: Where checkpoints land. Gitignored: a `.pt` is regenerable from a seed and a
 #: commit, and the record that cites it is what has to be committed.
