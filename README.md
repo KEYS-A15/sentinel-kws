@@ -12,6 +12,11 @@ its measurement duration and a confidence interval.
 > `results/`, written by a script in this repo, on a run a human executed.**
 > A cell reading `PENDING` has not been measured. It will not be filled in with an
 > estimate, a citation of someone else's result, or a plausible-looking figure.
+>
+> The tables below are **rendered** from those records by
+> `sentinel_kws.results.readme_tables`, not typed. `results/` is empty, so every
+> cell reads `PENDING`, and a cell can only stop reading `PENDING` when a record
+> backing it is committed.
 
 ## Status
 
@@ -21,7 +26,8 @@ its measurement duration and a confidence interval.
 | Config loading | Implemented, tested |
 | Dataset layer (cache, sampling policy, loader) | Implemented, tested |
 | Log-mel features (numpy + torch, parity-tested) | Implemented, tested |
-| DS-CNN model | Not started |
+| DS-CNN model | Implemented, tested |
+| Results-record schema (provenance, loader, table renderer) | Implemented, tested |
 | Training | Not started |
 | Evaluation (SNR sweep, held-out noise) | Not started |
 | ONNX export and parity check | Not started |
@@ -34,9 +40,9 @@ its measurement duration and a confidence interval.
 
 Mean ± std over seeds `[0, 1, 2]`.
 
-| Model | Params | Test accuracy | Source |
-| --- | --- | --- | --- |
-| DS-CNN | PENDING | PENDING | PENDING |
+| Model | Params | Test accuracy | Std | Seeds | Source |
+| --- | --- | --- | --- | --- | --- |
+| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING |
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
@@ -64,9 +70,9 @@ CPU beating CUDA is a normal outcome here.
 
 ### False activations on continuous non-command audio
 
-| Audio source | Duration (h) | Count | Rate (/h) | 95% interval | Threshold | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| Measurement | Audio source | Duration (h) | Count | Rate (/h) | 95% interval | Threshold | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Non-command audio | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 
 ## Install
 

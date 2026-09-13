@@ -27,7 +27,16 @@ augment:
   snr_db_range: [0, 20]
 
 model:
+  # DS-CNN after Zhang et al. (2017), Hello Edge. Kernels and strides are
+  # (n_mels, n_frames) -- frequency first, time second -- matching the
+  # (batch, n_mels, n_frames) tensor the model is fed.
   name: dscnn
+  width: 64
+  blocks: 4
+  stem_kernel: [10, 4]
+  stem_stride: [2, 2]
+  block_kernel: [3, 3]
+  dropout: 0.2
 
 train:
   epochs: 30
