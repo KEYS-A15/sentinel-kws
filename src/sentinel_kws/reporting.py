@@ -398,8 +398,15 @@ FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
 )
 
 
-def snr_sweep_columns(sweep: Sequence[float | None]) -> tuple[Column, ...]:
-    """Columns for the SNR sweep, one per condition in the configured sweep.
+def _condition(snr: float | None) -> str:
+    """The metric-key segment naming one sweep condition."""
+    return "clean" if snr is None else f"{snr:g}"
+
+
+def snr_sweep_columns(
+    sweep: Sequence[float | None], metric: str = "accuracy_by_snr"
+) -> tuple[Column, ...]:
+    """Columns for one SNR-sweep metric, one per condition in the configured sweep.
 
     Built from `eval.snr_db_sweep` rather than written out, so adding a condition to
     the config adds a column instead of leaving a measured number with nowhere to
@@ -407,8 +414,8 @@ def snr_sweep_columns(sweep: Sequence[float | None]) -> tuple[Column, ...]:
     """
     return tuple(
         Column(
-            header="clean" if snr is None else f"{snr:g}",
-            key="accuracy_by_snr.clean" if snr is None else f"accuracy_by_snr.{snr:g}",
+            header=_condition(snr),
+            key=f"{metric}.{_condition(snr)}",
             precision=4,
             aggregate="mean",
         )
@@ -416,8 +423,27 @@ def snr_sweep_columns(sweep: Sequence[float | None]) -> tuple[Column, ...]:
     )
 
 
-def snr_sweep_rows() -> tuple[Row, ...]:
-    return (Row(label="Accuracy", task=TASK_SNR_SWEEP),)
+def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
+    """The two rows of the sweep table, each over its own metric.
+
+    The false-positive row is not an extra: top-1 accuracy over a twelve-class set
+    that is 90% command words barely moves when the model starts answering "yes" to
+    unknown speech, and it is that behaviour, not top-1, that the deployed trigger
+    exhibits. Published beside the accuracy it was measured with, so the two cannot
+    be quoted from different runs.
+    """
+    return (
+        Row(
+            label="Accuracy",
+            task=TASK_SNR_SWEEP,
+            columns=snr_sweep_columns(sweep, "accuracy_by_snr"),
+        ),
+        Row(
+            label="_unknown_ false-positive rate",
+            task=TASK_SNR_SWEEP,
+            columns=snr_sweep_columns(sweep, "unknown_false_positive_by_snr"),
+        ),
+    )
 
 
 def readme_tables(
@@ -437,7 +463,7 @@ def readme_tables(
         ),
         "snr_sweep": markdown_table(
             snr_sweep_columns(snr_sweep),
-            snr_sweep_rows(),
+            snr_sweep_rows(snr_sweep),
             materialised,
             label_header="SNR (dB)",
         ),

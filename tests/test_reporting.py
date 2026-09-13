@@ -36,7 +36,10 @@ INPUT_HASH = "a" * 64
 #: Metric payloads that satisfy each kind exactly. Invented, not measured.
 KIND_METRICS: dict[str, dict] = {
     "accuracy": {"test_accuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234},
-    "snr-sweep": {"accuracy_by_snr": {"clean": 0.5, "0": 0.25}},
+    "snr-sweep": {
+        "accuracy_by_snr": {"clean": 0.5, "0": 0.25},
+        "unknown_false_positive_by_snr": {"clean": 0.05, "0": 0.2},
+    },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
         "audio_source": "invented",
@@ -498,11 +501,18 @@ def test_the_snr_sweep_table_has_one_column_per_configured_condition():
 def test_the_sweep_columns_match_the_keys_the_sweep_kind_accepts():
     """A column nothing can fill, and a metric nothing renders, are the same bug twice."""
     sweep = load_config().eval.snr_db_sweep
-    conditions = {c.key.split(".", 1)[1] for c in reporting.snr_sweep_columns(sweep)}
-    record = _record(
-        "snr-sweep", metrics={"accuracy_by_snr": dict.fromkeys(conditions, 0.5)}
-    )
-    assert set(record.metrics["accuracy_by_snr"]) == conditions
+    for metric in results.KIND_SNR_SWEEP.variable_metrics:
+        conditions = {
+            c.key.split(".", 1)[1] for c in reporting.snr_sweep_columns(sweep, metric)
+        }
+        record = _record(
+            "snr-sweep",
+            metrics={
+                key: dict.fromkeys(conditions, 0.5)
+                for key in results.KIND_SNR_SWEEP.variable_metrics
+            },
+        )
+        assert set(record.metrics[metric]) == conditions
 
 
 def test_the_false_activation_table_cannot_omit_its_duration():

@@ -389,7 +389,13 @@ KIND_ACCURACY = RecordKind(
 
 KIND_SNR_SWEEP = RecordKind(
     name="snr-sweep",
-    variable_metrics=frozenset({"accuracy_by_snr"}),
+    # The unknown-class false-positive rate travels with the sweep rather than in a
+    # kind of its own, because it is measured on the same pass and at the same
+    # conditions, and a rate separated from the accuracy it was measured beside
+    # invites the two to be quoted from different runs. It is declared, not
+    # optional: top-1 hides it, and it is the number that predicts what the
+    # deployed trigger does on speech that is not a command.
+    variable_metrics=frozenset({"accuracy_by_snr", "unknown_false_positive_by_snr"}),
     required_provenance=("runtime.torch",),
     variable_key_check=_snr_condition,
 )
@@ -574,6 +580,35 @@ def git_tree_is_dirty(repo: Path | str | None = None) -> bool:
     tracked-files-only check would call clean.
     """
     return bool(_git(_repo_path(repo), "status", "--porcelain"))
+
+
+def describe_cpu() -> str:
+    """A human-readable name for the processor a measurement ran on.
+
+    `CLAUDE.md` requires every latency record to name its device, and a placeholder
+    would satisfy `DeviceInfo`'s non-empty check while telling a later reader
+    nothing. The sources are tried in order of how specific they are:
+    `platform.processor()` is a model string on Windows and macOS but frequently the
+    bare architecture or empty on Linux, where `/proc/cpuinfo` carries the real
+    name.
+
+    Falls back to the architecture rather than raising: a run on a machine whose CPU
+    cannot be named is still a run, and `platform.machine()` is at least true.
+    """
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        try:
+            text = cpuinfo.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        for line in text.splitlines():
+            name, _, value = line.partition(":")
+            if name.strip() in ("model name", "Model") and value.strip():
+                return value.strip()
+    processor = platform.processor().strip()
+    if processor and processor != platform.machine():
+        return processor
+    return platform.machine() or platform.system()
 
 
 def utc_timestamp() -> str:

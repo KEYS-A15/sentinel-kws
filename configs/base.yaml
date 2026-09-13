@@ -43,6 +43,10 @@ train:
   batch_size: 128
   lr: 1.0e-3
   scheduler: cosine
+  # Two epochs of linear warmup before the cosine decay. Batch norm statistics
+  # at initialisation are noise, and a full-rate first step over them is where a
+  # run that diverges in epoch one diverges.
+  warmup_epochs: 2
   label_smoothing: 0.1
   seeds: [0, 1, 2]
 

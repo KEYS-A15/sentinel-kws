@@ -191,14 +191,54 @@ class ModelConfig:
         return (int(self.block_kernel[0]), int(self.block_kernel[1]))
 
 
+#: Learning-rate schedules `train.scheduler` may name. A name absent here raises
+#: rather than falling back to a constant rate: a run that silently trained without
+#: the schedule its config names produces a results record that misreports it.
+SCHEDULERS: frozenset[str] = frozenset({"cosine", "constant"})
+
+
 @dataclass(frozen=True)
 class TrainConfig:
+    """Optimisation schedule. One seed is one run; `seeds` lists the runs to make.
+
+    `warmup_epochs` is a config value rather than a constant because it interacts
+    with `epochs`: the same warmup that is a gentle start over 30 epochs is most of
+    the run over 2, and a smoke run that spends its whole budget warming up trains
+    at a rate no full run ever uses.
+    """
+
     epochs: int
     batch_size: int
     lr: float
     scheduler: str
+    warmup_epochs: float
     label_smoothing: float
     seeds: list[int]
+
+    def __post_init__(self) -> None:
+        if self.epochs < 1:
+            raise ValueError(f"train.epochs must be at least 1, got {self.epochs}")
+        if self.batch_size < 1:
+            raise ValueError(f"train.batch_size must be at least 1, got {self.batch_size}")
+        if self.lr <= 0:
+            raise ValueError(f"train.lr must be positive, got {self.lr}")
+        if self.scheduler not in SCHEDULERS:
+            raise ValueError(
+                f"unknown train.scheduler {self.scheduler!r}; known schedules are "
+                f"{sorted(SCHEDULERS)}"
+            )
+        if not 0.0 <= self.warmup_epochs < self.epochs:
+            raise ValueError(
+                f"train.warmup_epochs must be in [0, epochs), got "
+                f"{self.warmup_epochs} against epochs={self.epochs}: a warmup that "
+                "covers the whole run never reaches the configured rate"
+            )
+        if not 0.0 <= self.label_smoothing < 1.0:
+            raise ValueError(
+                f"train.label_smoothing must be in [0, 1), got {self.label_smoothing}"
+            )
+        if not self.seeds:
+            raise ValueError("train.seeds must list at least one seed")
 
 
 @dataclass(frozen=True)
@@ -276,3 +316,50 @@ def load_config(path: Path | str | None = None) -> Config:
 
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()}
     return Config(source=config_path, **sections)  # type: ignore[arg-type]
+
+
+def from_mapping(payload: Any) -> Config:
+    """Rebuild a :class:`Config` from the mapping :func:`to_mapping` produced.
+
+    Routed through the same strict section builder `load_config` uses, so a
+    checkpoint written by a build whose config carried a key this one does not know
+    raises here, naming the key, rather than constructing a Config with a silently
+    defaulted field -- which is how a model gets rebuilt at the wrong `n_mels` and
+    fed a spectrogram it was never trained on.
+
+    `source` comes back as None: the file the values came from is not part of them.
+    """
+    if not isinstance(payload, dict):
+        raise TypeError(f"config mapping must be a mapping, got {type(payload).__name__}")
+    missing = sorted(set(_SECTIONS) - set(payload))
+    unknown = sorted(set(payload) - set(_SECTIONS))
+    if missing:
+        raise KeyError(f"config mapping is missing section(s) {missing}")
+    if unknown:
+        raise KeyError(f"config mapping has unknown section(s) {unknown}")
+    sections = {
+        name: _build(cls, dict(payload[name]), name) for name, cls in _SECTIONS.items()
+    }
+    return Config(source=None, **sections)  # type: ignore[arg-type]
+
+
+def to_mapping(config: Config) -> dict[str, Any]:
+    """The config as plain JSON-able data, for a results record or a checkpoint.
+
+    `source` is deliberately excluded. It is where the file happened to live, not
+    what it said, and including it would make `results.hash_mapping` return a
+    different config hash for the same settings read from a different checkout --
+    so two runs that used identical settings would look like they did not.
+    """
+    return {
+        name: {f.name: _plain(getattr(section, f.name)) for f in fields(section)}
+        for name, section in ((n, getattr(config, n)) for n in _SECTIONS)
+    }
+
+
+def _plain(value: Any) -> Any:
+    if isinstance(value, Path):
+        return value.as_posix()
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value

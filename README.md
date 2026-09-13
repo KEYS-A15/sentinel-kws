@@ -54,6 +54,7 @@ requires an external corpus (MUSAN / DEMAND / WHAM!) named in the results JSON.
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Accuracy | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| _unknown_ false-positive rate | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 
 ### End-to-end streaming latency
 

@@ -34,7 +34,10 @@ INPUT_HASH = "a" * 64
 #: Metric payloads that satisfy each kind exactly. Invented, not measured.
 KIND_METRICS: dict[str, dict] = {
     "accuracy": {"test_accuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234},
-    "snr-sweep": {"accuracy_by_snr": {"clean": 0.5, "0": 0.25}},
+    "snr-sweep": {
+        "accuracy_by_snr": {"clean": 0.5, "0": 0.25},
+        "unknown_false_positive_by_snr": {"clean": 0.05, "0": 0.2},
+    },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
         "audio_source": "invented",
@@ -222,19 +225,35 @@ def test_a_metric_key_from_another_kind_is_refused():
 def test_a_misspelled_sweep_condition_is_refused():
     """A sweep key that is neither 'clean' nor a number was measured and misfiled."""
     with pytest.raises(ValueError, match="snr_o"):
-        _record("snr-sweep", metrics={"accuracy_by_snr": {"clean": 0.5, "snr_o": 0.25}})
+        _record(
+            "snr-sweep",
+            metrics={
+                "accuracy_by_snr": {"clean": 0.5, "snr_o": 0.25},
+                "unknown_false_positive_by_snr": {"clean": 0.1},
+            },
+        )
 
 
 def test_sweep_conditions_accept_clean_and_numbers():
     record = _record(
-        "snr-sweep", metrics={"accuracy_by_snr": {"clean": 0.5, "20": 0.4, "-5": 0.1}}
+        "snr-sweep",
+        metrics={
+            "accuracy_by_snr": {"clean": 0.5, "20": 0.4, "-5": 0.1},
+            "unknown_false_positive_by_snr": {"clean": 0.02, "20": 0.05, "-5": 0.3},
+        },
     )
     assert set(record.metrics["accuracy_by_snr"]) == {"clean", "20", "-5"}
 
 
 def test_a_variable_metric_must_be_a_non_empty_mapping():
     with pytest.raises(ValueError, match="mapping of condition"):
-        _record("snr-sweep", metrics={"accuracy_by_snr": 0.5})
+        _record(
+            "snr-sweep",
+            metrics={
+                "accuracy_by_snr": 0.5,
+                "unknown_false_positive_by_snr": {"clean": 0.1},
+            },
+        )
 
 
 def test_a_hand_edited_metric_key_is_caught_on_load(tmp_path):
