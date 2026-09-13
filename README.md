@@ -47,9 +47,11 @@ Mean ± std over seeds `[0, 1, 2]`.
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
-In-repo sweep over the six held-out `_background_noise_` files. This is a
-regression check, not a robustness headline — see `DATASET.md`. A headline number
-requires an external corpus (MUSAN / DEMAND / WHAM!) named in the results JSON.
+In-repo sweep over the test split's two held-out `_background_noise_` recordings
+(`dude_miaowing`, `exercise_bike`), which the model never trains on. Two recordings
+is a sample size of two: this is a regression check, not a robustness headline —
+see `DATASET.md`. A headline number requires an external corpus (MUSAN / DEMAND /
+WHAM!) named in the results JSON.
 
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |

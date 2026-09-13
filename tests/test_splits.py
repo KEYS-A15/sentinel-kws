@@ -107,29 +107,56 @@ def test_background_recordings_never_appear_in_more_than_one_split(dataset):
     assert sorted(names) == sorted(BACKGROUND_FILES)
 
 
-def test_every_split_gets_at_least_one_background_recording(dataset):
+def test_the_partition_is_the_written_out_assignment(dataset):
+    """Not a rule that happens to produce it. Six files is an enumeration."""
     built = splits.build_splits(dataset)
-    assert all(built.background[name] for name in splits.SPLIT_NAMES)
-
-
-def test_background_partition_is_independent_of_file_order(tmp_path):
-    """Adding a recording must not reshuffle the ones already assigned."""
-    six = make_dataset(tmp_path / "six")
-    seven = make_dataset(
-        tmp_path / "seven", background=(*BACKGROUND_FILES, "zzz_new_recording.wav")
-    )
-    before = splits.partition_background(six)
-    after = splits.partition_background(seven)
-
-    def where(table, filename):
-        return next(
-            name
-            for name in splits.SPLIT_NAMES
-            if filename in [p.name for p in table[name]]
+    for name in splits.SPLIT_NAMES:
+        assert [path.name for path in built.background[name]] == sorted(
+            splits.BACKGROUND_ASSIGNMENT[name]
         )
 
-    for filename in BACKGROUND_FILES:
-        assert where(before, filename) == where(after, filename)
+
+def test_no_split_is_one_recording_or_only_synthetic_noise(dataset):
+    """The two properties the assignment exists for.
+
+    The hash partition it replaces gave val `white_noise` alone -- a split whose
+    entire noise condition was a synthetic stationary generator -- and test
+    `exercise_bike` alone. A curve measured against one of those predicts nothing
+    about the other, which made the validation curve useless as a guide to the
+    sweep. Two recordings per split, never both synthetic.
+
+    Only two of the six recordings are synthetic, so `test` gets two real ones;
+    the invariant is "not only synthetic", not "exactly one synthetic".
+    """
+    synthetic = {"pink_noise.wav", "white_noise.wav"}
+    built = splits.build_splits(dataset)
+    for name in splits.SPLIT_NAMES:
+        names = {path.name for path in built.background[name]}
+        assert len(names) == 2
+        assert names - synthetic
+
+
+def test_the_assignment_covers_every_recording_exactly_once():
+    assigned = [n for names in splits.BACKGROUND_ASSIGNMENT.values() for n in names]
+    assert sorted(assigned) == sorted(BACKGROUND_FILES)
+    assert len(assigned) == len(set(assigned))
+    assert set(splits.BACKGROUND_ASSIGNMENT) == set(splits.SPLIT_NAMES)
+
+
+def test_an_unexpected_background_recording_raises_and_names_it(tmp_path):
+    """A partition nobody chose still produces plausible accuracies."""
+    root = make_dataset(
+        tmp_path / "extra", background=(*BACKGROUND_FILES, "zzz_new_recording.wav")
+    )
+    with pytest.raises(ValueError, match="zzz_new_recording.wav"):
+        splits.build_splits(root)
+
+
+def test_a_missing_background_recording_raises_and_names_it(tmp_path):
+    kept = tuple(n for n in BACKGROUND_FILES if n != "running_tap.wav")
+    root = make_dataset(tmp_path / "short", background=kept)
+    with pytest.raises(ValueError, match="running_tap.wav"):
+        splits.build_splits(root)
 
 
 def test_every_split_has_all_targets_and_some_unknown(dataset):
@@ -264,7 +291,7 @@ def test_missing_background_directory_is_an_error(dataset):
 
 def test_too_few_background_recordings_is_an_error(tmp_path):
     root = make_dataset(tmp_path / "thin", background=("pink_noise.wav", "white_noise.wav"))
-    with pytest.raises(ValueError, match="at least 3 background"):
+    with pytest.raises(ValueError, match="do not match the partition"):
         splits.build_splits(root)
 
 

@@ -48,8 +48,10 @@ Each phase lands on its own branch, tested and green, before the next begins.
   `testing_list.txt`, which partition by a hash of the speaker id. No random split,
   seeded or not. A speaker never appears in more than one split.
 - **Background-noise disjointness.** The six `_background_noise_` recordings are
-  partitioned by file across splits, deterministically and independent of file
-  order. Every split gets at least one.
+  partitioned by file across splits, two per split, by the explicit table in
+  `splits.BACKGROUND_ASSIGNMENT`. Six files is an enumeration, not a sample: a
+  hashed partition gave 4/1/1 and left the SNR sweep measuring one exercise bike.
+  An archive whose background set is not those six raises, naming the files.
 - **The seed controls unknown subsampling only.** The set of target-word clips in a
   split is identical across seeds.
 - **Train keeps the whole unknown pool; val and test are thinned once.** Train
