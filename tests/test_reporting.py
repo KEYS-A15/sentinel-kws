@@ -1,0 +1,564 @@
+"""Rendering tests: aggregation, PENDING, and the README tables.
+
+Every metric value here is invented test data. None of it is a measurement and none
+of it may ever be copied into the README: these numbers exist to prove that an
+aggregate is computed from records rather than stored, and that an unmeasured cell
+says PENDING.
+
+The schema itself -- what a record must carry and what it refuses -- is
+`test_results.py`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sentinel_kws import reporting, results
+from sentinel_kws.config import load_config
+from sentinel_kws.reporting import PENDING, Column, Row
+from sentinel_kws.results import (
+    DeviceInfo,
+    Provenance,
+    ResultRecord,
+    RuntimeVersions,
+    hash_mapping,
+)
+from sentinel_kws.streaming import poisson_rate_interval
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+TIMESTAMP = "2026-09-12T14:30:00+00:00"
+CONFIG = {"model": {"name": "dscnn", "width": 64}}
+INPUT_HASH = "a" * 64
+
+#: Metric payloads that satisfy each kind exactly. Invented, not measured.
+KIND_METRICS: dict[str, dict] = {
+    "accuracy": {"test_accuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234},
+    "snr-sweep": {"accuracy_by_snr": {"clean": 0.5, "0": 0.25}},
+    "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
+    "false-activation": {
+        "audio_source": "invented",
+        "audio_seconds": 3600.0,
+        "count": 2,
+        "threshold": 0.85,
+    },
+    "export-parity": {"max_abs_diff": 0.001, "windows": 64},
+}
+
+_TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
+_WITH_BACKEND = RuntimeVersions(
+    python="3.11.9", numpy="1.26.4", torch="2.4.1", backend_version="1.18.0"
+)
+
+#: Runtime versions sufficient for each kind's required provenance.
+KIND_RUNTIME: dict[str, RuntimeVersions] = {
+    "accuracy": _TORCH_ONLY,
+    "snr-sweep": _TORCH_ONLY,
+    "latency": _WITH_BACKEND,
+    "false-activation": _WITH_BACKEND,
+    "export-parity": _WITH_BACKEND,
+}
+
+_TIMED_KINDS = ("latency", "false-activation")
+
+
+def results_poisson(count: int, seconds: float = 3600.0) -> tuple[float, float]:
+    """The bound the renderer should show, from the function it calls."""
+    return poisson_rate_interval(count, seconds, reporting.CONFIDENCE)
+
+
+def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:
+    fields = {
+        "description": "Intel(R) Core(TM) i7-1185G7",
+        "backend": "pytorch-cpu",
+        "threads": 4 if kind in _TIMED_KINDS else None,
+    }
+    fields.update(overrides)
+    return DeviceInfo(**fields)
+
+
+def _provenance(kind: str = "accuracy", **overrides) -> Provenance:
+    fields = {
+        "git_commit": COMMIT,
+        "git_dirty": False,
+        "config": CONFIG,
+        "config_hash": hash_mapping(CONFIG),
+        "input_hash": INPUT_HASH,
+        "seeds": (0,),
+        "runtime": KIND_RUNTIME[kind],
+        "device": _device(kind),
+        "timestamp": TIMESTAMP,
+    }
+    fields.update(overrides)
+    return Provenance(**fields)
+
+
+def _record(kind: str = "accuracy", **overrides) -> ResultRecord:
+    fields = {
+        "kind": kind,
+        "task": kind,
+        "provenance": _provenance(kind),
+        "duration_seconds": 12.5,
+        "metrics": dict(KIND_METRICS[kind]),
+    }
+    fields.update(overrides)
+    return ResultRecord(**fields)
+
+
+def _accuracy_at(seed: int, value: float) -> ResultRecord:
+    """One per-seed accuracy record. The value is invented test data."""
+    return _record(
+        "accuracy",
+        provenance=_provenance("accuracy", seeds=(seed,)),
+        metrics={"test_accuracy": value, "val_accuracy": value, "parameters": 1234},
+    )
+
+
+# --- aggregation at render time -----------------------------------------------
+
+
+def test_three_single_seed_records_aggregate_to_a_mean_and_an_interval():
+    """The headline number is computed from the records, never read out of one."""
+    values = [0.90, 0.92, 0.94]
+    records = [_accuracy_at(seed, v) for seed, v in enumerate(values)]
+    columns = (
+        Column(header="Test accuracy", key="test_accuracy", precision=3, aggregate="mean"),
+        Column(
+            header="95% interval", key="test_accuracy", precision=3, aggregate="interval"
+        ),
+        Column(header="Runs", key="@seed", aggregate="n"),
+        Column(header="Seeds", key="@seed", aggregate="unique"),
+    )
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    line = reporting.markdown_table(columns, rows, records).splitlines()[2]
+    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+
+    assert cells[1] == "0.920"  # the mean of the three invented values
+    low, high = (float(x) for x in cells[2].strip("[]").split(","))
+    assert low < 0.920 < high
+    assert cells[3] == "3"
+    assert cells[4] == "0 / 1 / 2"
+
+
+def test_the_interval_narrows_as_records_are_added():
+    values = [0.90, 0.92, 0.94, 0.91, 0.93]
+    column = Column(header="i", key="test_accuracy", precision=6, aggregate="interval")
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+
+    widths = []
+    for count in (2, 3, 4, 5):
+        records = [_accuracy_at(s, v) for s, v in enumerate(values[:count])]
+        cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+        low, high = (float(x) for x in cell.split("|")[2].strip().strip("[]").split(","))
+        widths.append(high - low)
+
+    assert widths == sorted(widths, reverse=True), widths
+
+
+def test_one_record_gives_a_mean_but_no_interval():
+    """A single run supports no variance estimate, and must not imply one."""
+    columns = (
+        Column(header="Test accuracy", key="test_accuracy", precision=2, aggregate="mean"),
+        Column(
+            header="95% interval", key="test_accuracy", precision=2, aggregate="interval"
+        ),
+    )
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    line = reporting.markdown_table(columns, rows, [_accuracy_at(0, 0.9)]).splitlines()[2]
+    assert "0.90" in line
+    assert PENDING in line
+
+
+def test_confidence_interval_is_none_below_two_values():
+    assert reporting.confidence_interval([0.9]) is None
+    assert reporting.confidence_interval([]) is None
+    assert reporting.confidence_interval([0.9, 0.91]) is not None
+
+
+def test_confidence_interval_uses_a_t_value_not_a_normal_one():
+    """At three seeds a normal quantile publishes a tighter interval than the data supports."""
+    values = [0.90, 0.92, 0.94]
+    low, high = reporting.confidence_interval(values)
+    half = (high - low) / 2
+    normal_half = 1.96 * float(np.std(values, ddof=1)) / float(np.sqrt(len(values)))
+    assert half > normal_half
+
+
+def test_only_the_tabulated_confidence_is_accepted():
+    with pytest.raises(ValueError, match="tabulated"):
+        reporting.confidence_interval([0.9, 0.91], confidence=0.99)
+
+
+def test_a_disagreement_across_records_is_shown_not_hidden():
+    """Two seeds reporting different parameter counts is information, not noise."""
+    records = [
+        _accuracy_at(0, 0.9),
+        _record(
+            "accuracy",
+            provenance=_provenance("accuracy", seeds=(1,)),
+            metrics={"test_accuracy": 0.9, "val_accuracy": 0.9, "parameters": 9999},
+        ),
+    ]
+    columns = (Column(header="Params", key="parameters", aggregate="unique"),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    assert "1234 / 9999" in reporting.markdown_table(columns, rows, records)
+
+
+def test_a_default_column_surfaces_disagreement_instead_of_averaging_it():
+    """`unique` is the default because averaging must be asked for.
+
+    Two records reporting different parameter counts average to a number describing
+    no run that happened, and nothing in the rendered cell would distinguish it from
+    a measurement.
+    """
+    records = [
+        _accuracy_at(0, 0.9),
+        _record(
+            "accuracy",
+            provenance=_provenance("accuracy", seeds=(1,)),
+            metrics={"test_accuracy": 0.9, "val_accuracy": 0.9, "parameters": 91234},
+        ),
+    ]
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    default = Column(header="Params", key="parameters")  # no aggregate= given
+    assert default.aggregate == "unique"
+
+    cell = reporting.markdown_table((default,), rows, records).splitlines()[2]
+    assert "1234 / 91234" in cell
+    # 57234 is the mean of the two invented counts. It must not appear.
+    assert "57234" not in cell
+
+
+def test_averaging_is_only_ever_explicit():
+    """The mean of two disagreeing records is available, but only when asked for."""
+    records = [
+        _accuracy_at(0, 0.90),
+        _accuracy_at(1, 0.92),
+    ]
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    asked = Column(header="Acc", key="test_accuracy", precision=2, aggregate="mean")
+    assert "| 0.91 |" in reporting.markdown_table((asked,), rows, records)
+
+
+def test_there_is_no_decide_for_me_aggregate():
+    """An `auto` aggregate existed, defaulted to averaging, and hid contradictions."""
+    assert "auto" not in reporting.AGGREGATES
+    with pytest.raises(ValueError, match="unknown aggregate"):
+        Column(header="Oops", key="parameters", aggregate="auto")
+
+
+def test_every_declared_column_states_its_aggregate():
+    """A README column must not inherit a default that later changes under it."""
+    declared = [
+        *reporting.ACCURACY_COLUMNS,
+        *reporting.LATENCY_COLUMNS,
+        *reporting.FALSE_ACTIVATION_COLUMNS,
+        *reporting.snr_sweep_columns(load_config().eval.snr_db_sweep),
+    ]
+    assert declared
+    assert all(c.aggregate in reporting.AGGREGATES for c in declared)
+
+
+def test_agreeing_records_render_the_value_once():
+    records = [_accuracy_at(0, 0.9), _accuracy_at(1, 0.9)]
+    columns = (Column(header="Params", key="parameters"),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    assert "| DS-CNN | 1234 |" in reporting.markdown_table(columns, rows, records)
+
+
+def test_a_derived_rate_is_computed_from_count_and_duration():
+    """The stored rate is gone: a reader checks the published rate against its inputs."""
+    columns = (
+        Column(header="Rate (/h)", key="#rate_per_hour", precision=2),
+        Column(header="Duration (h)", key="#audio_hours", precision=2),
+        Column(
+            header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+        ),
+    )
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    table = reporting.markdown_table(columns, rows, [_record("false-activation")])
+    line = table.splitlines()[2]
+    # 2 activations in 3600 s of invented audio is 2.00 per hour, by arithmetic.
+    assert "| 2.00 |" in line
+    assert "| 1.00 |" in line
+    assert "[" in line
+
+
+def test_several_ready_made_intervals_are_all_rendered():
+    """Three false-activation records must not render as the first one's interval.
+
+    Each record carries its own Poisson bound on its own count, so there is no pooled
+    interval to show -- there are three, and silently keeping the first is the failure
+    the evidence rule exists to prevent, in the project's headline metric.
+    """
+    records = [
+        _record(
+            "false-activation",
+            provenance=_provenance("false-activation", seeds=(seed,)),
+            metrics={
+                "audio_source": "invented",
+                "audio_seconds": 3600.0,
+                "count": count,
+                "threshold": 0.85,
+            },
+        )
+        for seed, count in enumerate((2, 7, 19))
+    ]
+    column = Column(
+        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+    )
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+
+    assert cell.count("[") == 3, cell
+    # Each record's own bound, computed from its own count.
+    for count in (2, 7, 19):
+        bounds = results_poisson(count)
+        assert f"[{bounds[0]:.2f}, {bounds[1]:.2f}]" in cell
+
+
+def test_identical_intervals_across_records_collapse_to_one():
+    """Deduplication, not truncation: three agreeing records are not three cells."""
+    records = [
+        _record(
+            "false-activation", provenance=_provenance("false-activation", seeds=(seed,))
+        )
+        for seed in (0, 1, 2)
+    ]
+    column = Column(
+        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+    )
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+    assert cell.count("[") == 1
+
+
+def test_a_ready_made_interval_cannot_be_pooled_with_a_point_value():
+    """Mixing the two shapes has no meaning, so it raises rather than picking one."""
+    column = Column(header="i", key="#rate_interval", aggregate="interval")
+    with pytest.raises(ValueError, match="mixes ready-made intervals"):
+        reporting._combine([(1.0, 2.0), 3.0], column)
+
+
+# --- PENDING behaviour --------------------------------------------------------
+
+
+def test_a_task_with_no_records_renders_pending_rather_than_vanishing():
+    """A row that disappears when unmeasured makes the table look complete."""
+    columns = (
+        Column(header="Test accuracy", key="test_accuracy", precision=4),
+        Column(header="Commit", key="@commit"),
+    )
+    rows = (
+        Row(label="DS-CNN", task="accuracy"),
+        Row(label="DS-CNN INT8", task="accuracy-int8"),
+    )
+    lines = reporting.markdown_table(columns, rows, [_accuracy_at(0, 0.9)]).splitlines()
+    assert len(lines) == 4
+    assert "DS-CNN INT8" in lines[3]
+    assert lines[3].count(PENDING) == 2
+
+
+def test_an_empty_record_set_renders_a_full_table_of_pending():
+    columns = (Column(header="p50 (ms)", key="p50_ms", precision=2),)
+    rows = (Row(label="PyTorch", task="latency-pytorch"),)
+    assert reporting.markdown_table(columns, rows, []).splitlines()[2] == (
+        f"| PyTorch | {PENDING} |"
+    )
+
+
+def test_an_explicit_null_metric_renders_pending_not_zero():
+    """'The run did not produce this' must not read as a measurement of zero."""
+    record = _record(
+        "accuracy", metrics={"test_accuracy": None, "val_accuracy": 0.5, "parameters": 1}
+    )
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=4),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    assert PENDING in reporting.markdown_table(columns, rows, [record])
+
+
+def test_iter_pending_names_every_unmeasured_cell():
+    columns = (
+        Column(header="Test accuracy", key="test_accuracy", precision=3),
+        Column(header="Params", key="parameters"),
+    )
+    rows = (Row(label="DS-CNN", task="accuracy"), Row(label="INT8", task="accuracy-int8"))
+    pending = set(reporting.iter_pending(columns, rows, [_accuracy_at(0, 0.9)]))
+    assert pending == {("INT8", "Test accuracy"), ("INT8", "Params")}
+
+
+def test_format_cell_renders_pending_for_none():
+    assert reporting.format_cell(None) == PENDING
+    assert reporting.format_cell(0.0, precision=2) == "0.00"
+    assert reporting.format_cell(True) == "yes"
+
+
+# --- columns ------------------------------------------------------------------
+
+
+def test_an_unknown_provenance_column_raises_at_definition():
+    with pytest.raises(ValueError, match="unknown provenance column"):
+        Column(header="Oops", key="@nonexistent")
+
+
+def test_an_unknown_derived_column_raises_at_definition():
+    with pytest.raises(ValueError, match="unknown derived column"):
+        Column(header="Oops", key="#nonexistent")
+
+
+def test_an_unknown_aggregate_raises_at_definition():
+    with pytest.raises(ValueError, match="unknown aggregate"):
+        Column(header="Oops", key="parameters", aggregate="median")
+
+
+def test_provenance_columns_are_generated_from_the_record():
+    """The Source cell must name the file it came from, not a hand-typed guess."""
+    record = _record("latency")
+    columns = (
+        Column(header="Device", key="@device"),
+        Column(header="Threads", key="@threads"),
+        Column(header="Runtime version", key="@backend_version"),
+        Column(header="Source", key="@source"),
+    )
+    rows = (Row(label="PyTorch", task="latency"),)
+    line = reporting.markdown_table(columns, rows, [record]).splitlines()[2]
+    assert record.provenance.device.description in line
+    assert "| 4 |" in line
+    assert "1.18.0" in line
+    assert record.filename in line
+
+
+def test_rows_may_override_the_column_set():
+    """A latency table and an accuracy table share a renderer, not a column list."""
+    record = _accuracy_at(0, 0.9)
+    shared = (Column(header="A", key="parameters"),)
+    rows = (
+        Row(label="default", task="accuracy"),
+        Row(label="override", task="accuracy", columns=(Column(header="A", key="@seed"),)),
+    )
+    lines = reporting.markdown_table(shared, rows, [record]).splitlines()
+    assert lines[2] == "| default | 1234 |"
+    assert lines[3] == "| override | 0 |"
+
+
+def test_header_and_rule_widths_match():
+    columns = (Column(header="One", key="a"), Column(header="Two", key="b"))
+    rows = (Row(label="r", task="t"),)
+    lines = reporting.markdown_table(columns, rows, []).splitlines()
+    assert lines[0].count("|") == lines[1].count("|") == lines[2].count("|")
+
+
+# --- the dirty flag in a rendered cell ----------------------------------------
+
+
+def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell():
+    """A clean SHA shown for a dirty run overstates reproducibility."""
+    clean = _accuracy_at(0, 0.9)
+    dirty = _record(
+        "accuracy", task="dirty", provenance=_provenance(git_dirty=True, seeds=(1,))
+    )
+    columns = (Column(header="Commit", key="@commit"),)
+    rows = (Row(label="clean", task="accuracy"), Row(label="dirty", task="dirty"))
+    table = reporting.markdown_table(columns, rows, [clean, dirty])
+    assert f"| clean | {COMMIT[:7]} |" in table
+    assert f"| dirty | {COMMIT[:7]}-dirty |" in table
+
+
+# --- the README tables --------------------------------------------------------
+
+
+def test_readme_tables_render_all_pending_with_no_records():
+    """The honest rendering of an unmeasured project, and the current one.
+
+    If this fails because a cell is populated, a record was committed -- which is the
+    only way a number is allowed to reach the README.
+    """
+    tables = reporting.readme_tables([], load_config().eval.snr_db_sweep)
+    assert set(tables) == {"accuracy", "snr_sweep", "latency", "false_activation"}
+    for name, table in tables.items():
+        body = table.splitlines()[2:]
+        assert body, f"{name} rendered no rows"
+        for line in body:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")][1:]
+            assert all(c == PENDING for c in cells), f"{name} has a non-PENDING cell"
+
+
+def test_the_snr_sweep_table_has_one_column_per_configured_condition():
+    """A condition added to the config must not leave a measured number homeless."""
+    sweep = load_config().eval.snr_db_sweep
+    columns = reporting.snr_sweep_columns(sweep)
+    assert len(columns) == len(sweep)
+    assert columns[0].header == "clean"
+    assert columns[0].key == "accuracy_by_snr.clean"
+    assert [c.header for c in columns[1:]] == [f"{s:g}" for s in sweep[1:]]
+
+
+def test_the_sweep_columns_match_the_keys_the_sweep_kind_accepts():
+    """A column nothing can fill, and a metric nothing renders, are the same bug twice."""
+    sweep = load_config().eval.snr_db_sweep
+    conditions = {c.key.split(".", 1)[1] for c in reporting.snr_sweep_columns(sweep)}
+    record = _record(
+        "snr-sweep", metrics={"accuracy_by_snr": dict.fromkeys(conditions, 0.5)}
+    )
+    assert set(record.metrics["accuracy_by_snr"]) == conditions
+
+
+def test_the_false_activation_table_cannot_omit_its_duration():
+    """CLAUDE.md: a rate without its measurement duration is not reportable."""
+    headers = [c.header for c in reporting.FALSE_ACTIVATION_COLUMNS]
+    assert "Duration (h)" in headers
+    assert "95% interval" in headers
+
+
+def test_the_latency_table_names_device_threads_and_runtime_version():
+    """CLAUDE.md: never a latency number without all three."""
+    keys = {c.key for c in reporting.LATENCY_COLUMNS}
+    assert {"@device", "@threads", "@backend_version"} <= keys
+
+
+def test_the_accuracy_table_reports_an_interval_not_a_stored_std():
+    aggregates = {c.aggregate for c in reporting.ACCURACY_COLUMNS}
+    assert "interval" in aggregates
+    assert all("_std" not in c.key for c in reporting.ACCURACY_COLUMNS)
+
+
+def test_records_fill_the_row_their_task_names():
+    records = [_accuracy_at(seed, 0.9 + seed / 100) for seed in (0, 1, 2)]
+    tables = reporting.readme_tables(records, load_config().eval.snr_db_sweep)
+    assert PENDING not in tables["accuracy"].splitlines()[2]
+    # Other sections stay PENDING: one measurement does not populate four tables.
+    assert PENDING in tables["latency"]
+
+
+def test_the_readme_carries_the_rendered_tables_verbatim():
+    """The README claims its tables are rendered; this is what makes that true.
+
+    Without it, "generated rather than typed" degrades into a comment while the
+    tables drift by hand -- which is how a number with no record behind it reaches a
+    README.
+    """
+    for parent in Path(results.__file__).resolve().parents:
+        readme = parent / "README.md"
+        if readme.is_file():
+            break
+    else:
+        pytest.fail("no README.md found in the repository")
+
+    text = readme.read_text(encoding="utf-8")
+    committed = results.load_records(readme.parent / "results")
+    sweep = load_config().eval.snr_db_sweep
+    for name, table in reporting.readme_tables(committed, sweep).items():
+        assert table in text, f"README does not carry the rendered {name} table"
+
+
+def test_the_committed_results_directory_holds_only_valid_records():
+    """Whatever is in results/ must load. It is the evidence behind the README."""
+    for parent in Path(results.__file__).resolve().parents:
+        directory = parent / "results"
+        if directory.is_dir():
+            for record in results.load_records(directory):
+                assert record.task
+            return
+    pytest.fail("no results/ directory found in the repository")

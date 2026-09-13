@@ -1,0 +1,453 @@
+"""Rendering results records as the tables the README publishes.
+
+Split from :mod:`sentinel_kws.results`, which owns the record itself. The two halves
+answer different questions -- "is this record trustworthy?" and "how does a reader
+see it?" -- and keeping them in one file made it hard to tell which invariants were
+about evidence and which about presentation.
+
+**Aggregates are computed here, never stored.** One record per `(task, seed)`; the
+mean and the confidence interval across seeds are derived from those records at
+render time. A stored mean is a number a reader cannot check against its inputs,
+and a stored mean that disagrees with them is undetectable.
+
+**An unmeasured cell says PENDING and nothing else.** A row with no records still
+renders, every cell PENDING, because a row that vanishes when unmeasured makes the
+table look complete. `None` and a missing key render identically: "the run did not
+produce this" and "there was no run" are both unmeasured, and neither is zero.
+
+numpy and the standard library only, like the schema it renders: the daemon writes
+records on device and may need to print them there too.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from statistics import mean as _mean
+from statistics import stdev as _stdev
+from typing import Any
+
+import numpy as np
+
+from sentinel_kws.results import ResultRecord, record_filename
+from sentinel_kws.streaming import false_activations_per_hour, poisson_rate_interval
+
+#: What an unmeasured cell says in the README, and nothing else. Never an estimate,
+#: never a citation of someone else's number.
+PENDING = "PENDING"
+
+#: Confidence level for every interval this module renders.
+CONFIDENCE = 0.95
+
+#: How several records for one task may be combined into one cell. `unique` is the
+#: default; `mean` has to be asked for by name. There is deliberately no "decide for
+#: me" option -- one existed, defaulted to averaging on disagreement, and turned a
+#: contradiction between two records into a plausible-looking number.
+AGGREGATES: frozenset[str] = frozenset({"unique", "mean", "interval", "n"})
+
+#: Two-sided 95% critical values of Student's t by degrees of freedom. A table
+#: rather than a computed quantile because the standard library has no t
+#: distribution and this module may not import scipy. A normal quantile would be
+#: wrong in the direction that matters: at the three seeds `configs/base.yaml`
+#: configures, z=1.96 understates the interval by roughly a factor of two, which
+#: would publish a tighter interval than the data supports.
+_T_95: dict[int, float] = {
+    1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365,
+    8: 2.306, 9: 2.262, 10: 2.228, 11: 2.201, 12: 2.179, 13: 2.160, 14: 2.145,
+    15: 2.131, 16: 2.120, 17: 2.110, 18: 2.101, 19: 2.093, 20: 2.086,
+    21: 2.080, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.060, 26: 2.056,
+    27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042,
+}
+_T_95_LARGE = 1.960
+
+
+def confidence_interval(
+    values: Sequence[float], confidence: float = CONFIDENCE
+) -> tuple[float, float] | None:
+    """Student-t interval on the mean of per-seed values, or None below two seeds.
+
+    `None` rather than a zero-width interval at one seed: a single measurement gives
+    no estimate of variance, and an interval of `[x, x]` claims a precision that one
+    run cannot support. The renderer shows PENDING for it, which is the truth.
+    """
+    if confidence != CONFIDENCE:
+        raise ValueError(
+            f"only {CONFIDENCE} intervals are tabulated, got {confidence}"
+        )
+    numbers = [float(v) for v in values]
+    if len(numbers) < 2:
+        return None
+    centre = _mean(numbers)
+    spread = _stdev(numbers)
+    half = _T_95.get(len(numbers) - 1, _T_95_LARGE) * spread / math.sqrt(len(numbers))
+    return (centre - half, centre + half)
+
+
+_PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
+    "@source": record_filename,
+    "@task": lambda r: r.task,
+    "@kind": lambda r: r.kind,
+    # Short SHA plus an explicit marker when the tree was dirty: a cell showing a
+    # clean SHA for a dirty run overstates reproducibility.
+    "@commit": lambda r: r.provenance.git_commit[:7]
+    + ("-dirty" if r.provenance.git_dirty else ""),
+    "@dirty": lambda r: r.provenance.git_dirty,
+    "@device": lambda r: r.provenance.device.description,
+    "@backend": lambda r: r.provenance.device.backend,
+    "@threads": lambda r: r.provenance.device.threads,
+    "@backend_version": lambda r: r.provenance.runtime.backend_version,
+    "@torch": lambda r: r.provenance.runtime.torch,
+    "@timestamp": lambda r: r.provenance.timestamp,
+    "@duration": lambda r: r.duration_seconds,
+    "@seed": lambda r: r.provenance.seed,
+    "@input_hash": lambda r: r.provenance.input_hash[:12],
+    "@config_hash": lambda r: r.provenance.config_hash[:12],
+}
+
+_DERIVED: dict[str, Callable[[ResultRecord], Any]] = {
+    # Derived, never stored: a reader can check these against the count and the
+    # duration in the same record.
+    "#audio_hours": lambda r: float(r.metrics["audio_seconds"]) / 3600.0,
+    "#rate_per_hour": lambda r: false_activations_per_hour(
+        int(r.metrics["count"]), float(r.metrics["audio_seconds"])
+    ),
+    "#rate_interval": lambda r: poisson_rate_interval(
+        int(r.metrics["count"]), float(r.metrics["audio_seconds"]), CONFIDENCE
+    ),
+}
+
+
+def _value(record: ResultRecord, key: str) -> Any:
+    if key.startswith("@"):
+        return _PROVENANCE[key](record)
+    if key.startswith("#"):
+        return _DERIVED[key](record)
+    target: Any = record.metrics
+    for part in key.split("."):
+        if not isinstance(target, Mapping) or part not in target:
+            return None
+        target = target[part]
+    return target
+
+
+# --- markdown rendering -------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Column:
+    """One column of a README table.
+
+    `key` is a dotted path into `metrics` (`accuracy_by_snr.clean`), an
+    `@`-prefixed provenance key, or a `#`-prefixed derived value. Provenance and
+    derived columns exist so a Source cell, or a rate, is generated from the record
+    that supplied the row rather than typed next to it where it can come to name
+    something else.
+
+    `aggregate` says how several records for one task combine: `unique` (the default
+    -- every distinct value is shown, so a disagreement between records is surfaced
+    rather than resolved), `mean`, `interval`, or `n` (how many records).
+
+    **The default is deliberately not an average.** Averaging has to be asked for. A
+    column that averaged whatever it was handed would render two records reporting
+    23180 and 91234 parameters as their mean -- a number describing no run that
+    happened -- and the reader would have no way to tell it apart from a number that
+    was measured. `unique` shows both and leaves the contradiction visible.
+    """
+
+    header: str
+    key: str
+    precision: int | None = None
+    aggregate: str = "unique"
+
+    def __post_init__(self) -> None:
+        if self.key.startswith("@") and self.key not in _PROVENANCE:
+            raise ValueError(
+                f"unknown provenance column {self.key!r}; known keys are "
+                f"{sorted(_PROVENANCE)}"
+            )
+        if self.key.startswith("#") and self.key not in _DERIVED:
+            raise ValueError(
+                f"unknown derived column {self.key!r}; known keys are {sorted(_DERIVED)}"
+            )
+        if self.aggregate not in AGGREGATES:
+            raise ValueError(f"unknown aggregate {self.aggregate!r}")
+
+
+@dataclass(frozen=True)
+class Row:
+    """One row of a README table, bound to the task whose records fill it.
+
+    A row whose task has no records still renders, with every cell `PENDING`. That
+    is the point: an unmeasured row that vanishes from the table reads as a table
+    with nothing missing.
+    """
+
+    label: str
+    task: str
+    columns: tuple[Column, ...] = field(default_factory=tuple)
+
+
+def format_cell(value: Any, precision: int | None = None) -> str:
+    """Render one value, or `PENDING` when there is nothing to render.
+
+    `None` and a missing key render identically, on purpose: "the run did not
+    produce this metric" and "there was no run" are both unmeasured, and both must
+    read as unmeasured rather than as zero.
+    """
+    if value is None:
+        return PENDING
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, (int, np.integer)):
+        return str(int(value))
+    if isinstance(value, (float, np.floating)):
+        return f"{float(value):.{precision}f}" if precision is not None else repr(float(value))
+    if isinstance(value, (list, tuple)):
+        return ", ".join(format_cell(v, precision) for v in value)
+    return str(value)
+
+
+def _format_interval(bounds: tuple[float, float] | None, precision: int | None) -> str:
+    if bounds is None:
+        return PENDING
+    low, high = bounds
+    return f"[{format_cell(low, precision)}, {format_cell(high, precision)}]"
+
+
+def _distinct(cells: Iterable[str]) -> list[str]:
+    """Rendered cells with duplicates dropped, in the order the records came in."""
+    seen: list[str] = []
+    for cell in cells:
+        if cell not in seen:
+            seen.append(cell)
+    return seen
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
+
+
+def _combine_intervals(present: Sequence[Any], column: Column) -> str:
+    """One cell for an `interval` column.
+
+    Two shapes reach here. A derived key such as `#rate_interval` carries a
+    ready-made interval per record -- a Poisson bound on that record's own count --
+    and several records mean several intervals, every one of which is rendered.
+    A plain metric key carries one number per record, and the interval is the spread
+    across those numbers.
+
+    Rendering only the first of several ready-made intervals is what this replaces:
+    three false-activation measurements of one task showed as one interval, with
+    nothing to indicate the other two existed. That is the failure the evidence rule
+    exists to prevent, and it was sitting in the project's headline metric.
+    """
+    intervals = [v for v in present if isinstance(v, tuple)]
+    if intervals and len(intervals) != len(present):
+        raise ValueError(
+            f"column {column.header!r} mixes ready-made intervals with plain values; "
+            "one record's interval cannot be pooled with another record's point value"
+        )
+    if intervals:
+        return " / ".join(
+            _distinct(_format_interval(bounds, column.precision) for bounds in intervals)
+        )
+    return _format_interval(confidence_interval(present), column.precision)
+
+
+def _combine(values: Sequence[Any], column: Column) -> str:
+    """Reduce one column's per-record values to one cell."""
+    present = [v for v in values if v is not None]
+    if not present:
+        return PENDING
+    if column.aggregate == "n":
+        return str(len(present))
+    if column.aggregate == "interval":
+        return _combine_intervals(present, column)
+    if column.aggregate == "mean":
+        if not all(_is_number(v) for v in present):
+            raise ValueError(
+                f"column {column.header!r} cannot average non-numeric values"
+            )
+        return format_cell(_mean(float(v) for v in present), column.precision)
+    # `unique`: a disagreement is shown rather than hidden, because two records
+    # reporting different parameter counts is information, and their average is a
+    # number neither of them measured.
+    return " / ".join(_distinct(format_cell(v, column.precision) for v in present))
+
+
+def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
+    grouped: dict[str, list[ResultRecord]] = {}
+    for record in records:
+        grouped.setdefault(record.task, []).append(record)
+    return grouped
+
+
+def _cells(row: Row, columns: Sequence[Column], group: Sequence[ResultRecord]) -> list[str]:
+    return [
+        _combine([_value(r, column.key) for r in group], column)
+        for column in (row.columns or tuple(columns))
+    ]
+
+
+def markdown_table(
+    columns: Sequence[Column],
+    rows: Sequence[Row],
+    records: Iterable[ResultRecord],
+    label_header: str = "Metric",
+) -> str:
+    """Render rows as the markdown table the README consumes.
+
+    Generated rather than typed, so a README number cannot drift from the records
+    behind it. Every requested row appears whether or not a record exists for it; a
+    row with no records renders as `PENDING` across the board, because a row that
+    disappears when unmeasured makes the table look complete.
+
+    All records sharing a task are aggregated, not deduplicated: three per-seed
+    records become one row carrying a mean and an interval computed here, from them.
+    """
+    grouped = _by_task(records)
+    header = [label_header, *(c.header for c in columns)]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in header) + " |",
+    ]
+    for row in rows:
+        cells = _cells(row, columns, grouped.get(row.task, ()))
+        lines.append("| " + " | ".join([row.label, *cells]) + " |")
+    return "\n".join(lines)
+
+
+def iter_pending(
+    columns: Sequence[Column],
+    rows: Sequence[Row],
+    records: Iterable[ResultRecord],
+) -> Iterator[tuple[str, str]]:
+    """Yield `(row label, column header)` for every cell that is still unmeasured.
+
+    So a phase can be checked for what it has not measured without parsing the
+    rendered table, and so "everything is measured" is a testable claim rather than
+    an impression.
+    """
+    grouped = _by_task(records)
+    for row in rows:
+        group = grouped.get(row.task, ())
+        for column, cell in zip(
+            row.columns or tuple(columns), _cells(row, columns, group), strict=True
+        ):
+            if cell == PENDING:
+                yield (row.label, column.header)
+
+
+# --- the README tables --------------------------------------------------------
+#
+# Defined here rather than typed into README.md, so a cell cannot claim a number
+# that no record supports. Every one renders as PENDING until a run produces the
+# records it names -- which is the correct rendering today, and why these
+# definitions carry no numbers at all.
+
+#: Task names records must use to land in a README row. A results script takes its
+#: task from here rather than inventing a string, because a task name that matches
+#: no row writes a record no table ever shows.
+TASK_ACCURACY = "accuracy"
+TASK_SNR_SWEEP = "snr-sweep"
+TASK_LATENCY_PYTORCH = "latency-pytorch"
+TASK_LATENCY_ONNX = "latency-onnx"
+TASK_FALSE_ACTIVATION = "false-activation"
+
+ACCURACY_COLUMNS: tuple[Column, ...] = (
+    Column(header="Params", key="parameters", aggregate="unique"),
+    Column(header="Test accuracy", key="test_accuracy", precision=4, aggregate="mean"),
+    Column(header="95% interval", key="test_accuracy", precision=4, aggregate="interval"),
+    Column(header="Seeds", key="@seed", aggregate="unique"),
+    Column(header="Runs", key="@seed", aggregate="n"),
+    Column(header="Commit", key="@commit", aggregate="unique"),
+)
+
+ACCURACY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_ACCURACY),)
+
+LATENCY_COLUMNS: tuple[Column, ...] = (
+    Column(header="Device", key="@device", aggregate="unique"),
+    Column(header="Threads", key="@threads", aggregate="unique"),
+    Column(header="Runtime version", key="@backend_version", aggregate="unique"),
+    Column(header="p50 (ms)", key="p50_ms", precision=2, aggregate="mean"),
+    Column(header="p95 (ms)", key="p95_ms", precision=2, aggregate="mean"),
+    Column(header="Source", key="@source", aggregate="unique"),
+)
+
+LATENCY_ROWS: tuple[Row, ...] = (
+    Row(label="PyTorch", task=TASK_LATENCY_PYTORCH),
+    Row(label="ONNX Runtime", task=TASK_LATENCY_ONNX),
+)
+
+FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = (
+    Column(header="Audio source", key="audio_source", aggregate="unique"),
+    # Duration and interval are columns, not commentary. CLAUDE.md: a
+    # false-activation rate without its measurement duration is not reportable, and
+    # a table able to render the rate without them would let one through.
+    Column(header="Duration (h)", key="#audio_hours", precision=2, aggregate="unique"),
+    Column(header="Count", key="count", aggregate="unique"),
+    Column(header="Rate (/h)", key="#rate_per_hour", precision=2, aggregate="unique"),
+    Column(header="95% interval", key="#rate_interval", precision=2, aggregate="interval"),
+    Column(header="Threshold", key="threshold", precision=2, aggregate="unique"),
+    Column(header="Source", key="@source", aggregate="unique"),
+)
+
+FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
+    Row(label="Non-command audio", task=TASK_FALSE_ACTIVATION),
+)
+
+
+def snr_sweep_columns(sweep: Sequence[float | None]) -> tuple[Column, ...]:
+    """Columns for the SNR sweep, one per condition in the configured sweep.
+
+    Built from `eval.snr_db_sweep` rather than written out, so adding a condition to
+    the config adds a column instead of leaving a measured number with nowhere to
+    appear.
+    """
+    return tuple(
+        Column(
+            header="clean" if snr is None else f"{snr:g}",
+            key="accuracy_by_snr.clean" if snr is None else f"accuracy_by_snr.{snr:g}",
+            precision=4,
+            aggregate="mean",
+        )
+        for snr in sweep
+    )
+
+
+def snr_sweep_rows() -> tuple[Row, ...]:
+    return (Row(label="Accuracy", task=TASK_SNR_SWEEP),)
+
+
+def readme_tables(
+    records: Iterable[ResultRecord],
+    snr_sweep: Sequence[float | None],
+) -> dict[str, str]:
+    """Every README results table, rendered from the records that exist.
+
+    Keyed by section name. A section with no records renders a full row of
+    `PENDING`, which is the honest rendering of an unmeasured phase and the one the
+    README currently carries.
+    """
+    materialised = tuple(records)
+    return {
+        "accuracy": markdown_table(
+            ACCURACY_COLUMNS, ACCURACY_ROWS, materialised, label_header="Model"
+        ),
+        "snr_sweep": markdown_table(
+            snr_sweep_columns(snr_sweep),
+            snr_sweep_rows(),
+            materialised,
+            label_header="SNR (dB)",
+        ),
+        "latency": markdown_table(
+            LATENCY_COLUMNS, LATENCY_ROWS, materialised, label_header="Runtime"
+        ),
+        "false_activation": markdown_table(
+            FALSE_ACTIVATION_COLUMNS,
+            FALSE_ACTIVATION_ROWS,
+            materialised,
+            label_header="Measurement",
+        ),
+    }
