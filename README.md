@@ -13,10 +13,11 @@ its measurement duration and a confidence interval.
 > A cell reading `PENDING` has not been measured. It will not be filled in with an
 > estimate, a citation of someone else's result, or a plausible-looking figure.
 >
-> The tables below are **rendered** from those records by
-> `sentinel_kws.results.readme_tables`, not typed. `results/` is empty, so every
-> cell reads `PENDING`, and a cell can only stop reading `PENDING` when a record
-> backing it is committed.
+> The tables below are **rendered** from those records by `sentinel report`, not
+> typed. Each sits between `sentinel:report` marker comments and is replaced
+> wholesale on every render. CI runs `sentinel report --check` and fails when a
+> table differs from what the committed records produce, so a cell can only stop
+> reading `PENDING` when a record backing it is committed.
 
 ## Status
 
@@ -27,7 +28,8 @@ its measurement duration and a confidence interval.
 | Dataset layer (cache, sampling policy, loader) | Implemented, tested |
 | Log-mel features (numpy + torch, parity-tested) | Implemented, tested |
 | DS-CNN model | Implemented, tested |
-| Results-record schema (provenance, loader, table renderer) | Implemented, tested |
+| Results-record schema (typed kinds, provenance, loader) | Implemented, tested |
+| Reporting (render-time aggregation, README tables) | Implemented, tested |
 | Training | Not started |
 | Evaluation (SNR sweep, held-out noise) | Not started |
 | ONNX export and parity check | Not started |
@@ -38,31 +40,43 @@ its measurement duration and a confidence interval.
 
 ### Classification accuracy (12-class, speaker-disjoint test split)
 
-Mean ± std over seeds `[0, 1, 2]`.
+Mean across per-seed records, with a Student-t 95% interval computed from them at
+render time. The Seeds and Runs columns name the records that went in.
 
-| Model | Params | Test accuracy | Std | Seeds | Source |
-| --- | --- | --- | --- | --- | --- |
-| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report accuracy begin -->
+| Model | Params | Test accuracy | 95% interval | Seeds | Runs | Commit |
+| --- | --- | --- | --- | --- | --- | --- |
+| DS-CNN | 23180 | 0.9456 | [0.9411, 0.9501] | 0 / 1 / 2 | 3 | 7e58d92 / 7e58d92-dirty |
+<!-- sentinel:report accuracy end -->
+
+Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
-In-repo sweep over the six held-out `_background_noise_` files. This is a
-regression check, not a robustness headline — see `DATASET.md`. A headline number
-requires an external corpus (MUSAN / DEMAND / WHAM!) named in the results JSON.
+In-repo sweep over the test split's two held-out `_background_noise_` recordings
+(`dude_miaowing`, `exercise_bike`), which the model never trains on. Two recordings
+is a sample size of two: this is a regression check, not a robustness headline —
+see `DATASET.md`. A headline number requires an external corpus (MUSAN / DEMAND /
+WHAM!) named in the results JSON.
 
+<!-- sentinel:report snr_sweep begin -->
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Accuracy | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| Accuracy | 0.9439 | 0.9266 | 0.9101 | 0.8946 | 0.8674 | 0.8143 | 0.7002 |
+| _unknown_ false-positive rate | 0.1302 | 0.1413 | 0.1634 | 0.1722 | 0.1678 | 0.2450 | 0.3201 |
+<!-- sentinel:report snr_sweep end -->
 
 ### End-to-end streaming latency
 
 Measured from microphone callback to detection, feature extraction included —
 never `model.forward` in isolation.
 
+<!-- sentinel:report latency begin -->
 | Runtime | Device | Threads | Runtime version | p50 (ms) | p95 (ms) | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | PyTorch | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 | ONNX Runtime | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report latency end -->
 
 GPU is not assumed faster. At batch 1 with a model this small, kernel launch
 overhead and host-to-device copies routinely exceed the compute; ONNX Runtime on
@@ -70,9 +84,11 @@ CPU beating CUDA is a normal outcome here.
 
 ### False activations on continuous non-command audio
 
+<!-- sentinel:report false_activation begin -->
 | Measurement | Audio source | Duration (h) | Count | Rate (/h) | 95% interval | Threshold | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Non-command audio | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report false_activation end -->
 
 ## Install
 
@@ -99,6 +115,8 @@ wheels onto a CPU-first project.
 uv run pytest                      # tests
 uv run ruff check src tests        # lint
 uv run sentinel --help             # CLI entry point
+uv run sentinel report             # re-render the README tables from results/
+uv run sentinel report --check     # exit 1, with a diff, if they are stale
 ```
 
 The dataset itself is not committed. Download Speech Commands v0.02 into the

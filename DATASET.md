@@ -76,26 +76,61 @@ ones.
 
 ## Background noise partition
 
-`_background_noise_` contains six long recordings (`doing_the_dishes`,
-`dude_miaowing`, `exercise_bike`, `pink_noise`, `running_tap`,
-`white_noise`). They are partitioned **by file** across train/val/test, so the
-noise mixed into a validation clip was never mixed into a training clip. Otherwise
-noise robustness measures memorisation of six specific recordings.
+`_background_noise_` contains six long recordings. They are partitioned **by file**
+across train/val/test, so the noise mixed into a validation clip was never mixed
+into a training clip. Otherwise noise robustness measures memorisation of six
+specific recordings.
 
-The partition is deterministic and **independent of file order**: assignment comes
-from a hash of the filename, so adding a seventh recording does not reshuffle the
-first six. Every split is guaranteed at least one recording; this is a tested
-invariant.
+The assignment is written out in `splits.BACKGROUND_ASSIGNMENT`, two recordings per
+split:
 
-### What six files cannot support
+| Split | Recordings | Character |
+| --- | --- | --- |
+| train | `doing_the_dishes`, `pink_noise` | real non-stationary + synthetic stationary |
+| val | `running_tap`, `white_noise` | real broadband + synthetic stationary |
+| test | `dude_miaowing`, `exercise_bike` | real sparse/non-stationary + real periodic |
 
-Six recordings — two of which are synthetic noise generators — are a thin basis for
-any claim about noise robustness. The in-repo SNR sweep is an internal regression
-check, not a robustness headline.
+### Why it is written out rather than computed
 
-**Headline noise-robustness numbers belong on an external corpus**: MUSAN, DEMAND
-or WHAM!. Whichever is used must be named, with its version, in the `results/`
-JSON that backs the number.
+It used to be computed, from a hash of the filename bucketed into three ranges.
+That was the right instinct for a large corpus and the wrong one here: it produced
+**4/1/1**. Val held `white_noise` alone and test held `exercise_bike` alone, so the
+entire SNR sweep — the sharpest number this project reports about noise — was a
+statement about one recording of one stationary mechanical hum, and the validation
+curve, measured against synthetic white noise, predicted nothing whatsoever about
+it. Two curves that cannot be compared to each other are not two measurements of
+the same thing.
+
+Six recordings is an **enumeration, not a sample**. There is no distribution to draw
+from, no seventh file coming, and nothing for a hash function to buy. The
+assignment is a decision made once, so it is stated once, and
+`partition_background` raises — naming the missing and unexpected files — if the
+archive on disk is not the six it describes. Falling back to some other partition
+would be worse than crashing: a partition nobody chose still produces plausible
+accuracies, and the fact that the noise conditions had silently changed would not
+surface until someone tried to reproduce a number and could not.
+
+Each split now spans more than one kind of noise, and no split is only synthetic.
+Only two of the six recordings are synthetic generators, so `test` carries two real
+ones; the invariant that holds and is tested is "two recordings, not both
+synthetic", not "exactly one synthetic each".
+
+### What six files still cannot support
+
+The re-partition makes val predictive of test. It does **not** make either of them a
+robustness result.
+
+Six recordings — two of them synthetic generators, and the four real ones a kitchen,
+a tap, a cat and an exercise bike — are a thin basis for any claim about noise. Two
+held-out recordings is a sample size of two. The in-repo SNR sweep is an internal
+regression check: it tells you whether a change made this model worse under these
+six conditions, and nothing about a room it has never heard.
+
+**Headline noise-robustness numbers belong on an external corpus**: MUSAN, DEMAND or
+WHAM!. That is the eventual fix, and it is a fix, not a nicety — no rearrangement of
+six files substitutes for it. Whichever corpus is used must be named, with its
+version, in the `results/` JSON that backs the number, and the in-repo sweep must
+stay labelled as what it is.
 
 ### How the partition is enforced at sampling time
 

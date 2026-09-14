@@ -67,6 +67,23 @@ class CacheIndex:
     keys: tuple[str, ...]
     background: dict[str, int]
 
+    def __repr__(self) -> str:
+        """Counts and hashes, never the key list.
+
+        The dataclass default prints all 105,829 clip keys. A cache index reaches a
+        traceback whenever a mismatch is raised -- which is the moment the index is
+        most worth reading -- and a repr that floods the terminal with a hundred
+        thousand paths makes the exception message itself unfindable. What a reader
+        needs there is how much is in the cache and which manifest it was built
+        from, so that is what this prints.
+        """
+        return (
+            f"CacheIndex(version={self.version}, clips={len(self.keys)}, "
+            f"background={len(self.background)}, sample_rate={self.sample_rate}, "
+            f"clip_samples={self.clip_samples}, cache_hash={self.cache_hash[:12]!r}, "
+            f"manifest_hash={self.manifest_hash[:12]!r})"
+        )
+
     def row_of(self) -> dict[str, int]:
         return {key: row for row, key in enumerate(self.keys)}
 
@@ -272,6 +289,17 @@ class WaveformCache:
     @property
     def index(self) -> CacheIndex:
         return self._index
+
+    @property
+    def directory(self) -> Path:
+        """Where this cache lives, so a caller can open its BackgroundBank.
+
+        Public because the training loop is handed a cache and has to build the
+        per-split background banks itself; reaching into a private attribute to do
+        it would make the one path that enforces noise disjointness depend on an
+        implementation detail.
+        """
+        return self._dir
 
     @property
     def clip_samples(self) -> int:

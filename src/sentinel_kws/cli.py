@@ -1,15 +1,356 @@
-"""Console entry point.
+"""Console entry point. The only place a results file is written.
 
-Subcommands land with their phases (see CLAUDE.md). The entry point exists from
-the start so `uv run sentinel` is never a broken script in a released wheel.
+`train` and `eval` do the measuring through :mod:`sentinel_kws.train`, which returns
+numbers and writes nothing. This module attaches provenance and calls
+:func:`~sentinel_kws.results.write_record`. One writer means the provenance
+collection -- the git SHA, the dirty flag, the config body, the input hash, the
+device -- cannot be forgotten in a second copy of it, and it is what makes the
+evidence rule in `CLAUDE.md` a property of the code rather than of whoever ran it.
+
+Torch is imported inside the subcommands that need it, not at module scope.
+`sentinel data cache` decodes WAVs with numpy and must run on a machine with no
+training stack, and `sentinel --help` should not pay a multi-second torch import to
+print a paragraph.
 """
 
 from __future__ import annotations
 
 import argparse
+import difflib
+import sys
+import time
 from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
-from sentinel_kws import __version__
+from sentinel_kws import __version__, reporting, results
+from sentinel_kws.config import Config, load_config, to_mapping
+from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
+
+#: Where records land unless `--results-dir` says otherwise. Defined beside the dirty
+#: check that excludes it, so the directory written to and the directory ignored
+#: cannot come to name different places.
+DEFAULT_RESULTS_DIR = results.DEFAULT_RESULTS_DIR
+
+#: Where checkpoints land. Gitignored: a `.pt` is regenerable from a seed and a
+#: commit, and the record that cites it is what has to be committed.
+DEFAULT_CHECKPOINT_DIR = Path("checkpoints")
+
+#: The file `sentinel report` renders the results tables into.
+DEFAULT_README = Path("README.md")
+
+#: Config sections that must agree between a checkpoint and the config an
+#: evaluation is run under. `eval` and `train` may legitimately differ -- a sweep
+#: gains a condition, a rerun changes nothing about the model -- but these three
+#: decide the graph and what it is fed, and a disagreement there means the numbers
+#: describe a model that was never trained.
+MODEL_SECTIONS = ("data", "features", "model")
+
+
+def _splits_for(config: Config) -> DatasetSplits:
+    return build_splits(
+        config.data.root_path,
+        seed=config.data.seed,
+        unknown_ratio=config.data.unknown_ratio,
+    )
+
+
+def _device_info(backend: str) -> Any:
+    """Provenance for the hardware this process is actually on.
+
+    The description comes from the machine, never from a flag or a placeholder:
+    `CLAUDE.md` requires every timing to name its device, and a record that says
+    "cpu" is a record nobody can compare against another machine. The thread count
+    is read from torch rather than assumed, because it is what the measurement
+    actually used.
+    """
+    import torch
+
+    return results.DeviceInfo(
+        description=results.describe_cpu(),
+        backend=backend,
+        threads=int(torch.get_num_threads()),
+    )
+
+
+def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Path:
+    path = results.write_record(record, directory, overwrite=overwrite)
+    print(f"wrote {path}")
+    return path
+
+
+# --- sentinel data cache ------------------------------------------------------
+
+
+def _cmd_data_cache(args: argparse.Namespace) -> int:
+    from sentinel_kws.data.cache import build_cache
+
+    config = load_config(args.config)
+    splits = _splits_for(config)
+    for name, summary in summarize(splits).items():
+        print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")
+
+    last = [-1]
+
+    def progress(done: int, total: int) -> None:
+        percent = done * 100 // total
+        if percent != last[0]:
+            last[0] = percent
+            print(f"\rdecoding {done}/{total} ({percent}%)", end="", flush=True)
+
+    index = build_cache(
+        splits,
+        args.cache_dir,
+        sample_rate=config.data.sample_rate,
+        clip_samples=config.data.clip_samples,
+        force=args.force,
+        progress=progress,
+    )
+    print(f"\n{index}")
+    return 0
+
+
+# --- sentinel train -----------------------------------------------------------
+
+
+def _cmd_train(args: argparse.Namespace) -> int:
+    from sentinel_kws.data.cache import WaveformCache
+    from sentinel_kws.train.loop import train_one_seed
+
+    config = load_config(args.config)
+    splits = _splits_for(config)
+    cache = WaveformCache.open(
+        args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
+    )
+    seed = config.train.seeds[0] if args.seed is None else args.seed
+    print(f"seed {seed}: {config.train.epochs} epochs over {len(splits.clips['train'])} clips")
+
+    def on_epoch(stats: Any) -> None:
+        mark = " *" if stats.improved else ""
+        print(
+            f"epoch {stats.epoch:>3}  lr {stats.learning_rate:.2e}  "
+            f"train loss {stats.train_loss:.4f} acc {stats.train_accuracy:.4f}  "
+            f"val loss {stats.val_loss:.4f} acc {stats.val_accuracy:.4f}  "
+            f"{stats.seconds:.1f}s{mark}",
+            flush=True,
+        )
+
+    result = train_one_seed(
+        config,
+        splits,
+        cache,
+        seed=seed,
+        checkpoint_dir=None if args.no_checkpoint else args.checkpoint_dir,
+        device=args.device,
+        workers=args.workers,
+        deterministic=not args.no_deterministic,
+        on_epoch=on_epoch,
+    )
+    print(f"best epoch {result.best_epoch}, checkpoint {result.checkpoint_path}")
+
+    record = results.ResultRecord(
+        kind=results.KIND_ACCURACY.name,
+        task=reporting.TASK_ACCURACY,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=result.input_hash,
+            device=_device_info(f"pytorch-{args.device}"),
+            seeds=(seed,),
+            backend_package="torch",
+        ),
+        duration_seconds=result.duration_seconds,
+        metrics=result.metrics(),
+        notes=args.notes,
+    )
+    _write(record, Path(args.results_dir), args.overwrite)
+    return 0
+
+
+# --- sentinel eval ------------------------------------------------------------
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+    from sentinel_kws.features.mel_torch import LogMelSpectrogram
+    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
+    from sentinel_kws.train.evaluate import format_confusion, snr_sweep, sweep_metrics
+
+    config = load_config(args.config)
+    checkpoint = load_checkpoint(args.checkpoint)
+    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
+    if drifted:
+        print(
+            f"error: {args.checkpoint} was trained under a different {drifted} "
+            f"section than {config.source}. Evaluating it would report numbers for a "
+            "model that was never trained. Re-run with the config that trained it, "
+            "or pass --allow-config-drift if you know why they differ.",
+            file=sys.stderr,
+        )
+        if not args.allow_config_drift:
+            return 2
+
+    splits = _splits_for(config)
+    cache = WaveformCache.open(
+        args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
+    )
+    backgrounds = BackgroundBank.open(cache.directory, splits, args.split)
+    front_end = LogMelSpectrogram(config.features, config.data.sample_rate)
+
+    clock = time.perf_counter()
+
+    def progress(result: Any) -> None:
+        print(
+            f"{result.condition:>6} dB  top-1 {result.top1:.4f}  "
+            f"_unknown_ false positives {result.unknown_false_positive_rate}",
+            flush=True,
+        )
+
+    sweep = snr_sweep(
+        checkpoint.model,
+        front_end,
+        config,
+        splits,
+        cache,
+        backgrounds,
+        split=args.split,
+        device=args.device,
+        workers=args.workers,
+        progress=progress,
+    )
+    duration = time.perf_counter() - clock
+
+    clean = sweep.get("clean")
+    if clean is not None:
+        print("\nper-class accuracy (clean):")
+        for label, accuracy in clean.per_class_accuracy.items():
+            print(f"  {label:>10}  {accuracy}")
+        print("\nconfusion matrix (clean), rows are the true class:")
+        print(format_confusion(clean))
+
+    record = results.ResultRecord(
+        kind=results.KIND_SNR_SWEEP.name,
+        task=reporting.TASK_SNR_SWEEP,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            # The manifest alone does not identify an evaluation pass: the split and
+            # the eval seed decide which clips and which noise offsets it saw.
+            input_hash=results.hash_mapping(
+                {
+                    "manifest_hash": manifest_hash(splits),
+                    "split": args.split,
+                    "eval_seed": config.data.seed,
+                    "conditions": sorted(sweep),
+                }
+            ),
+            device=_device_info(f"pytorch-{args.device}"),
+            seeds=(checkpoint.seed,),
+            backend_package="torch",
+        ),
+        duration_seconds=duration,
+        metrics=sweep_metrics(sweep),
+        notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
+    )
+    _write(record, Path(args.results_dir), args.overwrite)
+    return 0
+
+
+# --- sentinel report ----------------------------------------------------------
+
+
+def _read_text_keeping_newlines(path: Path) -> tuple[str, str]:
+    """The file's text with LF line endings, and the line ending it had on disk.
+
+    A Windows checkout can carry CRLF where the index holds LF. Comparing raw text
+    would fail `--check` on such a checkout for a difference git does not see, and
+    rewriting in LF would dirty the working tree for the same non-reason.
+    """
+    raw = path.read_bytes().decode("utf-8")
+    return raw.replace("\r\n", "\n"), ("\r\n" if "\r\n" in raw else "\n")
+
+
+def _cmd_report(args: argparse.Namespace) -> int:
+    """Render the README tables from the committed records. Measures nothing.
+
+    Writes no record: the only inputs are `results/`, the sweep in the config and
+    the README itself, so a number reaching the README this way is one a committed
+    record already states. `--check` is the same render compared instead of written,
+    which is what lets CI fail on a table that drifted from its records in either
+    direction -- a hand-typed cell, or a record committed without re-rendering.
+    """
+    results_dir = Path(args.results_dir)
+    if not results_dir.is_dir():
+        # `load_records` treats a missing directory as "no runs yet". Here that
+        # would turn a mistyped path into a README with every measured cell
+        # overwritten by PENDING.
+        print(f"error: no results directory at {results_dir}", file=sys.stderr)
+        return 2
+    config = load_config(args.config)
+    records = results.load_records(results_dir)
+    tables = reporting.readme_tables(records, config.eval.snr_db_sweep)
+
+    readme = Path(args.readme)
+    current, newline = _read_text_keeping_newlines(readme)
+    rendered = reporting.splice_tables(current, tables)
+    source = f"{len(records)} records in {results_dir}"
+
+    if args.check:
+        if rendered == current:
+            print(f"{readme} matches the {source}")
+            return 0
+        sys.stdout.writelines(
+            difflib.unified_diff(
+                current.splitlines(keepends=True),
+                rendered.splitlines(keepends=True),
+                fromfile=f"{readme} (on disk)",
+                tofile=f"{readme} (rendered from {results_dir})",
+            )
+        )
+        print(
+            f"error: {readme} differs from what the {source} render. "
+            "Run `uv run sentinel report` and commit the result.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if rendered == current:
+        print(f"{readme} already matches the {source}")
+        return 0
+    readme.write_bytes(rendered.replace("\n", newline).encode("utf-8"))
+    print(f"rewrote {readme} from the {source}")
+    return 0
+
+
+# --- parser -------------------------------------------------------------------
+
+
+def _add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    parser.add_argument(
+        "--cache-dir", type=Path, default=Path("data") / "cache", help="waveform cache"
+    )
+
+
+def _add_run(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    parser.add_argument(
+        "--device",
+        default="cpu",
+        help="cpu (default) or cuda. Not auto-detected: see CLAUDE.md on why a GPU "
+        "is not assumed faster at this batch size.",
+    )
+    parser.add_argument(
+        "--workers", type=int, default=0, help="dataloader worker processes (default: 0)"
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="replace a same-day record for this task, seed and device",
+    )
+    parser.add_argument("--notes", default="", help="free text stored in the record")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,11 +359,84 @@ def build_parser() -> argparse.ArgumentParser:
         description="SentinelKWS: streaming keyword spotting on Speech Commands v0.02.",
     )
     parser.add_argument("--version", action="version", version=f"sentinel {__version__}")
+    subparsers = parser.add_subparsers(dest="command")
+
+    data = subparsers.add_parser("data", help="dataset preparation")
+    data.set_defaults(handler=lambda _args: (data.print_help(), 0)[1])
+    data_sub = data.add_subparsers(dest="data_command")
+    cache = data_sub.add_parser("cache", help="decode the corpus into the waveform cache")
+    _add_common(cache)
+    cache.add_argument("--force", action="store_true", help="rebuild an existing cache")
+    cache.set_defaults(handler=_cmd_data_cache)
+
+    train = subparsers.add_parser("train", help="train one seed and record its accuracy")
+    _add_common(train)
+    _add_run(train)
+    train.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="the one seed to train (default: the first of train.seeds). One seed "
+        "per invocation; run the command once per seed of a sweep.",
+    )
+    train.add_argument(
+        "--checkpoint-dir", type=Path, default=DEFAULT_CHECKPOINT_DIR, help="checkpoint output"
+    )
+    train.add_argument(
+        "--no-checkpoint", action="store_true", help="train without saving weights"
+    )
+    train.add_argument(
+        "--no-deterministic",
+        action="store_true",
+        help="allow nondeterministic kernels; faster, and two runs at one seed may "
+        "then disagree",
+    )
+    train.set_defaults(handler=_cmd_train)
+
+    evaluate = subparsers.add_parser(
+        "eval", help="run the SNR sweep for a checkpoint and record it"
+    )
+    _add_common(evaluate)
+    _add_run(evaluate)
+    evaluate.add_argument("--checkpoint", type=Path, required=True, help="a .pt to evaluate")
+    evaluate.add_argument(
+        "--split", default="test", choices=("val", "test"), help="split to evaluate"
+    )
+    evaluate.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="evaluate even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    evaluate.set_defaults(handler=_cmd_eval)
+
+    report = subparsers.add_parser(
+        "report", help="render the README results tables from the committed records"
+    )
+    report.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    report.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="records to render"
+    )
+    report.add_argument(
+        "--readme", type=Path, default=DEFAULT_README, help="file to render into"
+    )
+    report.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; print the diff and exit 1 if the README is stale",
+    )
+    report.set_defaults(handler=_cmd_report)
+
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
-    parser.parse_args(argv)
-    parser.print_help()
-    return 0
+    args = parser.parse_args(argv)
+    handler = getattr(args, "handler", None)
+    if handler is None:
+        parser.print_help()
+        return 0
+    return int(handler(args))

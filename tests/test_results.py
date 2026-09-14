@@ -2,148 +2,186 @@
 
 Every metric value in this file is invented test data. None of it is a measurement
 and none of it may ever be copied into the README: the numbers here exist to prove
-that a record round-trips and that an incomplete one is refused.
+that a record round-trips and that an incomplete or misspelled one is refused.
+
+Rendering -- aggregation across seeds, PENDING, the README tables -- is
+`test_reporting.py`.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from sentinel_kws import results
-from sentinel_kws.config import load_config
 from sentinel_kws.results import (
-    NOT_APPLICABLE,
-    PENDING,
-    Column,
+    KINDS,
     DeviceInfo,
     Provenance,
     ResultRecord,
-    Row,
     RuntimeVersions,
+    hash_mapping,
 )
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TIMESTAMP = "2026-09-12T14:30:00+00:00"
+CONFIG = {"model": {"name": "dscnn", "width": 64}}
+INPUT_HASH = "a" * 64
+
+#: Metric payloads that satisfy each kind exactly. Invented, not measured.
+KIND_METRICS: dict[str, dict] = {
+    "accuracy": {"test_accuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234},
+    "snr-sweep": {
+        "accuracy_by_snr": {"clean": 0.5, "0": 0.25},
+        "unknown_false_positive_by_snr": {"clean": 0.05, "0": 0.2},
+    },
+    "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
+    "false-activation": {
+        "audio_source": "invented",
+        "audio_seconds": 3600.0,
+        "count": 2,
+        "threshold": 0.85,
+    },
+    "export-parity": {"max_abs_diff": 0.001, "windows": 64},
+}
+
+_TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
+_WITH_BACKEND = RuntimeVersions(
+    python="3.11.9", numpy="1.26.4", torch="2.4.1", backend_version="1.18.0"
+)
+
+#: Runtime versions sufficient for each kind's required provenance.
+KIND_RUNTIME: dict[str, RuntimeVersions] = {
+    "accuracy": _TORCH_ONLY,
+    "snr-sweep": _TORCH_ONLY,
+    "latency": _WITH_BACKEND,
+    "false-activation": _WITH_BACKEND,
+    "export-parity": _WITH_BACKEND,
+}
+
+_TIMED_KINDS = ("latency", "false-activation")
 
 
-@pytest.fixture(scope="module")
-def config_dict():
-    config = load_config()
-    return {"model": {"name": config.model.name, "width": config.model.width}}
-
-
-def _device(**overrides) -> DeviceInfo:
+def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:
     fields = {
         "description": "Intel(R) Core(TM) i7-1185G7",
         "backend": "pytorch-cpu",
-        "threads": 4,
+        "threads": 4 if kind in _TIMED_KINDS else None,
     }
     fields.update(overrides)
     return DeviceInfo(**fields)
 
 
-def _provenance(config_dict, **overrides) -> Provenance:
+def _provenance(kind: str = "accuracy", **overrides) -> Provenance:
     fields = {
         "git_commit": COMMIT,
         "git_dirty": False,
-        "config": config_dict,
-        "manifest_hash": "a" * 64,
-        "seeds": (0, 1, 2),
-        "runtime": RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1"),
-        "device": _device(),
+        "config": CONFIG,
+        "config_hash": hash_mapping(CONFIG),
+        "input_hash": INPUT_HASH,
+        "seeds": (0,),
+        "runtime": KIND_RUNTIME[kind],
+        "device": _device(kind),
         "timestamp": TIMESTAMP,
     }
     fields.update(overrides)
     return Provenance(**fields)
 
 
-def _record(config_dict, **overrides) -> ResultRecord:
+def _record(kind: str = "accuracy", **overrides) -> ResultRecord:
     fields = {
-        "task": "accuracy",
-        "provenance": _provenance(config_dict),
+        "kind": kind,
+        "task": kind,
+        "provenance": _provenance(kind),
         "duration_seconds": 12.5,
-        "metrics": {"test_accuracy": 0.5, "params": 1234},
+        "metrics": dict(KIND_METRICS[kind]),
     }
     fields.update(overrides)
     return ResultRecord(**fields)
 
 
-# --- round trip ---------------------------------------------------------------
+def _accuracy_at(seed: int, value: float) -> ResultRecord:
+    """One per-seed accuracy record. The value is invented test data."""
+    return _record(
+        "accuracy",
+        provenance=_provenance("accuracy", seeds=(seed,)),
+        metrics={"test_accuracy": value, "val_accuracy": value, "parameters": 1234},
+    )
 
 
-def test_a_record_round_trips_through_json(config_dict, tmp_path):
-    record = _record(config_dict)
+# --- every kind round trips ---------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_each_kind_accepts_its_required_fields_and_round_trips(kind, tmp_path):
+    record = _record(kind)
     path = results.write_record(record, tmp_path)
     assert results.load_record(path) == record
 
 
-def test_round_trip_preserves_nested_metrics_and_numpy_values(config_dict, tmp_path):
-    """Metrics arrive from numpy code; a np.float32 must survive as a number."""
-    metrics = {
-        "accuracy": {"clean": np.float32(0.5), "snr_0": np.float64(0.25)},
-        "confusion": np.arange(4).reshape(2, 2),
-        "seeds_used": [np.int64(0), np.int64(1)],
-    }
-    path = results.write_record(_record(config_dict, metrics=metrics), tmp_path)
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    assert raw["metrics"]["accuracy"]["clean"] == pytest.approx(0.5)
-    assert raw["metrics"]["confusion"] == [[0, 1], [2, 3]]
-    assert raw["metrics"]["seeds_used"] == [0, 1]
-    assert isinstance(raw["metrics"]["accuracy"]["snr_0"], float)
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_each_kind_raises_naming_a_missing_required_provenance_field(kind):
+    """Named, not merely refused: "invalid record" sends a reader to the wrong place."""
+    required = KINDS[kind].required_provenance
+    assert required, f"kind {kind} declares no required provenance beyond the core"
+    for path in required:
+        section, attribute = path.split(".")
+        if section == "device":
+            stripped = _provenance(kind, device=_device(kind, **{attribute: None}))
+        else:
+            runtime = KIND_RUNTIME[kind]
+            stripped = _provenance(
+                kind,
+                runtime=RuntimeVersions(
+                    python=runtime.python,
+                    numpy=runtime.numpy,
+                    torch=None if attribute == "torch" else runtime.torch,
+                    backend_version=(
+                        None if attribute == "backend_version" else runtime.backend_version
+                    ),
+                ),
+            )
+        with pytest.raises(ValueError, match=path):
+            _record(kind, provenance=stripped)
 
 
-def test_written_json_is_stable_and_readable(config_dict, tmp_path):
-    """Sorted keys and indentation, so a results diff in review is reviewable."""
-    path = results.write_record(_record(config_dict), tmp_path)
-    text = Path(path).read_text(encoding="utf-8")
-    assert text.endswith("\n")
-    assert '"git_commit"' in text
-    assert text.index('"duration_seconds"') < text.index('"metrics"')
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_a_kind_declares_at_least_one_metric_key(kind):
+    declared = KINDS[kind].metrics | KINDS[kind].variable_metrics
+    assert declared, f"kind {kind} declares no metrics and so promises nothing"
 
 
-def test_load_records_returns_nothing_before_the_first_run(tmp_path):
-    """The pre-measurement state is an empty directory, not an error."""
-    assert results.load_records(tmp_path / "results") == ()
+def test_an_unknown_kind_is_refused():
+    """A kind that validates nothing is a record that promises nothing."""
+    with pytest.raises(ValueError, match="unknown record kind"):
+        ResultRecord(
+            kind="vibes",
+            task="accuracy",
+            provenance=_provenance(),
+            duration_seconds=1.0,
+            metrics=dict(KIND_METRICS["accuracy"]),
+        )
 
 
-def test_load_records_sorts_by_timestamp(config_dict, tmp_path):
-    early = _record(
-        config_dict,
-        task="early",
-        provenance=_provenance(config_dict, timestamp="2026-01-01T00:00:00+00:00"),
-    )
-    late = _record(config_dict, task="late")
-    results.write_record(late, tmp_path)
-    results.write_record(early, tmp_path)
-    assert [r.task for r in results.load_records(tmp_path)] == ["early", "late"]
-
-
-# --- provenance is refused when incomplete ------------------------------------
-
-
-@pytest.mark.parametrize("missing", results.REQUIRED_PROVENANCE_FIELDS)
-def test_a_record_missing_a_provenance_field_is_refused_by_name(
-    config_dict, tmp_path, missing
-):
-    """Named, not just refused: "invalid record" sends a reader to the wrong place."""
-    payload = _record(config_dict).to_dict()
+@pytest.mark.parametrize("missing", results.CORE_PROVENANCE_FIELDS)
+def test_a_record_missing_a_core_provenance_field_is_refused_by_name(tmp_path, missing):
+    payload = _record().to_dict()
     del payload["provenance"][missing]
     path = tmp_path / "hand_edited.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
-
     with pytest.raises(ValueError, match=missing):
         results.load_record(path)
 
 
-@pytest.mark.parametrize("missing", ["task", "provenance", "duration_seconds", "metrics"])
-def test_a_record_missing_a_top_level_field_is_refused_by_name(
-    config_dict, tmp_path, missing
-):
-    payload = _record(config_dict).to_dict()
+@pytest.mark.parametrize(
+    "missing", ["kind", "task", "provenance", "duration_seconds", "metrics"]
+)
+def test_a_record_missing_a_top_level_field_is_refused_by_name(tmp_path, missing):
+    payload = _record().to_dict()
     del payload[missing]
     path = tmp_path / "hand_edited.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -151,53 +189,326 @@ def test_a_record_missing_a_top_level_field_is_refused_by_name(
         results.load_record(path)
 
 
-def test_an_empty_commit_is_refused(config_dict):
-    with pytest.raises(ValueError, match="git_commit"):
-        _provenance(config_dict, git_commit="   ")
+# --- metric keys must match the kind exactly ----------------------------------
 
 
-@pytest.mark.parametrize("placeholder", ["unknown", "HEAD", "not-a-sha", "abc"])
-def test_a_placeholder_commit_is_refused(config_dict, placeholder):
+def test_a_misspelled_metric_key_raises_rather_than_rendering_pending():
+    """The inversion this guards: PENDING reads as unmeasured when the run happened."""
+    metrics = {"test_acuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234}
+    with pytest.raises(ValueError, match="test_acuracy"):
+        _record("accuracy", metrics=metrics)
+
+
+def test_an_extra_metric_key_raises_and_names_it():
+    metrics = {**KIND_METRICS["accuracy"], "train_accuracy": 0.9}
+    with pytest.raises(ValueError, match="train_accuracy"):
+        _record("accuracy", metrics=metrics)
+
+
+def test_a_missing_metric_key_raises_and_names_it():
+    metrics = dict(KIND_METRICS["accuracy"])
+    del metrics["val_accuracy"]
+    with pytest.raises(ValueError, match="val_accuracy"):
+        _record("accuracy", metrics=metrics)
+
+
+def test_an_empty_metrics_dict_is_refused():
+    with pytest.raises(ValueError, match="requires metric key"):
+        _record("accuracy", metrics={})
+
+
+def test_a_metric_key_from_another_kind_is_refused():
+    """Latency keys on an accuracy record is the copy-paste this catches."""
+    with pytest.raises(ValueError, match="p50_ms"):
+        _record("accuracy", metrics=dict(KIND_METRICS["latency"]))
+
+
+def test_a_misspelled_sweep_condition_is_refused():
+    """A sweep key that is neither 'clean' nor a number was measured and misfiled."""
+    with pytest.raises(ValueError, match="snr_o"):
+        _record(
+            "snr-sweep",
+            metrics={
+                "accuracy_by_snr": {"clean": 0.5, "snr_o": 0.25},
+                "unknown_false_positive_by_snr": {"clean": 0.1},
+            },
+        )
+
+
+def test_sweep_conditions_accept_clean_and_numbers():
+    record = _record(
+        "snr-sweep",
+        metrics={
+            "accuracy_by_snr": {"clean": 0.5, "20": 0.4, "-5": 0.1},
+            "unknown_false_positive_by_snr": {"clean": 0.02, "20": 0.05, "-5": 0.3},
+        },
+    )
+    assert set(record.metrics["accuracy_by_snr"]) == {"clean", "20", "-5"}
+
+
+def test_a_variable_metric_must_be_a_non_empty_mapping():
+    with pytest.raises(ValueError, match="mapping of condition"):
+        _record(
+            "snr-sweep",
+            metrics={
+                "accuracy_by_snr": 0.5,
+                "unknown_false_positive_by_snr": {"clean": 0.1},
+            },
+        )
+
+
+def test_a_hand_edited_metric_key_is_caught_on_load(tmp_path):
+    payload = _record().to_dict()
+    payload["metrics"]["test_accuracy_mean"] = payload["metrics"].pop("test_accuracy")
+    path = tmp_path / "edited.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="test_accuracy_mean"):
+        results.load_record(path)
+
+
+def test_no_kind_declares_a_stored_aggregate():
+    """Aggregates are computed at render time; a stored one cannot be checked."""
+    for kind in KINDS.values():
+        for key in kind.metrics | kind.variable_metrics:
+            assert not key.endswith(("_mean", "_std", "_stdev")), (
+                f"kind {kind.name} stores an aggregate in {key!r}"
+            )
+
+
+# --- input and config hashes --------------------------------------------------
+
+
+@pytest.mark.parametrize("bad", ["", "n/a", "the test split", "abc"])
+def test_an_input_hash_is_required_and_must_look_like_a_digest(bad):
+    with pytest.raises(ValueError, match="input_hash"):
+        _provenance(input_hash=bad)
+
+
+def test_there_is_no_does_not_apply_sentinel():
+    """A sentinel gets copied into records where it is not true."""
+    assert not hasattr(results, "NOT_APPLICABLE")
+
+
+def test_a_synthesised_input_spec_hashes_like_any_other_input():
+    """A latency sweep hashes its generator spec, not a manifest it never read."""
+    spec = {"kind": "synthetic", "shape": [1, 40, 98], "count": 1000, "seed": 0}
+    provenance = _provenance("latency", input_hash=hash_mapping(spec))
+    assert len(provenance.input_hash) == 64
+    assert hash_mapping(spec) == hash_mapping(dict(reversed(list(spec.items()))))
+
+
+def test_hashing_an_empty_mapping_is_refused():
+    with pytest.raises(ValueError, match="identifies nothing"):
+        hash_mapping({})
+
+
+def test_config_hash_must_match_the_config_body():
+    """A body edited after the fact would otherwise still claim to describe the run."""
+    with pytest.raises(ValueError, match="does not match the config body"):
+        _provenance(config_hash=hash_mapping({"model": {"name": "other"}}))
+
+
+def test_a_hand_edited_config_body_is_caught_on_load(tmp_path):
+    payload = _record().to_dict()
+    payload["provenance"]["config"]["model"]["width"] = 128
+    path = tmp_path / "edited.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="config_hash"):
+        results.load_record(path)
+
+
+def test_build_provenance_derives_the_config_hash_itself():
+    provenance = results.build_provenance(
+        config=CONFIG, input_hash=INPUT_HASH, device=_device(), seeds=[0]
+    )
+    assert provenance.config_hash == hash_mapping(CONFIG)
+    assert len(provenance.git_commit) == 40
+    assert isinstance(provenance.git_dirty, bool)
+    assert provenance.timestamp.endswith("+00:00")
+
+
+# --- the dirty check, against a real repository ----------------------------------
+
+
+def _run_git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path) -> Path:
+    """A committed checkout shaped like this one: source, plus a tracked results/."""
+    _run_git(tmp_path, "init", "-q")
+    for key, value in (
+        ("user.email", "test@example.invalid"),
+        ("user.name", "test"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ):
+        _run_git(tmp_path, "config", key, value)
+    (tmp_path / "train.py").write_text("print('train')\n", encoding="utf-8")
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "README.md").write_text("records\n", encoding="utf-8")
+    _run_git(tmp_path, "add", ".")
+    _run_git(tmp_path, "commit", "-q", "-m", "init")
+    return tmp_path
+
+
+def _untracked(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{}\n", encoding="utf-8")
+
+
+def test_a_committed_tree_is_clean(repo):
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_an_untracked_source_file_is_dirty(repo):
+    """The case the check exists for: code the record's commit does not contain."""
+    _untracked(repo / "augment.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_an_untracked_results_file_alone_is_clean(repo):
+    """Seed 0's record must not mark seed 1 dirty: same commit, same config."""
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_an_untracked_source_file_beside_a_results_file_is_dirty(repo):
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    _untracked(repo / "augment.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_a_modified_tracked_source_file_is_dirty(repo):
+    (repo / "train.py").write_text("print('changed')\n", encoding="utf-8")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_a_results_file_is_clean_before_anything_in_results_is_tracked(repo):
+    """git collapses a wholly untracked directory to one `?? results/` line."""
+    _run_git(repo, "rm", "-q", str(Path("results") / "README.md"))
+    _run_git(repo, "commit", "-q", "-m", "no tracked records yet")
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is False
+
+
+def test_a_file_merely_named_like_the_results_directory_still_counts(repo):
+    """The exclusion is a path, not a prefix of a filename."""
+    _untracked(repo / "results_scratch.py")
+    assert results.git_tree_is_dirty(repo) is True
+
+
+def test_the_excluded_directory_is_a_parameter(repo):
+    _untracked(repo / "records" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is True
+    assert results.git_tree_is_dirty(repo, exclude=Path("records")) is False
+    # Naming another directory stops excluding the default one.
+    _untracked(repo / "results" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo, exclude=Path("records")) is True
+
+
+@pytest.mark.parametrize("exclude", ["", ".", "..", str(Path.cwd().resolve())])
+def test_an_exclusion_that_is_not_a_path_inside_the_repo_raises(repo, exclude):
+    with pytest.raises(ValueError, match="exclude"):
+        results.git_tree_is_dirty(repo, exclude=exclude)
+
+
+# --- one record per (task, seed) ----------------------------------------------
+
+
+def test_a_record_carrying_several_seeds_is_refused():
+    """The old multi-seed shape would be counted once and aggregate to itself."""
+    with pytest.raises(ValueError, match="one record per"):
+        _record("accuracy", provenance=_provenance(seeds=(0, 1, 2)))
+
+
+def test_a_seedless_record_is_allowed():
+    """An export parity check has no training seed to name."""
+    record = _record("export-parity", provenance=_provenance("export-parity", seeds=()))
+    assert record.provenance.seed is None
+
+
+def test_duration_is_scalar_and_covers_one_seed():
+    first = _accuracy_at(0, 0.5)
+    second = _record(
+        "accuracy",
+        provenance=_provenance("accuracy", seeds=(1,)),
+        duration_seconds=99.0,
+    )
+    assert first.duration_seconds != second.duration_seconds
+    assert isinstance(first.duration_seconds, float)
+
+
+def test_the_seed_appears_in_the_filename_so_seeds_do_not_collide(tmp_path):
+    """Without it, three seeds of one task on one day overwrite each other."""
+    written = {
+        results.write_record(_accuracy_at(seed, 0.5), tmp_path).name for seed in (0, 1, 2)
+    }
+    assert len(written) == 3
+    assert all("seed" in name for name in written)
+    assert len(list(tmp_path.glob("*.json"))) == 3
+
+
+def test_a_seedless_record_keeps_the_plain_filename():
+    record = _record("export-parity", provenance=_provenance("export-parity", seeds=()))
+    assert "seed" not in record.filename
+    assert record.filename.endswith("_20260912.json")
+
+
+# --- the dirty flag -----------------------------------------------------------
+
+
+def test_the_dirty_flag_is_recorded_not_rejected(tmp_path):
+    """A dirty run is legitimate; publishing one as evidence is the reader's call."""
+    record = _record("accuracy", provenance=_provenance(git_dirty=True))
+    path = results.write_record(record, tmp_path)
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert raw["provenance"]["git_dirty"] is True
+    assert results.load_record(path).provenance.git_dirty is True
+
+
+def test_dirty_flag_must_be_a_bool():
+    """A truthy string would record every run as dirty and read as if checked."""
+    with pytest.raises(ValueError, match="git_dirty"):
+        _provenance(git_dirty="no")
+
+
+@pytest.mark.parametrize("placeholder", ["unknown", "HEAD", "not-a-sha", "abc", "   "])
+def test_a_placeholder_commit_is_refused(placeholder):
     """A non-empty placeholder passes an emptiness check and tells a reader nothing."""
-    with pytest.raises(ValueError, match="hex SHA"):
-        _provenance(config_dict, git_commit=placeholder)
+    with pytest.raises(ValueError, match="git_commit"):
+        _provenance(git_commit=placeholder)
 
 
-def test_an_empty_config_is_refused(config_dict):
-    """A record naming a config file rather than carrying it cannot be read later."""
-    with pytest.raises(ValueError, match="config"):
-        _provenance(config_dict, config={})
+# --- serialisation ------------------------------------------------------------
 
 
-def test_an_empty_manifest_hash_is_refused_and_names_the_escape_hatch(config_dict):
-    with pytest.raises(ValueError, match="NOT_APPLICABLE"):
-        _provenance(config_dict, manifest_hash="")
+def test_round_trip_preserves_numpy_values(tmp_path):
+    """Metrics arrive from numpy code; a np.float32 must survive as a number."""
+    metrics = {
+        "test_accuracy": np.float32(0.5),
+        "val_accuracy": np.float64(0.25),
+        "parameters": np.int64(1234),
+    }
+    path = results.write_record(_record("accuracy", metrics=metrics), tmp_path)
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert raw["metrics"]["test_accuracy"] == pytest.approx(0.5)
+    assert isinstance(raw["metrics"]["val_accuracy"], float)
+    assert raw["metrics"]["parameters"] == 1234
 
 
-def test_a_measurement_with_no_manifest_must_say_so_explicitly(config_dict):
-    """'Does not apply' is recorded; 'was forgotten' is refused."""
-    provenance = _provenance(config_dict, manifest_hash=NOT_APPLICABLE)
-    assert provenance.manifest_hash == NOT_APPLICABLE
+def test_written_json_is_stable_and_readable(tmp_path):
+    """Sorted keys and indentation, so a results diff in review is reviewable."""
+    path = results.write_record(_record(), tmp_path)
+    text = Path(path).read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    assert '"git_commit"' in text
+    assert text.index('"duration_seconds"') < text.index('"metrics"')
 
 
-def test_a_record_with_no_metrics_is_refused(config_dict):
-    with pytest.raises(ValueError, match="no metrics"):
-        _record(config_dict, metrics={})
-
-
-def test_a_thread_count_is_required(config_dict):
-    """CLAUDE.md: a latency number without a thread count is uninterpretable."""
-    with pytest.raises(ValueError, match="threads"):
-        _device(threads=0)
-
-
-def test_a_backend_is_required(config_dict):
-    with pytest.raises(ValueError, match="backend"):
-        _device(backend="  ")
-
-
-def test_a_future_schema_version_is_refused(config_dict, tmp_path):
-    payload = _record(config_dict).to_dict()
+def test_a_future_schema_version_is_refused(tmp_path):
+    payload = _record().to_dict()
     payload["schema_version"] = results.SCHEMA_VERSION + 1
     path = tmp_path / "future.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -205,230 +516,58 @@ def test_a_future_schema_version_is_refused(config_dict, tmp_path):
         results.load_record(path)
 
 
-# --- the dirty flag -----------------------------------------------------------
+def test_load_records_returns_nothing_before_the_first_run(tmp_path):
+    """The pre-measurement state is an empty directory, not an error."""
+    assert results.load_records(tmp_path / "results") == ()
 
 
-def test_the_dirty_flag_is_recorded_not_rejected(config_dict, tmp_path):
-    """A dirty run is legitimate; publishing one as evidence is the reader's call."""
-    record = _record(config_dict, provenance=_provenance(config_dict, git_dirty=True))
-    path = results.write_record(record, tmp_path)
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    assert raw["provenance"]["git_dirty"] is True
-    assert results.load_record(path).provenance.git_dirty is True
+def test_load_records_sorts_by_timestamp_then_seed(tmp_path):
+    for seed in (2, 0, 1):
+        results.write_record(_accuracy_at(seed, 0.9), tmp_path)
+    assert [r.provenance.seed for r in results.load_records(tmp_path)] == [0, 1, 2]
 
 
-def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell(config_dict):
-    """A clean SHA shown for a dirty run overstates reproducibility."""
-    clean = _record(config_dict)
-    dirty = _record(
-        config_dict, task="dirty", provenance=_provenance(config_dict, git_dirty=True)
-    )
-    columns = (Column(header="Commit", key="@commit"),)
-    rows = (Row(label="clean", task="accuracy"), Row(label="dirty", task="dirty"))
-    table = results.markdown_table(columns, rows, [clean, dirty])
-    assert f"| clean | {COMMIT[:7]} |" in table
-    assert f"| dirty | {COMMIT[:7]}-dirty |" in table
-
-
-def test_dirty_flag_must_be_a_bool(config_dict):
-    """A truthy string would record every run as dirty and read as if checked."""
-    with pytest.raises(ValueError, match="git_dirty"):
-        _provenance(config_dict, git_dirty="no")
-
-
-# --- filenames ----------------------------------------------------------------
-
-
-def test_filename_is_task_backend_device_date(config_dict):
-    record = _record(config_dict)
-    assert record.filename == "accuracy_pytorch-cpu_intel-r-core-tm-i7-1185g7_20260912.json"
-
-
-def test_filename_slugs_a_device_description_safely(config_dict):
-    """A device string with spaces and parentheses must not break a checkout."""
-    device = _device(description="Intel(R) Core(TM) i7 @ 3.00GHz", backend="onnxruntime-cpu")
-    record = _record(config_dict, provenance=_provenance(config_dict, device=device))
-    name = record.filename
-    assert name == "accuracy_onnxruntime-cpu_intel-r-core-tm-i7-3-00ghz_20260912.json"
-    assert not any(c in name for c in ' ()@:"\\/')
-
-
-def test_filename_date_comes_from_the_record_timestamp(config_dict):
-    provenance = _provenance(config_dict, timestamp="2027-01-02T03:04:05+00:00")
-    assert _record(config_dict, provenance=provenance).filename.endswith("_20270102.json")
-
-
-def test_the_written_path_matches_the_derived_filename(config_dict, tmp_path):
-    record = _record(config_dict)
-    assert results.write_record(record, tmp_path).name == record.filename
-
-
-def test_a_same_day_rerun_will_not_silently_replace_its_predecessor(config_dict, tmp_path):
+def test_a_same_day_rerun_will_not_silently_replace_its_predecessor(tmp_path):
     """Overwriting destroys the evidence that two measurements disagreed."""
-    record = _record(config_dict)
+    record = _record()
     results.write_record(record, tmp_path)
     with pytest.raises(FileExistsError, match="overwrite=True"):
         results.write_record(record, tmp_path)
     assert results.write_record(record, tmp_path, overwrite=True).exists()
 
 
-def test_write_creates_the_results_directory(config_dict, tmp_path):
+def test_filename_slugs_a_device_description_safely():
+    """A device string with spaces and parentheses must not break a checkout."""
+    device = _device("latency", description="Intel(R) Core(TM) i7 @ 3.00GHz")
+    record = _record("latency", provenance=_provenance("latency", device=device))
+    name = record.filename
+    assert name == "latency_pytorch-cpu_intel-r-core-tm-i7-3-00ghz_seed0_20260912.json"
+    assert not any(c in name for c in ' ()@:"\\/')
+
+
+def test_filename_date_comes_from_the_record_timestamp():
+    provenance = _provenance(timestamp="2027-01-02T03:04:05+00:00")
+    assert _record(provenance=provenance).filename.endswith("_20270102.json")
+
+
+def test_the_written_path_matches_the_derived_filename(tmp_path):
+    record = _record()
+    assert results.write_record(record, tmp_path).name == record.filename
+
+
+def test_write_creates_the_results_directory(tmp_path):
     target = tmp_path / "nested" / "results"
-    assert results.write_record(_record(config_dict), target).parent == target
+    assert results.write_record(_record(), target).parent == target
 
 
-# --- markdown rendering -------------------------------------------------------
-
-
-def test_a_metric_with_no_record_renders_pending_rather_than_vanishing(config_dict):
-    """A row that disappears when unmeasured makes the table look complete."""
-    columns = (
-        Column(header="Test accuracy", key="test_accuracy", precision=4),
-        Column(header="Source", key="@source"),
-    )
-    rows = (
-        Row(label="DS-CNN", task="accuracy"),
-        Row(label="DS-CNN INT8", task="accuracy-int8"),
-    )
-    table = results.markdown_table(columns, rows, [_record(config_dict)])
-    lines = table.splitlines()
-
-    assert len(lines) == 4  # header, rule, two rows
-    assert "DS-CNN INT8" in lines[3]
-    assert lines[3].count(PENDING) == 2
-
-
-def test_an_empty_record_set_renders_a_full_table_of_pending(config_dict):
-    columns = (Column(header="p50 (ms)", key="latency.p50_ms", precision=2),)
-    rows = (Row(label="PyTorch", task="latency-pytorch"),)
-    table = results.markdown_table(columns, rows, [])
-    assert table.splitlines()[2] == f"| PyTorch | {PENDING} |"
-
-
-def test_a_missing_nested_metric_renders_pending(config_dict):
-    """A record that measured the clean condition but not an SNR row."""
-    record = _record(config_dict, metrics={"accuracy": {"clean": 0.5}})
-    columns = (
-        Column(header="clean", key="accuracy.clean", precision=3),
-        Column(header="0", key="accuracy.snr_0", precision=3),
-    )
-    rows = (Row(label="Accuracy", task="accuracy"),)
-    table = results.markdown_table(columns, rows, [record])
-    assert table.splitlines()[2] == f"| Accuracy | 0.500 | {PENDING} |"
-
-
-def test_an_explicit_null_metric_renders_pending_not_zero(config_dict):
-    """'The run did not produce this' must not read as a measurement of zero."""
-    record = _record(config_dict, metrics={"test_accuracy": None, "params": 1})
-    columns = (Column(header="Test accuracy", key="test_accuracy", precision=4),)
-    rows = (Row(label="DS-CNN", task="accuracy"),)
-    assert PENDING in results.markdown_table(columns, rows, [record])
-
-
-def test_provenance_columns_are_generated_from_the_record(config_dict):
-    """The Source cell must name the file it came from, not a hand-typed guess."""
-    record = _record(config_dict)
-    columns = (
-        Column(header="Device", key="@device"),
-        Column(header="Threads", key="@threads"),
-        Column(header="Seeds", key="@seeds"),
-        Column(header="Source", key="@source"),
-    )
-    rows = (Row(label="PyTorch", task="accuracy"),)
-    line = results.markdown_table(columns, rows, [record]).splitlines()[2]
-    assert record.provenance.device.description in line
-    assert "| 4 |" in line
-    assert "0, 1, 2" in line
-    assert record.filename in line
-
-
-def test_an_unknown_provenance_column_raises_at_definition(config_dict):
-    with pytest.raises(ValueError, match="unknown provenance column"):
-        Column(header="Oops", key="@nonexistent")
-
-
-def test_the_latest_record_for_a_task_wins(config_dict):
-    old = _record(
-        config_dict,
-        metrics={"test_accuracy": 0.1},
-        provenance=_provenance(config_dict, timestamp="2026-01-01T00:00:00+00:00"),
-    )
-    new = _record(config_dict, metrics={"test_accuracy": 0.2})
-    columns = (Column(header="Test accuracy", key="test_accuracy", precision=1),)
-    rows = (Row(label="DS-CNN", task="accuracy"),)
-    table = results.markdown_table(columns, rows, [old, new])
-    assert "0.2" in table
-    assert "0.1" not in table
-
-
-def test_rows_may_override_the_column_set(config_dict):
-    """A latency table and an accuracy table share a renderer, not a column list."""
-    record = _record(config_dict)
-    shared = (Column(header="A", key="params"),)
-    rows = (
-        Row(label="default", task="accuracy"),
-        Row(label="override", task="accuracy", columns=(Column(header="A", key="@threads"),)),
-    )
-    lines = results.markdown_table(shared, rows, [record]).splitlines()
-    assert lines[2] == "| default | 1234 |"
-    assert lines[3] == "| override | 4 |"
-
-
-def test_header_and_rule_widths_match(config_dict):
-    columns = (Column(header="One", key="a"), Column(header="Two", key="b"))
-    rows = (Row(label="r", task="t"),)
-    lines = results.markdown_table(columns, rows, []).splitlines()
-    assert lines[0].count("|") == lines[1].count("|") == lines[2].count("|")
-
-
-def test_iter_pending_names_every_unmeasured_cell(config_dict):
-    columns = (
-        Column(header="Test accuracy", key="test_accuracy", precision=3),
-        Column(header="Params", key="params"),
-    )
-    rows = (Row(label="DS-CNN", task="accuracy"), Row(label="INT8", task="accuracy-int8"))
-    pending = set(results.iter_pending(columns, rows, [_record(config_dict)]))
-    assert pending == {("INT8", "Test accuracy"), ("INT8", "Params")}
-
-
-def test_format_cell_renders_pending_for_none():
-    assert results.format_cell(None) == PENDING
-    assert results.format_cell(0.0, precision=2) == "0.00"
-    assert results.format_cell(True) == "yes"
-
-
-# --- collected provenance -----------------------------------------------------
-
-
-def test_git_provenance_comes_from_the_real_checkout(config_dict):
-    """The SHA is read from git, never defaulted: a placeholder is the failure mode."""
-    provenance = results.build_provenance(
-        config=config_dict,
-        manifest_hash="b" * 64,
-        seeds=[0],
-        device=_device(),
-    )
-    assert len(provenance.git_commit) == 40
-    assert isinstance(provenance.git_dirty, bool)
-    assert provenance.runtime.python and provenance.runtime.numpy
-    assert provenance.timestamp.endswith("+00:00")
-
-
-def test_runtime_versions_read_torch_without_importing_it():
-    """results.py must stay importable on device, where torch is not installed."""
-    import sys
-
-    versions = RuntimeVersions.collect()
-    assert versions.python == ".".join(str(v) for v in sys.version_info[:3])
-    assert versions.numpy == np.__version__
-    assert versions.torch is None or isinstance(versions.torch, str)
+# --- no torch -----------------------------------------------------------------
 
 
 def test_results_module_does_not_import_torch():
     """Structural: the on-device write path cannot depend on a training stack.
 
-    Parsed rather than grepped -- the module docstring discusses torch by name, and
-    a substring search on its own source finds that instead of an import.
+    Parsed rather than grepped -- the module docstring discusses torch by name, and a
+    substring search on its own source finds that instead of an import.
     """
     import ast
 
@@ -442,28 +581,42 @@ def test_results_module_does_not_import_torch():
     assert "torch" not in imported
     assert imported <= {
         "__future__",
-        "json",
-        "platform",
-        "subprocess",
         "collections",
         "dataclasses",
         "datetime",
+        "hashlib",
         "importlib",
-        "pathlib",
-        "typing",
+        "json",
+        "math",
         "numpy",
+        "pathlib",
+        "platform",
+        "re",
+        "sentinel_kws",
+        "statistics",
+        "subprocess",
+        "typing",
     }, f"results.py may only import numpy and the standard library, got {sorted(imported)}"
 
 
-def test_a_missing_torch_is_recorded_as_an_explicit_null(config_dict, tmp_path):
-    """'No torch here' and 'nobody wrote this down' must not look the same."""
-    provenance = _provenance(
-        config_dict, runtime=RuntimeVersions(python="3.11.9", numpy="1.26.4", torch=None)
-    )
-    path = results.write_record(_record(config_dict, provenance=provenance), tmp_path)
+def test_runtime_versions_read_packages_without_importing_them():
+    import sys
+
+    versions = RuntimeVersions.collect(backend_package="numpy")
+    assert versions.python == ".".join(str(v) for v in sys.version_info[:3])
+    assert versions.numpy == np.__version__
+    assert versions.backend_version == np.__version__
+    assert versions.torch is None or isinstance(versions.torch, str)
+
+
+def test_an_absent_package_is_recorded_as_an_explicit_null(tmp_path):
+    """'Not installed here' and 'nobody wrote this down' must not look the same."""
+    assert RuntimeVersions.collect(backend_package="definitely-not-installed") \
+        .backend_version is None
+    path = results.write_record(_record(), tmp_path)
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    assert "torch" in raw["provenance"]["runtime"]
-    assert raw["provenance"]["runtime"]["torch"] is None
+    assert "backend_version" in raw["provenance"]["runtime"]
+    assert raw["provenance"]["runtime"]["backend_version"] is None
 
 
 def test_utc_timestamp_is_iso_and_utc():
@@ -472,94 +625,3 @@ def test_utc_timestamp_is_iso_and_utc():
     parsed = datetime.fromisoformat(results.utc_timestamp())
     assert parsed.utcoffset() is not None
     assert parsed.utcoffset().total_seconds() == 0
-
-
-# --- the committed results directory ------------------------------------------
-
-
-def test_the_committed_results_directory_holds_only_valid_records():
-    """Whatever is in results/ must load. It is the evidence behind the README."""
-    for parent in Path(results.__file__).resolve().parents:
-        directory = parent / "results"
-        if directory.is_dir():
-            for record in results.load_records(directory):
-                assert record.task
-            return
-    pytest.fail("no results/ directory found in the repository")
-
-
-# --- the README tables --------------------------------------------------------
-
-
-def test_readme_tables_render_all_pending_with_no_records():
-    """The honest rendering of an unmeasured project, and the current one.
-
-    If this test ever fails because a cell is populated, a record was committed --
-    which is the only way a number is allowed to reach the README.
-    """
-    config = load_config()
-    tables = results.readme_tables([], config.eval.snr_db_sweep)
-    assert set(tables) == {"accuracy", "snr_sweep", "latency", "false_activation"}
-    for name, table in tables.items():
-        body = table.splitlines()[2:]
-        assert body, f"{name} rendered no rows"
-        for line in body:
-            cells = [c.strip() for c in line.strip().strip("|").split("|")][1:]
-            assert all(c == PENDING for c in cells), f"{name} has a non-PENDING cell"
-
-
-def test_the_snr_sweep_table_has_one_column_per_configured_condition():
-    """A condition added to the config must not leave a measured number homeless."""
-    sweep = load_config().eval.snr_db_sweep
-    columns = results.snr_sweep_columns(sweep)
-    assert len(columns) == len(sweep)
-    assert columns[0].header == "clean"
-    assert columns[0].key == "accuracy.clean"
-    assert [c.header for c in columns[1:]] == [f"{s:g}" for s in sweep[1:]]
-
-
-def test_the_false_activation_table_cannot_omit_its_duration():
-    """CLAUDE.md: a rate without its measurement duration is not reportable."""
-    headers = [c.header for c in results.FALSE_ACTIVATION_COLUMNS]
-    assert "Duration (h)" in headers
-    assert "95% interval" in headers
-
-
-def test_the_latency_table_names_device_threads_and_runtime_version():
-    """CLAUDE.md: never a latency number without all three."""
-    keys = {c.key for c in results.LATENCY_COLUMNS}
-    assert {"@device", "@threads", "runtime_version"} <= keys
-
-
-def test_a_record_fills_the_row_its_task_names():
-    """The task constants are the contract between a script and a README row."""
-    record = _record(
-        config_dict={"model": {"name": "dscnn"}},
-        task=results.TASK_ACCURACY,
-        metrics={"parameters": 1, "test_accuracy_mean": 0.5, "test_accuracy_std": 0.01},
-    )
-    tables = results.readme_tables([record], load_config().eval.snr_db_sweep)
-    assert PENDING not in tables["accuracy"].splitlines()[2]
-    # Other sections stay PENDING: one measurement does not populate four tables.
-    assert PENDING in tables["latency"]
-
-
-def test_the_readme_carries_the_rendered_tables_verbatim():
-    """The README claims its tables are rendered; this is what makes that true.
-
-    Without this, "generated rather than typed" degrades into a comment while the
-    tables drift by hand -- which is exactly how a number with no record behind it
-    reaches a README.
-    """
-    for parent in Path(results.__file__).resolve().parents:
-        readme = parent / "README.md"
-        if readme.is_file():
-            break
-    else:
-        pytest.fail("no README.md found in the repository")
-
-    config = load_config()
-    text = readme.read_text(encoding="utf-8")
-    committed = results.load_records(readme.parent / "results")
-    for name, table in results.readme_tables(committed, config.eval.snr_db_sweep).items():
-        assert table in text, f"README does not carry the rendered {name} table"

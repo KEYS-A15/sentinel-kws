@@ -2,38 +2,65 @@
 
 The evidence rule in `CLAUDE.md` says an accuracy, latency, throughput or
 false-activation figure must come from a committed JSON file under `results/`,
-written by a script in this repo, on a run a human executed. This module is what
-makes that enforceable rather than aspirational: a record cannot be written
-without its provenance, and the README table is rendered from the records rather
-than typed by hand.
+written by a script in this repo, on a run a human executed. This module makes that
+enforceable rather than aspirational: a record cannot be written without its
+provenance. Turning records into the tables the README publishes is
+:mod:`sentinel_kws.reporting`'s job, not this module's -- "is this record
+trustworthy?" and "how does a reader see it?" are different questions, and answering
+both in one file made it hard to tell which invariants were about evidence and which
+about presentation.
 
-**Why writing refuses an incomplete record.** A results file you cannot trace to a
-commit and a manifest is a number you will have to measure again. Six months on,
-"93.4% test accuracy" with no commit SHA is indistinguishable from a typo, and the
-only way to find out is to re-run the whole sweep. So :func:`write_record` raises,
-naming the field, rather than writing a record with a hole in it.
+Four decisions shape the schema, each guarding a specific failure:
+
+**Records are typed by kind, and validation is per kind.** A latency measurement
+and an accuracy measurement need different provenance and produce different
+metrics. A single schema requiring the union of both forces every record to carry
+fields that mean nothing to it, and a field that means nothing gets filled with
+junk -- a thread count on an accuracy record, a seed on a parity check. Each
+:class:`RecordKind` declares exactly the provenance it needs and exactly the metric
+keys it produces.
+
+**A record's metric keys must match its kind's declared set exactly.** An
+unexpected or misspelled key is refused at construction. The alternative is worse
+than a crash: a typo renders as `PENDING`, which reads as "not measured" when the
+measurement did run. That inverts the evidence rule instead of enforcing it.
+
+**Every record hashes the input data it actually ran on.** `input_hash` covers the
+split manifest for an accuracy run, or the generator spec -- shape, count, seed --
+for a latency sweep over synthesised audio. There is deliberately no
+does-not-apply sentinel: a sentinel gets copied into records where it is not true,
+and then the field means nothing everywhere.
+
+**Aggregates are never stored.** One record per `(task, seed)`, each carrying that
+seed's own numbers and its own duration. The mean and the confidence interval across
+seeds are derived in `reporting`, from these records. A stored mean is a number a
+reader cannot check against its inputs, and a stored mean that disagrees with them is
+undetectable. No kind declares a `_mean` or `_std` key, and a test asserts none ever
+will.
 
 **Why the dirty-tree flag is a field and not a comment.** A record written from a
 modified working tree is not reproducible: the commit SHA names code that is not
 the code that ran. The flag makes that visible in the JSON instead of silently
-absent, so a reader can discount the number rather than trust it. It is recorded,
-not rejected -- an exploratory run from a dirty tree is legitimate, publishing one
-as evidence is not, and that is a judgement for the reader.
+absent. It is recorded, not rejected -- an exploratory run from a dirty tree is
+legitimate, publishing one as evidence is not, and that is a judgement for the
+reader.
 
-**numpy and the standard library only.** No torch. This module has to be
-importable on device, where the daemon writes its own latency and false-activation
-records and a training stack is not installed. The torch version is read from
-package metadata rather than by importing torch, so a record can name the torch
-that trained a checkpoint from a process that cannot import it.
+**numpy and the standard library only.** No torch. This module has to be importable
+on device, where the daemon writes its own latency and false-activation records and
+a training stack is not installed. The torch version is read from package metadata
+rather than by importing torch, so a record can name the torch that trained a
+checkpoint from a process that cannot import it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
+import re
 import subprocess
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -41,38 +68,18 @@ from typing import Any
 
 import numpy as np
 
-#: What an unmeasured cell says in the README, and nothing else. Never an
-#: estimate, never a citation of someone else's number.
-PENDING = "PENDING"
+#: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
+#: it understands from one it does not.
+SCHEMA_VERSION = 2
 
-#: Explicit stand-in for a provenance field that genuinely does not apply -- a
-#: latency sweep on synthesised audio has no split manifest. Required to be
-#: passed deliberately: an absent field is indistinguishable from a forgotten
-#: one, and this is not.
-NOT_APPLICABLE = "n/a"
+_FILENAME_DATE = "%Y%m%d"
+_NON_SLUG = re.compile(r"[^a-z0-9]+")
 
-#: Bumped when the on-disk shape changes incompatibly, so a loader can tell a
-#: record it understands from one it does not.
-SCHEMA_VERSION = 1
-
-#: Pseudo-keys a table column may pull from provenance instead of from metrics.
-_PROVENANCE_KEYS = frozenset(
-    {
-        "@source",
-        "@task",
-        "@commit",
-        "@dirty",
-        "@device",
-        "@backend",
-        "@threads",
-        "@timestamp",
-        "@duration",
-        "@seeds",
-        "@manifest",
-    }
-)
-
-_FILENAME_DATE_FORMAT = "%Y%m%d"
+#: Where records are written, relative to the repository root. Committed, because a
+#: number without a committed results file is not a result. Also what
+#: :func:`git_tree_is_dirty` leaves out, so one run's record does not mark the next
+#: run dirty.
+DEFAULT_RESULTS_DIR = Path("results")
 
 
 def _slug(text: str) -> str:
@@ -83,73 +90,114 @@ def _slug(text: str) -> str:
     and a results file that cannot be checked out on Windows is a results file the
     Windows half of this project cannot read.
     """
-    kept = [c if c.isalnum() else "-" for c in text.strip().lower()]
-    slug = "".join(kept)
-    while "--" in slug:
-        slug = slug.replace("--", "-")
-    return slug.strip("-")
+    return _NON_SLUG.sub("-", text.strip().lower()).strip("-")
+
+
+def _canonical_json(payload: Mapping[str, Any]) -> str:
+    """Key-sorted, separator-fixed JSON, so hashing is stable across processes."""
+    return json.dumps(_jsonable(payload), sort_keys=True, separators=(",", ":"))
+
+
+def hash_mapping(payload: Mapping[str, Any]) -> str:
+    """SHA-256 of a mapping, for a config or an input-data identity.
+
+    Canonicalised first: `dict` iteration order and float repr must not change the
+    hash, or two records of the same run would claim different inputs.
+    """
+    if not payload:
+        raise ValueError("refusing to hash an empty mapping: it identifies nothing")
+    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def _jsonable(value: Any) -> Any:
+    """Convert numpy scalars and arrays to JSON-native types.
+
+    A `np.float32` accuracy serialises as a string under the default encoder on some
+    versions and raises on others; either way the number stops being a number.
+    Metrics arrive from numpy code, so the conversion happens here rather than at
+    every call site.
+    """
+    if isinstance(value, Mapping):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, bytes):
+        return value.decode()
+    if isinstance(value, str):
+        return value
+    if isinstance(value, Iterable):
+        return [_jsonable(v) for v in value]
+    return value
+
+
+# --- provenance ---------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class RuntimeVersions:
-    """Interpreter and library versions of the process that produced a number.
+    """Versions of the process that produced a number.
 
-    `torch` is `None` when torch is not installed, which is a legitimate state for
-    an on-device record and is recorded as an explicit null rather than an absent
-    key -- "no torch here" and "nobody wrote this down" must not look the same in
-    the JSON.
+    `torch` and `backend_version` are `None` when they do not apply, and they are
+    recorded as explicit nulls rather than absent keys -- "no torch here" and
+    "nobody wrote this down" must not look the same in the JSON. Which of them a
+    record is *required* to carry is the kind's business, not this class's.
+
+    `backend_version` is the version of the runtime named by `DeviceInfo.backend`:
+    torch for a PyTorch timing, onnxruntime for an ONNX one. `CLAUDE.md` requires a
+    latency number to name its runtime version, and a single field means the
+    latency kind can require it without knowing which runtime ran.
     """
 
     python: str
     numpy: str
     torch: str | None = None
+    backend_version: str | None = None
 
     @classmethod
-    def collect(cls, torch_version: str | None = None) -> RuntimeVersions:
+    def collect(
+        cls,
+        torch_version: str | None = None,
+        backend_package: str | None = None,
+    ) -> RuntimeVersions:
         """Read versions from the running process.
 
-        The torch version comes from package metadata, not from `import torch`:
-        this module must stay importable without a training stack, and metadata
-        gives the same string.
+        Versions come from package metadata, not from importing the packages: this
+        module must stay importable without a training stack, and metadata gives the
+        same string.
         """
-        resolved = torch_version
-        if resolved is None:
-            try:
-                resolved = metadata.version("torch")
-            except metadata.PackageNotFoundError:
-                resolved = None
         return cls(
             python=platform.python_version(),
             numpy=np.__version__,
-            torch=resolved,
+            torch=torch_version if torch_version is not None else _installed("torch"),
+            backend_version=_installed(backend_package) if backend_package else None,
         )
 
-    def to_dict(self) -> dict[str, Any]:
-        return {"python": self.python, "numpy": self.numpy, "torch": self.torch}
 
-    @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> RuntimeVersions:
-        return cls(
-            python=str(raw["python"]),
-            numpy=str(raw["numpy"]),
-            torch=None if raw.get("torch") is None else str(raw["torch"]),
-        )
+def _installed(package: str | None) -> str | None:
+    if package is None:
+        return None
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        return None
 
 
 @dataclass(frozen=True)
 class DeviceInfo:
     """What the number was measured on.
 
-    `threads` is required, not optional. `CLAUDE.md`: a latency number without a
-    thread count is uninterpretable, because a four-thread CPU result and a
-    one-thread CPU result on the same machine differ by more than most
-    architectural changes do. Requiring it on every record means a latency record
-    cannot be written without it, and an accuracy record carries it for free.
+    `threads` is optional here and required by the kinds that time anything.
+    `CLAUDE.md`: a latency number without a thread count is uninterpretable, since a
+    four-thread and a one-thread result on the same CPU differ by more than most
+    architectural changes do. It is not required on an accuracy record, where it
+    would be a field nobody sets deliberately.
     """
 
     description: str
     backend: str
-    threads: int
+    threads: int | None = None
 
     def __post_init__(self) -> None:
         if not self.description.strip():
@@ -160,39 +208,23 @@ class DeviceInfo:
                 "'onnxruntime-cpu'): it is part of the filename and of any "
                 "comparison between two rows"
             )
-        if self.threads < 1:
+        if self.threads is not None and self.threads < 1:
             raise ValueError(f"device.threads must be at least 1, got {self.threads}")
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "description": self.description,
-            "backend": self.backend,
-            "threads": self.threads,
-        }
-
-    @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> DeviceInfo:
-        return cls(
-            description=str(raw["description"]),
-            backend=str(raw["backend"]),
-            threads=int(raw["threads"]),
-        )
 
 
 @dataclass(frozen=True)
 class Provenance:
     """Everything needed to reproduce a number, or to know that you cannot.
 
-    Every field is required. The ones that look like bookkeeping are the ones that
-    make a record worth keeping: without `manifest_hash` a number cannot be tied to
-    the data it was measured on, and without `git_dirty` a SHA implies a
-    reproducibility it may not have.
+    The core fields here are required on every record. A kind may require more --
+    see :attr:`RecordKind.required_provenance` -- but never fewer.
     """
 
     git_commit: str
     git_dirty: bool
     config: Mapping[str, Any]
-    manifest_hash: str
+    config_hash: str
+    input_hash: str
     seeds: tuple[int, ...]
     runtime: RuntimeVersions
     device: DeviceInfo
@@ -200,19 +232,13 @@ class Provenance:
 
     def __post_init__(self) -> None:
         commit = self.git_commit.strip()
-        if not commit:
-            raise ValueError(
-                "provenance.git_commit is required: a results file that cannot be "
-                "traced to a commit is a number you will have to measure again"
-            )
         # Checked for shape, not just emptiness. A placeholder like "unknown" or
-        # "HEAD" would satisfy a non-empty test and tell a later reader nothing.
-        if commit != NOT_APPLICABLE and (
-            len(commit) < 7 or any(c not in "0123456789abcdefABCDEF" for c in commit)
-        ):
+        # "HEAD" satisfies a non-empty test and tells a later reader nothing.
+        if len(commit) < 7 or any(c not in "0123456789abcdefABCDEF" for c in commit):
             raise ValueError(
-                f"provenance.git_commit must be a hex SHA of at least 7 characters, "
-                f"got {self.git_commit!r}"
+                "provenance.git_commit must be a hex SHA of at least 7 characters, "
+                f"got {self.git_commit!r}: a results file that cannot be traced to a "
+                "commit is a number you will have to measure again"
             )
         if not isinstance(self.git_dirty, bool):
             raise ValueError(
@@ -220,57 +246,50 @@ class Provenance:
             )
         if not self.config:
             raise ValueError(
-                "provenance.config is required and must be the full config as "
-                "loaded: a record naming a config file rather than carrying its "
-                "values cannot be read after that file changes"
+                "provenance.config is required and must be the full config as loaded: "
+                "a record naming a config file rather than carrying its values cannot "
+                "be read after that file changes"
             )
-        if not str(self.manifest_hash).strip():
+        # The hash is not decoration. It is what makes a hand-edited config body
+        # detectable; without the check, the body could be edited and the record
+        # would still claim to describe the run.
+        expected = hash_mapping(self.config)
+        if self.config_hash != expected:
             raise ValueError(
-                "provenance.manifest_hash is required: pass "
-                f"results.NOT_APPLICABLE ({NOT_APPLICABLE!r}) explicitly for a "
-                "measurement with no split manifest, so that 'does not apply' and "
-                "'was forgotten' do not look the same"
+                f"provenance.config_hash {self.config_hash!r} does not match the "
+                f"config body, which hashes to {expected!r}: one of the two has been "
+                "edited since the record was written"
+            )
+        if not _is_hash(self.input_hash):
+            raise ValueError(
+                "provenance.input_hash must be a hex digest of the input data the "
+                f"measurement ran on, got {self.input_hash!r}. Hash the split "
+                "manifest, or the generator spec (shape, count, seed) for "
+                "synthesised audio, with results.hash_mapping."
             )
         if not str(self.timestamp).strip():
             raise ValueError("provenance.timestamp is required")
         object.__setattr__(self, "seeds", tuple(int(s) for s in self.seeds))
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "git_commit": self.git_commit,
-            "git_dirty": self.git_dirty,
-            "config": dict(self.config),
-            "manifest_hash": self.manifest_hash,
-            "seeds": list(self.seeds),
-            "runtime": self.runtime.to_dict(),
-            "device": self.device.to_dict(),
-            "timestamp": self.timestamp,
-        }
-
-    @classmethod
-    def from_dict(cls, raw: Mapping[str, Any]) -> Provenance:
-        missing = sorted(set(REQUIRED_PROVENANCE_FIELDS) - set(raw))
-        if missing:
-            raise ValueError(f"results record provenance is missing field(s) {missing}")
-        return cls(
-            git_commit=str(raw["git_commit"]),
-            git_dirty=bool(raw["git_dirty"]),
-            config=dict(raw["config"]),
-            manifest_hash=str(raw["manifest_hash"]),
-            seeds=tuple(int(s) for s in raw["seeds"]),
-            runtime=RuntimeVersions.from_dict(raw["runtime"]),
-            device=DeviceInfo.from_dict(raw["device"]),
-            timestamp=str(raw["timestamp"]),
-        )
+    @property
+    def seed(self) -> int | None:
+        """The single seed this record covers, or None for a seedless measurement."""
+        return self.seeds[0] if self.seeds else None
 
 
-#: Provenance keys a record on disk must carry. Checked on load as well as on
-#: construction, so a hand-edited file is rejected rather than half-read.
-REQUIRED_PROVENANCE_FIELDS: tuple[str, ...] = (
+def _is_hash(value: object) -> bool:
+    text = str(value).strip()
+    return len(text) >= 16 and all(c in "0123456789abcdef" for c in text.lower())
+
+
+#: Provenance fields every record carries, checked on load so a hand-edited file is
+#: rejected rather than half-read.
+CORE_PROVENANCE_FIELDS: tuple[str, ...] = (
     "git_commit",
     "git_dirty",
     "config",
-    "manifest_hash",
+    "config_hash",
+    "input_hash",
     "seeds",
     "runtime",
     "device",
@@ -278,15 +297,165 @@ REQUIRED_PROVENANCE_FIELDS: tuple[str, ...] = (
 )
 
 
-@dataclass(frozen=True)
-class ResultRecord:
-    """One measurement, with its provenance attached rather than alongside it.
+# --- record kinds -------------------------------------------------------------
 
-    `metrics` is free-form because a latency sweep and a confusion matrix do not
-    share a shape, but it may not be empty: a record with provenance and no numbers
-    is a file that looks like evidence and is not.
+
+def _snr_condition(label: str) -> bool:
+    """Whether a key names a condition of the SNR sweep.
+
+    `clean`, or a number. A misspelling like `snr_o` fails here rather than
+    rendering as an unmeasured cell in a sweep that was in fact measured.
+    """
+    if label == "clean":
+        return True
+    try:
+        float(label)
+    except ValueError:
+        return False
+    return True
+
+
+@dataclass(frozen=True)
+class RecordKind:
+    """What one class of measurement must carry and must produce.
+
+    `metrics` is the exact set of top-level metric keys. `variable_metrics` are keys
+    whose value is a mapping whose own keys come from config rather than from here
+    -- the SNR sweep has one entry per configured condition, and hardcoding those
+    would mean a condition added to the config had nowhere to appear.
+
+    `required_provenance` names dotted paths into :class:`Provenance` that must be
+    present and non-None beyond the core. Per kind, because a field required on
+    records where it means nothing gets filled with junk.
     """
 
+    name: str
+    metrics: frozenset[str] = frozenset()
+    variable_metrics: frozenset[str] = frozenset()
+    required_provenance: tuple[str, ...] = ()
+    variable_key_check: Callable[[str], bool] | None = None
+
+    def validate_metrics(self, metrics: Mapping[str, Any]) -> None:
+        """Refuse a metric key set that is not exactly this kind's.
+
+        Both directions matter. An unexpected key is usually a typo, and a typo that
+        is tolerated renders as PENDING -- reading as "not measured" when the
+        measurement ran. A missing key is a record that claims to be of this kind
+        and is not.
+        """
+        declared = self.metrics | self.variable_metrics
+        given = set(metrics)
+        unexpected = sorted(given - declared)
+        missing = sorted(declared - given)
+        if unexpected:
+            raise ValueError(
+                f"record kind {self.name!r} does not declare metric key(s) "
+                f"{unexpected}; declared keys are {sorted(declared)}. A tolerated "
+                "typo renders as PENDING, which reads as unmeasured when the "
+                "measurement did run."
+            )
+        if missing:
+            raise ValueError(
+                f"record kind {self.name!r} requires metric key(s) {missing}"
+            )
+        for key in sorted(self.variable_metrics):
+            value = metrics[key]
+            if not isinstance(value, Mapping) or not value:
+                raise ValueError(
+                    f"metric {key!r} of kind {self.name!r} must be a non-empty "
+                    f"mapping of condition to value, got {type(value).__name__}"
+                )
+            if self.variable_key_check is None:
+                continue
+            bad = sorted(k for k in value if not self.variable_key_check(str(k)))
+            if bad:
+                raise ValueError(
+                    f"metric {key!r} of kind {self.name!r} has unrecognised "
+                    f"condition key(s) {bad}"
+                )
+
+    def validate_provenance(self, provenance: Provenance) -> None:
+        """Refuse provenance missing a field this kind depends on."""
+        for path in self.required_provenance:
+            target: Any = provenance
+            for part in path.split("."):
+                target = getattr(target, part, None)
+            if target is None:
+                raise ValueError(
+                    f"record kind {self.name!r} requires provenance field {path!r}, "
+                    "which is missing"
+                )
+
+
+KIND_ACCURACY = RecordKind(
+    name="accuracy",
+    metrics=frozenset({"test_accuracy", "val_accuracy", "parameters"}),
+    required_provenance=("runtime.torch",),
+)
+
+KIND_SNR_SWEEP = RecordKind(
+    name="snr-sweep",
+    # The unknown-class false-positive rate travels with the sweep rather than in a
+    # kind of its own, because it is measured on the same pass and at the same
+    # conditions, and a rate separated from the accuracy it was measured beside
+    # invites the two to be quoted from different runs. It is declared, not
+    # optional: top-1 hides it, and it is the number that predicts what the
+    # deployed trigger does on speech that is not a command.
+    variable_metrics=frozenset({"accuracy_by_snr", "unknown_false_positive_by_snr"}),
+    required_provenance=("runtime.torch",),
+    variable_key_check=_snr_condition,
+)
+
+KIND_LATENCY = RecordKind(
+    name="latency",
+    metrics=frozenset({"p50_ms", "p95_ms", "p99_ms", "windows"}),
+    # CLAUDE.md: never a latency number without the device, the runtime version and
+    # the thread count. The device description is core; these two are not.
+    required_provenance=("device.threads", "runtime.backend_version"),
+)
+
+KIND_FALSE_ACTIVATION = RecordKind(
+    name="false-activation",
+    # The count and the audio duration are stored; the rate and its interval are
+    # derived at render time, so a reader can check the published rate against the
+    # two numbers it comes from.
+    metrics=frozenset({"audio_source", "audio_seconds", "count", "threshold"}),
+    required_provenance=("device.threads", "runtime.backend_version"),
+)
+
+KIND_EXPORT_PARITY = RecordKind(
+    name="export-parity",
+    metrics=frozenset({"max_abs_diff", "windows"}),
+    required_provenance=("runtime.torch", "runtime.backend_version"),
+)
+
+#: Every kind, by name. A record naming an unknown kind raises: a kind that
+#: validates nothing is a record that promises nothing.
+KINDS: dict[str, RecordKind] = {
+    kind.name: kind
+    for kind in (
+        KIND_ACCURACY,
+        KIND_SNR_SWEEP,
+        KIND_LATENCY,
+        KIND_FALSE_ACTIVATION,
+        KIND_EXPORT_PARITY,
+    )
+}
+
+
+# --- the record ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ResultRecord:
+    """One measurement of one kind, at one seed, with its provenance attached.
+
+    One record per `(task, seed)`. `duration_seconds` is the wall clock of *this*
+    record's run and covers that one seed; a duration averaged over a sweep hides
+    the slow seed, and a total cannot be compared between machines.
+    """
+
+    kind: str
     task: str
     provenance: Provenance
     duration_seconds: float
@@ -295,36 +464,43 @@ class ResultRecord:
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise ValueError(
+                f"unknown record kind {self.kind!r}; known kinds are {sorted(KINDS)}"
+            )
         if not self.task.strip():
             raise ValueError("task is required: it names the row of the README table")
         if self.duration_seconds < 0:
             raise ValueError(
                 f"duration_seconds must be non-negative, got {self.duration_seconds}"
             )
-        if not self.metrics:
+        if len(self.provenance.seeds) > 1:
             raise ValueError(
-                f"record for task {self.task!r} carries no metrics: a results file "
-                "with provenance and no numbers looks like evidence and is not"
+                f"record for task {self.task!r} carries seeds "
+                f"{list(self.provenance.seeds)}; write one record per (task, seed) so "
+                "the renderer can aggregate across them and a reader can check the "
+                "mean against its inputs"
             )
+        self.record_kind.validate_metrics(self.metrics)
+        self.record_kind.validate_provenance(self.provenance)
+
+    @property
+    def record_kind(self) -> RecordKind:
+        return KINDS[self.kind]
 
     @property
     def filename(self) -> str:
-        """`<task>_<backend>_<device>_<YYYYMMDD>.json`, derived not chosen."""
         return record_filename(self)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema_version": self.schema_version,
-            "task": self.task,
-            "provenance": self.provenance.to_dict(),
-            "duration_seconds": self.duration_seconds,
-            "metrics": _jsonable(self.metrics),
-            "notes": self.notes,
-        }
+        payload = asdict(self)
+        payload["provenance"]["seeds"] = list(self.provenance.seeds)
+        payload["metrics"] = _jsonable(self.metrics)
+        return payload
 
     @classmethod
     def from_dict(cls, raw: Mapping[str, Any]) -> ResultRecord:
-        for required in ("task", "provenance", "duration_seconds", "metrics"):
+        for required in ("kind", "task", "provenance", "duration_seconds", "metrics"):
             if required not in raw:
                 raise ValueError(f"results record is missing field {required!r}")
         version = int(raw.get("schema_version", SCHEMA_VERSION))
@@ -333,35 +509,29 @@ class ResultRecord:
                 f"results record is schema version {version}, this code understands "
                 f"{SCHEMA_VERSION}: reading it would silently drop fields"
             )
+        provenance = raw["provenance"]
+        missing = sorted(set(CORE_PROVENANCE_FIELDS) - set(provenance))
+        if missing:
+            raise ValueError(f"results record provenance is missing field(s) {missing}")
         return cls(
+            kind=str(raw["kind"]),
             task=str(raw["task"]),
-            provenance=Provenance.from_dict(raw["provenance"]),
+            provenance=Provenance(
+                git_commit=str(provenance["git_commit"]),
+                git_dirty=bool(provenance["git_dirty"]),
+                config=dict(provenance["config"]),
+                config_hash=str(provenance["config_hash"]),
+                input_hash=str(provenance["input_hash"]),
+                seeds=tuple(int(s) for s in provenance["seeds"]),
+                runtime=RuntimeVersions(**provenance["runtime"]),
+                device=DeviceInfo(**provenance["device"]),
+                timestamp=str(provenance["timestamp"]),
+            ),
             duration_seconds=float(raw["duration_seconds"]),
             metrics=dict(raw["metrics"]),
             notes=str(raw.get("notes", "")),
             schema_version=version,
         )
-
-
-def _jsonable(value: Any) -> Any:
-    """Convert numpy scalars and arrays to JSON-native types.
-
-    A `np.float32` accuracy serialises as a string under the default encoder on
-    some versions and raises on others; either way the number stops being a
-    number. Metrics arrive from numpy code, so the conversion happens here rather
-    than at every call site.
-    """
-    if isinstance(value, Mapping):
-        return {str(k): _jsonable(v) for k, v in value.items()}
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, np.generic):
-        return value.item()
-    if isinstance(value, (str, bytes)):
-        return value.decode() if isinstance(value, bytes) else value
-    if isinstance(value, Iterable):
-        return [_jsonable(v) for v in value]
-    return value
 
 
 # --- git provenance -----------------------------------------------------------
@@ -370,43 +540,24 @@ def _jsonable(value: Any) -> Any:
 def _git(repo: Path, *args: str) -> str:
     """Run one git command, raising on anything that is not a clean success.
 
-    No bare except and no silent fallback to a placeholder SHA: a record that
-    records "unknown" where a commit belongs is the failure this module exists to
-    prevent, so a broken git invocation stops the write instead.
+    No bare except and no silent fallback to a placeholder SHA: a record recording
+    "unknown" where a commit belongs is the failure this module exists to prevent,
+    so a broken git invocation stops the write instead.
     """
     try:
         completed = subprocess.run(
-            ["git", *args],
-            cwd=str(repo),
-            capture_output=True,
-            text=True,
-            check=True,
+            ["git", *args], cwd=str(repo), capture_output=True, text=True, check=True
         )
     except FileNotFoundError as exc:
         raise RuntimeError(
-            "git executable not found; a results record cannot be written without "
-            "a commit SHA"
+            "git executable not found; a results record cannot be written without a "
+            "commit SHA"
         ) from exc
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(
             f"git {' '.join(args)} failed in {repo}: {exc.stderr.strip()}"
         ) from exc
     return completed.stdout.strip()
-
-
-def git_commit_sha(repo: Path | str | None = None) -> str:
-    """Full SHA of `HEAD`."""
-    return _git(_repo_path(repo), "rev-parse", "HEAD")
-
-
-def git_tree_is_dirty(repo: Path | str | None = None) -> bool:
-    """Whether tracked files differ from `HEAD`.
-
-    Untracked files count. A results script that is itself untracked produces a
-    number no one else can reproduce, and that is exactly the case a
-    tracked-files-only check would call clean.
-    """
-    return bool(_git(_repo_path(repo), "status", "--porcelain"))
 
 
 def _repo_path(repo: Path | str | None) -> Path:
@@ -417,9 +568,83 @@ def _repo_path(repo: Path | str | None) -> Path:
         if (parent / ".git").exists():
             return parent
     raise RuntimeError(
-        f"no git repository found above {Path(__file__).resolve()}; a results "
-        "record cannot be written without a commit SHA"
+        f"no git repository found above {Path(__file__).resolve()}; a results record "
+        "cannot be written without a commit SHA"
     )
+
+
+def git_commit_sha(repo: Path | str | None = None) -> str:
+    """Full SHA of `HEAD`."""
+    return _git(_repo_path(repo), "rev-parse", "HEAD")
+
+
+def git_tree_is_dirty(
+    repo: Path | str | None = None, exclude: Path | str = DEFAULT_RESULTS_DIR
+) -> bool:
+    """Whether the working tree differs from `HEAD`, outside the results directory.
+
+    Untracked files count. A results script that is itself untracked produces a
+    number nobody else can reproduce, and that is exactly the case a
+    tracked-files-only check would call clean.
+
+    `exclude`, relative to the repository root, does not count, tracked or not. A run
+    writes its record there before the next run collects provenance, so without the
+    exclusion every seed after the first in a sweep was flagged dirty by the previous
+    seed's own output: runs from one commit and one config, recorded as though they
+    might not be reproducible. A record changes no code a run executes, so a modified
+    tracked record is left out on the same grounds as a new one.
+
+    A relative path only. An absolute one names nothing a pathspec can exclude, and
+    an empty one or one climbing out with `..` would exclude the whole tree or
+    nothing -- in every case the check would silently stop meaning what it says.
+    """
+    excluded = Path(exclude)
+    if excluded.anchor or excluded == Path() or ".." in excluded.parts:
+        raise ValueError(
+            f"exclude must be a path inside the repository, relative to its root; got "
+            f"{str(exclude)!r}"
+        )
+    return bool(
+        _git(
+            _repo_path(repo),
+            "status",
+            "--porcelain",
+            "--",
+            # Pathspecs are anchored at the repository root rather than the cwd, and
+            # always use forward slashes, whatever the host OS.
+            ":(top)",
+            f":(top,exclude){excluded.as_posix()}",
+        )
+    )
+
+
+def describe_cpu() -> str:
+    """A human-readable name for the processor a measurement ran on.
+
+    `CLAUDE.md` requires every latency record to name its device, and a placeholder
+    would satisfy `DeviceInfo`'s non-empty check while telling a later reader
+    nothing. The sources are tried in order of how specific they are:
+    `platform.processor()` is a model string on Windows and macOS but frequently the
+    bare architecture or empty on Linux, where `/proc/cpuinfo` carries the real
+    name.
+
+    Falls back to the architecture rather than raising: a run on a machine whose CPU
+    cannot be named is still a run, and `platform.machine()` is at least true.
+    """
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        try:
+            text = cpuinfo.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        for line in text.splitlines():
+            name, _, value = line.partition(":")
+            if name.strip() in ("model name", "Model") and value.strip():
+                return value.strip()
+    processor = platform.processor().strip()
+    if processor and processor != platform.machine():
+        return processor
+    return platform.machine() or platform.system()
 
 
 def utc_timestamp() -> str:
@@ -433,20 +658,26 @@ def utc_timestamp() -> str:
 
 def build_provenance(
     config: Mapping[str, Any],
-    manifest_hash: str,
-    seeds: Sequence[int],
+    input_hash: str,
     device: DeviceInfo,
+    seeds: Sequence[int] = (),
     repo: Path | str | None = None,
     torch_version: str | None = None,
+    backend_package: str | None = None,
 ) -> Provenance:
-    """Collect provenance from the running process and its git checkout."""
+    """Collect provenance from the running process and its git checkout.
+
+    `config_hash` is derived here rather than accepted, so it cannot be passed a
+    value that does not match the body it travels with.
+    """
     return Provenance(
         git_commit=git_commit_sha(repo),
         git_dirty=git_tree_is_dirty(repo),
         config=dict(config),
-        manifest_hash=manifest_hash,
+        config_hash=hash_mapping(config),
+        input_hash=input_hash,
         seeds=tuple(seeds),
-        runtime=RuntimeVersions.collect(torch_version),
+        runtime=RuntimeVersions.collect(torch_version, backend_package),
         device=device,
         timestamp=utc_timestamp(),
     )
@@ -456,33 +687,38 @@ def build_provenance(
 
 
 def record_filename(record: ResultRecord) -> str:
-    """`<task>_<backend>_<device>_<YYYYMMDD>.json`.
+    """`<task>_<backend>_<device>[_seed<N>]_<YYYYMMDD>.json`.
 
-    Derived from the record rather than chosen by the caller, so the name of a
-    results file cannot disagree with its contents -- a file called
+    Derived from the record rather than chosen by the caller, so a results
+    filename cannot disagree with its contents -- a file called
     `latency_onnx_cpu_...` holding a CUDA measurement is worse than one with an
     unhelpful name.
+
+    The seed segment appears only when the record carries a seed, and it is what
+    keeps one-record-per-(task, seed) writable: without it, three seeds of one task
+    measured on one machine on one day collide on a single filename and two of the
+    three cannot be written.
     """
-    stamp = _date_stamp(record.provenance.timestamp)
     parts = [
         _slug(record.task),
         _slug(record.provenance.device.backend),
         _slug(record.provenance.device.description),
-        stamp,
     ]
+    if record.provenance.seed is not None:
+        parts.append(f"seed{record.provenance.seed}")
+    parts.append(_date_stamp(record.provenance.timestamp))
     return "_".join(parts) + ".json"
 
 
 def _date_stamp(timestamp: str) -> str:
     """`YYYYMMDD` from an ISO 8601 timestamp, parsed rather than sliced."""
     try:
-        parsed = datetime.fromisoformat(timestamp)
+        return datetime.fromisoformat(timestamp).strftime(_FILENAME_DATE)
     except ValueError as exc:
         raise ValueError(
-            f"provenance.timestamp {timestamp!r} is not ISO 8601; the filename date "
-            "is derived from it"
+            f"provenance.timestamp {timestamp!r} is not ISO 8601; the filename date is "
+            "derived from it"
         ) from exc
-    return parsed.strftime(_FILENAME_DATE_FORMAT)
 
 
 def write_record(
@@ -492,30 +728,31 @@ def write_record(
 ) -> Path:
     """Write one record as JSON and return the path.
 
-    Refuses to overwrite an existing file unless asked. Two runs of the same task
-    on the same backend and device on the same day land on the same filename, and
-    silently replacing the first one destroys evidence that a second measurement
-    disagreed with it.
+    Refuses to overwrite an existing file unless asked. Two runs of the same task at
+    the same seed on the same backend and device on the same day land on the same
+    filename, and silently replacing the first destroys the evidence that a second
+    measurement disagreed with it.
     """
     target = Path(directory) / record_filename(record)
     if target.exists() and not overwrite:
         raise FileExistsError(
-            f"{target} already exists; pass overwrite=True to replace it. A "
-            "same-day rerun replacing its predecessor destroys the evidence that "
-            "two measurements disagreed."
+            f"{target} already exists; pass overwrite=True to replace it. A same-day "
+            "rerun replacing its predecessor destroys the evidence that two "
+            "measurements disagreed."
         )
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = json.dumps(record.to_dict(), indent=2, sort_keys=True) + "\n"
-    target.write_text(payload, encoding="utf-8")
+    target.write_text(
+        json.dumps(record.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     return target
 
 
 def load_record(path: Path | str) -> ResultRecord:
-    """Read one record, validating its provenance on the way in.
+    """Read one record, validating it on the way in.
 
-    Validated on load as well as on construction: a record can be hand-edited
-    after it is written, and a file with a field deleted should fail loudly rather
-    than render a table with a hole in it.
+    Validated on load as well as on construction: a record can be hand-edited after
+    it is written, and a file with a field deleted should fail loudly rather than
+    render a table with a hole in it.
     """
     source = Path(path)
     raw = json.loads(source.read_text(encoding="utf-8"))
@@ -523,12 +760,12 @@ def load_record(path: Path | str) -> ResultRecord:
         raise ValueError(f"{source} does not contain a JSON object")
     try:
         return ResultRecord.from_dict(raw)
-    except (ValueError, KeyError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(f"{source} is not a valid results record: {exc}") from exc
 
 
 def load_records(directory: Path | str) -> tuple[ResultRecord, ...]:
-    """Every record in a directory, sorted by timestamp then task.
+    """Every record in a directory, sorted by timestamp then task then seed.
 
     A missing directory yields nothing rather than raising: before the first run
     there are no results, and that is the state the README renders as `PENDING`.
@@ -538,274 +775,8 @@ def load_records(directory: Path | str) -> tuple[ResultRecord, ...]:
         return ()
     records = [load_record(path) for path in sorted(root.glob("*.json"))]
     return tuple(
-        sorted(records, key=lambda r: (r.provenance.timestamp, r.task))
+        sorted(
+            records,
+            key=lambda r: (r.provenance.timestamp, r.task, r.provenance.seeds),
+        )
     )
-
-
-# --- markdown rendering -------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Column:
-    """One column of a README table.
-
-    `key` is a dotted path into `metrics` (`accuracy.clean`), or one of the
-    `@`-prefixed provenance keys (`@source`, `@commit`, `@device`, `@threads`,
-    `@dirty`, `@backend`, `@timestamp`, `@duration`, `@seeds`, `@manifest`,
-    `@task`). Provenance columns exist so a table's Source cell is generated from
-    the record that supplied the row rather than typed next to it, where it can
-    come to name a different file.
-    """
-
-    header: str
-    key: str
-    precision: int | None = None
-
-    def __post_init__(self) -> None:
-        if self.key.startswith("@") and self.key not in _PROVENANCE_KEYS:
-            raise ValueError(
-                f"unknown provenance column {self.key!r}; known keys are "
-                f"{sorted(_PROVENANCE_KEYS)}"
-            )
-
-
-@dataclass(frozen=True)
-class Row:
-    """One row of a README table, bound to the task whose record fills it.
-
-    A row whose task has no record still renders, with every cell `PENDING`. That
-    is the whole point: an unmeasured row that vanishes from the table reads as a
-    table with nothing missing.
-    """
-
-    label: str
-    task: str
-    columns: tuple[Column, ...] = field(default_factory=tuple)
-
-
-def _lookup(record: ResultRecord | None, column: Column) -> Any:
-    if record is None:
-        return None
-    if column.key.startswith("@"):
-        return _provenance_value(record, column.key)
-    value: Any = record.metrics
-    for part in column.key.split("."):
-        if not isinstance(value, Mapping) or part not in value:
-            return None
-        value = value[part]
-    return value
-
-
-def _provenance_value(record: ResultRecord, key: str) -> Any:
-    provenance = record.provenance
-    if key == "@source":
-        return record_filename(record)
-    if key == "@task":
-        return record.task
-    if key == "@commit":
-        # Short SHA plus an explicit marker when the tree was dirty: a table cell
-        # that shows a clean SHA for a dirty run overstates reproducibility.
-        short = provenance.git_commit[:7]
-        return f"{short}-dirty" if provenance.git_dirty else short
-    if key == "@dirty":
-        return provenance.git_dirty
-    if key == "@device":
-        return provenance.device.description
-    if key == "@backend":
-        return provenance.device.backend
-    if key == "@threads":
-        return provenance.device.threads
-    if key == "@timestamp":
-        return provenance.timestamp
-    if key == "@duration":
-        return record.duration_seconds
-    if key == "@seeds":
-        return ", ".join(str(s) for s in provenance.seeds) or None
-    if key == "@manifest":
-        return provenance.manifest_hash[:12]
-    raise ValueError(f"unknown provenance column {key!r}")
-
-
-def format_cell(value: Any, precision: int | None = None) -> str:
-    """Render one cell, or `PENDING` when there is nothing to render.
-
-    `None` and a missing key render identically, on purpose: "the run did not
-    produce this metric" and "there was no run" are both unmeasured, and both must
-    read as unmeasured rather than as zero.
-    """
-    if value is None:
-        return PENDING
-    if isinstance(value, bool):
-        return "yes" if value else "no"
-    if isinstance(value, (int, np.integer)):
-        return str(int(value))
-    if isinstance(value, (float, np.floating)):
-        return f"{float(value):.{precision}f}" if precision is not None else repr(float(value))
-    if isinstance(value, (list, tuple)):
-        return ", ".join(format_cell(v, precision) for v in value)
-    return str(value)
-
-
-def markdown_table(
-    columns: Sequence[Column],
-    rows: Sequence[Row],
-    records: Iterable[ResultRecord],
-    label_header: str = "Metric",
-) -> str:
-    """Render rows as the markdown table the README consumes.
-
-    Generated rather than typed, so a README number cannot drift from the record
-    that backs it. Every requested row appears whether or not a record exists for
-    it; a row with no record renders as `PENDING` across the board, because a row
-    that disappears when unmeasured makes the table look complete.
-
-    Where several records share a task, the latest by timestamp wins, and the
-    record's own filename is available as the `@source` column so a reader can
-    check which one that was.
-    """
-    by_task: dict[str, ResultRecord] = {}
-    for record in records:
-        previous = by_task.get(record.task)
-        if previous is None or record.provenance.timestamp >= previous.provenance.timestamp:
-            by_task[record.task] = record
-
-    header = [label_header, *(c.header for c in columns)]
-    lines = [
-        "| " + " | ".join(header) + " |",
-        "| " + " | ".join("---" for _ in header) + " |",
-    ]
-    for row in rows:
-        record = by_task.get(row.task)
-        cells = [row.label]
-        for column in row.columns or tuple(columns):
-            cells.append(format_cell(_lookup(record, column), column.precision))
-        lines.append("| " + " | ".join(cells) + " |")
-    return "\n".join(lines)
-
-
-def iter_pending(
-    columns: Sequence[Column],
-    rows: Sequence[Row],
-    records: Iterable[ResultRecord],
-) -> Iterator[tuple[str, str]]:
-    """Yield `(row label, column header)` for every cell that is still unmeasured.
-
-    So a phase can be checked for what it has not measured yet without reading the
-    rendered table, and so "everything is measured" is a testable claim rather than
-    an impression.
-    """
-    materialised = tuple(records)
-    rendered = markdown_table(columns, rows, materialised).splitlines()[2:]
-    for row, line in zip(rows, rendered, strict=True):
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        for column, cell in zip(row.columns or tuple(columns), cells[1:], strict=True):
-            if cell == PENDING:
-                yield (row.label, column.header)
-
-
-# --- the README tables --------------------------------------------------------
-#
-# Defined here rather than typed into README.md, so a cell cannot claim a number
-# that no record supports. Every one of these renders as PENDING until a run
-# produces the record it names -- which is the correct rendering today, and is why
-# these definitions carry no numbers at all.
-
-#: Task names records must use to land in a README row. A results script picks its
-#: task from here rather than inventing a string, because a task name that does not
-#: match a row writes a record no table ever shows.
-TASK_ACCURACY = "accuracy"
-TASK_SNR_SWEEP = "snr-sweep"
-TASK_LATENCY_PYTORCH = "latency-pytorch"
-TASK_LATENCY_ONNX = "latency-onnx"
-TASK_FALSE_ACTIVATION = "false-activation"
-
-ACCURACY_COLUMNS: tuple[Column, ...] = (
-    Column(header="Params", key="parameters"),
-    Column(header="Test accuracy", key="test_accuracy_mean", precision=4),
-    Column(header="Std", key="test_accuracy_std", precision=4),
-    Column(header="Seeds", key="@seeds"),
-    Column(header="Source", key="@source"),
-)
-
-ACCURACY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_ACCURACY),)
-
-LATENCY_COLUMNS: tuple[Column, ...] = (
-    Column(header="Device", key="@device"),
-    Column(header="Threads", key="@threads"),
-    Column(header="Runtime version", key="runtime_version"),
-    Column(header="p50 (ms)", key="p50_ms", precision=2),
-    Column(header="p95 (ms)", key="p95_ms", precision=2),
-    Column(header="Source", key="@source"),
-)
-
-LATENCY_ROWS: tuple[Row, ...] = (
-    Row(label="PyTorch", task=TASK_LATENCY_PYTORCH),
-    Row(label="ONNX Runtime", task=TASK_LATENCY_ONNX),
-)
-
-FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = (
-    Column(header="Audio source", key="source"),
-    # Duration and interval are columns, not commentary. CLAUDE.md: a
-    # false-activation rate without its measurement duration is not reportable, and
-    # a table that can render the rate without them would let one through.
-    Column(header="Duration (h)", key="duration_hours", precision=2),
-    Column(header="Count", key="count"),
-    Column(header="Rate (/h)", key="rate_per_hour", precision=2),
-    Column(header="95% interval", key="interval_per_hour", precision=2),
-    Column(header="Threshold", key="threshold", precision=2),
-    Column(header="Source", key="@source"),
-)
-
-FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
-    Row(label="Non-command audio", task=TASK_FALSE_ACTIVATION),
-)
-
-
-def snr_sweep_columns(sweep: Sequence[float | None]) -> tuple[Column, ...]:
-    """Columns for the SNR sweep, one per condition in the configured sweep.
-
-    Built from `eval.snr_db_sweep` rather than written out, so adding a condition
-    to the config adds a column instead of leaving a measured number with nowhere
-    to appear.
-    """
-    columns = []
-    for snr in sweep:
-        label = "clean" if snr is None else f"{snr:g}"
-        key = "accuracy.clean" if snr is None else f"accuracy.snr_{snr:g}"
-        columns.append(Column(header=label, key=key, precision=4))
-    return tuple(columns)
-
-
-def snr_sweep_rows() -> tuple[Row, ...]:
-    return (Row(label="Accuracy", task=TASK_SNR_SWEEP),)
-
-
-def readme_tables(
-    records: Iterable[ResultRecord],
-    snr_sweep: Sequence[float | None],
-) -> dict[str, str]:
-    """Every README results table, rendered from the records that exist.
-
-    Keyed by section name. A section with no records renders a full column of
-    `PENDING`, which is the honest rendering of an unmeasured phase and the one the
-    README currently carries.
-    """
-    materialised = tuple(records)
-    sweep_columns = snr_sweep_columns(snr_sweep)
-    return {
-        "accuracy": markdown_table(
-            ACCURACY_COLUMNS, ACCURACY_ROWS, materialised, label_header="Model"
-        ),
-        "snr_sweep": markdown_table(
-            sweep_columns, snr_sweep_rows(), materialised, label_header="SNR (dB)"
-        ),
-        "latency": markdown_table(
-            LATENCY_COLUMNS, LATENCY_ROWS, materialised, label_header="Runtime"
-        ),
-        "false_activation": markdown_table(
-            FALSE_ACTIVATION_COLUMNS,
-            FALSE_ACTIVATION_ROWS,
-            materialised,
-            label_header="Measurement",
-        ),
-    }

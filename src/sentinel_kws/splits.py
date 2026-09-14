@@ -46,12 +46,34 @@ TESTING_LIST = "testing_list.txt"
 
 _SPEAKER_SEPARATOR = "_nohash_"
 
-#: Fraction of background recordings routed to val and test respectively. The
-#: remainder trains. Bucketed on a hash of the filename rather than on position,
-#: so adding a seventh recording does not reshuffle the first six.
-_BACKGROUND_BUCKETS = 100
-_BACKGROUND_VAL_CUTOFF = 15
-_BACKGROUND_TEST_CUTOFF = 30
+#: Which split each `_background_noise_` recording belongs to, written out.
+#:
+#: Six recordings is an enumeration, not a sample, and hashing them produced 4/1/1
+#: -- val on white noise alone and the whole SNR sweep measured against a single
+#: exercise bike, so the validation curve predicted nothing about the test curve.
+#: Each split now spans one synthetic stationary generator and one real
+#: non-stationary recording, which is the only property that makes the three
+#: conditions comparable to each other:
+#:
+#: - train: `doing_the_dishes` (real, non-stationary) + `pink_noise` (synthetic)
+#: - val:   `running_tap` (real, broadband, near-stationary) + `white_noise`
+#: - test:  `dude_miaowing` (real, sparse and highly non-stationary) +
+#:          `exercise_bike` (real, periodic mechanical)
+#:
+#: Written out rather than derived. A rule that happens to produce this assignment
+#: is a rule that will produce a different one the moment anything about the input
+#: changes, and the assignment is the decision -- so it is stated, and
+#: :func:`partition_background` refuses an archive it does not describe.
+BACKGROUND_ASSIGNMENT: dict[str, tuple[str, ...]] = {
+    "train": ("doing_the_dishes.wav", "pink_noise.wav"),
+    "val": ("running_tap.wav", "white_noise.wav"),
+    "test": ("dude_miaowing.wav", "exercise_bike.wav"),
+}
+
+#: Every recording the assignment covers, for checking an archive against it.
+EXPECTED_BACKGROUND_FILES: frozenset[str] = frozenset(
+    name for names in BACKGROUND_ASSIGNMENT.values() for name in names
+)
 
 
 @dataclass(frozen=True)
@@ -203,11 +225,20 @@ def partition_background(root: Path) -> dict[str, tuple[Path, ...]]:
     clip, or the SNR sweep measures memorisation of six specific recordings
     instead of robustness to noise.
 
-    Assignment buckets a hash of the filename, so it is independent of directory
-    order and stable when a recording is added. Because hashing alone cannot
-    guarantee coverage of three splits from six files, an empty split is filled
-    deterministically from the lowest-hashed training recording — every split is
-    guaranteed at least one.
+    The assignment is :data:`BACKGROUND_ASSIGNMENT`, written out. It replaces a
+    hash-bucketed partition that gave 4/1/1: val held white noise alone and test
+    held one exercise bike, so the sweep's headline number was a statement about a
+    single stationary mechanical hum, and the validation curve -- measured against
+    synthetic white noise -- predicted nothing about it. Two recordings per split,
+    one synthetic and one real in each, is the best of the finitely many
+    assignments of six files, and with six files the assignment is a decision to
+    make once rather than a rule to compute.
+
+    **An archive whose background set is not the expected six raises, naming the
+    files.** Falling back to some other partition would be worse than crashing: a
+    partition nobody chose still produces plausible accuracies, and the fact that
+    the noise conditions had silently changed would not surface until somebody
+    tried to reproduce a number and could not.
     """
     background_dir = root / BACKGROUND_DIRNAME
     if not background_dir.is_dir():
@@ -215,42 +246,21 @@ def partition_background(root: Path) -> dict[str, tuple[Path, ...]]:
             f"missing background noise directory at {background_dir}. "
             "_silence_ clips and the SNR sweep both depend on it."
         )
-    files = sorted(background_dir.glob("*.wav"), key=lambda p: p.name)
-    if len(files) < len(SPLIT_NAMES):
+    found = {path.name: path for path in background_dir.glob("*.wav")}
+    missing = sorted(EXPECTED_BACKGROUND_FILES - set(found))
+    unexpected = sorted(set(found) - EXPECTED_BACKGROUND_FILES)
+    if missing or unexpected:
         raise ValueError(
-            f"need at least {len(SPLIT_NAMES)} background recordings to give every "
-            f"split one, found {len(files)} in {background_dir}"
+            f"background recordings in {background_dir} do not match the partition "
+            f"this project is built on (see splits.BACKGROUND_ASSIGNMENT and "
+            f"DATASET.md): missing {missing}, unexpected {unexpected}. Assigning an "
+            "archive this code has not been told how to split would change the noise "
+            "conditions of every reported number without changing anything visible."
         )
-
-    assigned: dict[str, list[Path]] = {name: [] for name in SPLIT_NAMES}
-    for path in files:
-        bucket = _stable_hash(path.name) % _BACKGROUND_BUCKETS
-        if bucket < _BACKGROUND_VAL_CUTOFF:
-            assigned["val"].append(path)
-        elif bucket < _BACKGROUND_TEST_CUTOFF:
-            assigned["test"].append(path)
-        else:
-            assigned["train"].append(path)
-
-    for name in SPLIT_NAMES:
-        if assigned[name]:
-            continue
-        donor = max(
-            (split for split in SPLIT_NAMES if len(assigned[split]) > 1),
-            key=lambda split: (len(assigned[split]), split),
-            default=None,
-        )
-        if donor is None:
-            raise ValueError(
-                f"cannot give split {name!r} a background recording without emptying "
-                "another split"
-            )
-        moved = min(assigned[donor], key=lambda p: _stable_hash(p.name))
-        assigned[donor].remove(moved)
-        assigned[name].append(moved)
 
     return {
-        name: tuple(sorted(assigned[name], key=lambda p: p.name)) for name in SPLIT_NAMES
+        name: tuple(found[filename] for filename in sorted(BACKGROUND_ASSIGNMENT[name]))
+        for name in SPLIT_NAMES
     }
 
 
@@ -473,12 +483,19 @@ def cache_hash(splits: DatasetSplits, sample_rate: int, clip_samples: int) -> st
     What it does catch is the case that matters -- a cache built from a different
     dataset, a different sample rate, or a different clip length being served to
     the current splits.
+
+    The background recordings are hashed as one globally sorted set rather than
+    walked split by split, for the same reason. Which split a recording is assigned
+    to does not change a single stored sample, and iterating per split made the
+    digest depend on the assignment: re-partitioning the six recordings invalidated
+    a multi-gigabyte cache holding byte-identical audio.
     """
     digest = hashlib.sha256()
     digest.update(f"sample_rate={sample_rate};clip_samples={clip_samples}\n".encode())
     for entry in splits.all_entries():
         digest.update(f"{entry.key}\n".encode())
-    for name in SPLIT_NAMES:
-        for path in splits.background[name]:
-            digest.update(f"bg:{path.name}\n".encode())
+    for filename in sorted(
+        path.name for name in SPLIT_NAMES for path in splits.background[name]
+    ):
+        digest.update(f"bg:{filename}\n".encode())
     return digest.hexdigest()

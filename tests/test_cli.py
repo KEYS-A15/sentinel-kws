@@ -1,0 +1,237 @@
+"""CLI tests: the wiring, and the records the two measuring commands write.
+
+Records are written to `tmp_path`, never to `results/`. A test that drops a file in
+the repository's evidence directory is a test that manufactures evidence, which is
+exactly the failure `CLAUDE.md` is about -- and these runs are two epochs of an
+untrained model on a synthetic tree, so their numbers describe nothing.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+torch = pytest.importorskip("torch", reason="the CLI's measuring commands need torch")
+
+from sentinel_kws import cli, reporting, results  # noqa: E402
+
+
+def test_no_arguments_prints_help_and_succeeds(capsys):
+    assert cli.main([]) == 0
+    assert "SentinelKWS" in capsys.readouterr().out
+
+
+def test_the_three_subcommands_are_wired():
+    parser = cli.build_parser()
+    for argv in (
+        ["data", "cache"],
+        ["train"],
+        ["eval", "--checkpoint", "x.pt"],
+    ):
+        assert getattr(parser.parse_args(argv), "handler", None) is not None
+
+
+def test_train_takes_one_seed_per_invocation():
+    """`train.seeds` lists the runs to make; it is not a loop inside one process."""
+    args = cli.build_parser().parse_args(["train", "--seed", "2"])
+    assert args.seed == 2
+    assert cli.build_parser().parse_args(["train"]).seed is None
+
+
+def test_eval_requires_a_checkpoint():
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["eval"])
+
+
+def test_the_device_is_not_auto_detected():
+    """CLAUDE.md: a GPU is not assumed faster at this batch size, and a run that
+    silently moved to one would write a record naming a device nobody chose."""
+    assert cli.build_parser().parse_args(["train"]).device == "cpu"
+
+
+# --- end to end ---------------------------------------------------------------
+
+
+def test_data_cache_builds_a_cache_and_prints_a_short_index(
+    smoke_config_path, tmp_path, capsys
+):
+    assert (
+        cli.main(
+            ["data", "cache", "--config", str(smoke_config_path), "--cache-dir", str(tmp_path)]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert (tmp_path / "index.json").is_file()
+    # The repr fix: counts and hashes, never the key list.
+    assert "CacheIndex(version=" in out
+    assert "clips=" in out
+    assert ".wav" not in out.rsplit("CacheIndex", 1)[-1]
+
+
+@pytest.fixture(scope="module")
+def trained(smoke_config_path, smoke_cache_dir, tmp_path_factory):
+    """One `sentinel train` invocation, its outputs kept for the tests below."""
+    workspace = tmp_path_factory.mktemp("cli_train")
+    code = cli.main(
+        [
+            "train",
+            "--config",
+            str(smoke_config_path),
+            "--cache-dir",
+            str(smoke_cache_dir),
+            "--seed",
+            "0",
+            "--checkpoint-dir",
+            str(workspace / "checkpoints"),
+            "--results-dir",
+            str(workspace / "results"),
+        ]
+    )
+    return code, workspace
+
+
+def test_train_writes_one_accuracy_record_for_its_seed(trained):
+    code, workspace = trained
+    assert code == 0
+    written = list((workspace / "results").glob("*.json"))
+    assert len(written) == 1
+
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_ACCURACY.name
+    assert record.task == reporting.TASK_ACCURACY
+    assert record.provenance.seeds == (0,)
+    assert set(record.metrics) == results.KIND_ACCURACY.metrics
+
+
+def test_the_record_carries_provenance_that_can_be_checked(trained):
+    _, workspace = trained
+    record = results.load_record(next((workspace / "results").glob("*.json")))
+    assert len(record.provenance.git_commit) >= 7
+    assert record.provenance.config_hash == results.hash_mapping(record.provenance.config)
+    assert record.provenance.runtime.torch == torch.__version__
+    assert record.provenance.device.description
+    assert record.provenance.device.threads >= 1
+
+
+def test_the_records_filename_names_the_seed_so_a_sweep_does_not_collide(trained):
+    _, workspace = trained
+    assert "seed0" in next((workspace / "results").glob("*.json")).name
+
+
+def test_train_writes_a_self_describing_checkpoint(trained):
+    from sentinel_kws.train.checkpoint import load_checkpoint
+
+    _, workspace = trained
+    checkpoints = list((workspace / "checkpoints").glob("*.pt"))
+    assert len(checkpoints) == 1
+    assert load_checkpoint(checkpoints[0]).seed == 0
+
+
+def test_a_second_run_refuses_to_overwrite_the_first(trained):
+    """Two measurements that disagree are information; silently replacing one
+    destroys it. Exercised on the record the CLI wrote rather than by training a
+    second time: it is `write_record` that refuses, and retraining to reach it would
+    double the runtime of this file to test the same line.
+    """
+    _, workspace = trained
+    directory = workspace / "results"
+    record = results.load_record(next(directory.glob("*.json")))
+    with pytest.raises(FileExistsError):
+        results.write_record(record, directory)
+    assert results.write_record(record, directory, overwrite=True).is_file()
+
+
+def test_eval_writes_one_snr_sweep_record(trained, smoke_config_path, smoke_cache_dir):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    out = workspace / "eval-results"
+    assert (
+        cli.main(
+            [
+                "eval",
+                "--config",
+                str(smoke_config_path),
+                "--cache-dir",
+                str(smoke_cache_dir),
+                "--checkpoint",
+                str(checkpoint),
+                "--results-dir",
+                str(out),
+            ]
+        )
+        == 0
+    )
+    written = list(out.glob("*.json"))
+    assert len(written) == 1
+
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_SNR_SWEEP.name
+    assert record.task == reporting.TASK_SNR_SWEEP
+    assert record.provenance.seeds == (0,)
+
+
+def test_the_sweep_record_has_one_entry_per_configured_condition(
+    trained, smoke_config, smoke_config_path, smoke_cache_dir
+):
+    from sentinel_kws.train.evaluate import condition_label
+
+    _, workspace = trained
+    record = results.load_record(next((workspace / "eval-results").glob("*.json")))
+    expected = {condition_label(snr) for snr in smoke_config.eval.snr_db_sweep}
+    assert set(record.metrics["accuracy_by_snr"]) == expected
+    assert set(record.metrics["unknown_false_positive_by_snr"]) == expected
+
+
+def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
+    """The rendered row must not say PENDING for a condition that was measured."""
+    _, workspace = trained
+    record = results.load_record(next((workspace / "eval-results").glob("*.json")))
+    table = reporting.readme_tables([record], smoke_config.eval.snr_db_sweep)["snr_sweep"]
+    assert reporting.PENDING not in table
+
+
+def test_eval_refuses_a_checkpoint_trained_under_a_different_model(
+    trained, smoke_config, smoke_cache_dir, tmp_path
+):
+    """A silent mismatch would report numbers for a model that was never trained."""
+    import dataclasses
+
+    import yaml
+
+    from sentinel_kws.config import to_mapping
+
+    _, workspace = trained
+    widened = dataclasses.replace(
+        smoke_config, model=dataclasses.replace(smoke_config.model, width=16)
+    )
+    drifted = tmp_path / "drifted.yaml"
+    drifted.write_text(yaml.safe_dump(to_mapping(widened)), encoding="utf-8")
+
+    code = cli.main(
+        [
+            "eval",
+            "--config",
+            str(drifted),
+            "--cache-dir",
+            str(smoke_cache_dir),
+            "--checkpoint",
+            str(next((workspace / "checkpoints").glob("*.pt"))),
+            "--results-dir",
+            str(tmp_path / "results"),
+        ]
+    )
+    assert code == 2
+    assert not (tmp_path / "results").exists()
+
+
+def test_the_written_json_is_readable_without_this_package(trained):
+    """A results file is evidence, and evidence a reader needs the code to open is
+    not much of a record."""
+    _, workspace = trained
+    payload = json.loads(
+        next((workspace / "results").glob("*.json")).read_text(encoding="utf-8")
+    )
+    assert payload["kind"] == "accuracy"
+    assert payload["provenance"]["config"]["model"]["name"] == "dscnn"
