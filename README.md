@@ -49,6 +49,8 @@ render time. The Seeds and Runs columns name the records that went in.
 | DS-CNN | 23180 | 0.9456 | [0.9411, 0.9501] | 0 / 1 / 2 | 3 | 7e58d92 / 7e58d92-dirty |
 <!-- sentinel:report accuracy end -->
 
+Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
+
 ### Noise robustness (SNR sweep, held-out background recordings)
 
 In-repo sweep over the test split's two held-out `_background_noise_` recordings
