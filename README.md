@@ -30,8 +30,8 @@ its measurement duration and a confidence interval.
 | DS-CNN model | Implemented, tested |
 | Results-record schema (typed kinds, provenance, loader) | Implemented, tested |
 | Reporting (render-time aggregation, README tables) | Implemented, tested |
-| Training | Not started |
-| Evaluation (SNR sweep, held-out noise) | Not started |
+| Training (multi-seed, checkpointing, record emission) | Implemented, tested |
+| Evaluation (SNR sweep, held-out noise, whole-pool rejection pass) | Implemented, tested |
 | ONNX export and parity check | Not started |
 | Streaming daemon | Not started |
 | False-activation measurement | Not started |
@@ -59,11 +59,29 @@ is a sample size of two: this is a regression check, not a robustness headline �
 see `DATASET.md`. A headline number requires an external corpus (MUSAN / DEMAND /
 WHAM!) named in the results JSON.
 
+Accuracy is over the thinned twelve-class test set, the composition comparable to
+published Speech Commands numbers. The `_unknown_` false-positive rate is over every
+`_unknown_` clip in the test split, measured in a separate rejection pass: the
+thinned set is too small for the rate to separate a trend across conditions from
+sampling error. `_unknown_` predicted as `_silence_` is not a false positive; the
+trigger fires on neither.
+
+The rate's interval is a Student-t interval across the seeds, as in the accuracy
+table, and the denominator it was measured over is published beside it. The seeds
+are never pooled into one binomial: that would report a precision the run-to-run
+spread contradicts.
+
+<!-- sentinel:report snr_sweep_floor begin -->
+6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seed(s) the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
+<!-- sentinel:report snr_sweep_floor end -->
+
 <!-- sentinel:report snr_sweep begin -->
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Accuracy | 0.9439 | 0.9266 | 0.9101 | 0.8946 | 0.8674 | 0.8143 | 0.7002 |
-| _unknown_ false-positive rate | 0.1302 | 0.1413 | 0.1634 | 0.1722 | 0.1678 | 0.2450 | 0.3201 |
+| Accuracy | 0.9456 | 0.9242 | 0.9077 | 0.8896 | 0.8583 | 0.8015 | 0.6867 |
+| _unknown_ false-positive rate | 0.1481 | 0.1444 | 0.1494 | 0.1732 | 0.2115 | 0.2872 | 0.4115 |
+| _unknown_ false-positive 95% interval | [0.1261, 0.1700] | [0.1212, 0.1675] | [0.1258, 0.1730] | [0.1468, 0.1996] | [0.1699, 0.2531] | [0.2146, 0.3597] | [0.2655, 0.5574] |
+| _unknown_ clips | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 |
 <!-- sentinel:report snr_sweep end -->
 
 ### End-to-end streaming latency

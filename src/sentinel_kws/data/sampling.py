@@ -50,7 +50,7 @@ from sentinel_kws import audio
 from sentinel_kws.config import AugmentConfig, DataConfig
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
 from sentinel_kws.labels import SILENCE_INDEX, UNKNOWN_LABEL
-from sentinel_kws.splits import DatasetSplits
+from sentinel_kws.splits import ClipEntry, DatasetSplits
 
 #: Upper end of the gain applied to a background segment when it stands in for a
 #: _silence_ clip. Matches `audio.synthesize_silence`'s default: silence in this
@@ -281,18 +281,7 @@ def build_eval_plan(
     redraw. An evaluation set that is augmented is not measuring the model on the
     data it claims to.
     """
-    if split == _TRAIN:
-        raise ValueError(
-            "build_eval_plan is for val and test; train draws per epoch via "
-            "build_train_epoch"
-        )
-    if backgrounds.split != split:
-        raise ValueError(
-            f"evaluation of split {split!r} must draw noise from its own partition, "
-            f"got {backgrounds.split!r}. Mixing train noise into an evaluation pass "
-            "makes the noise-robustness number a memorisation score."
-        )
-
+    _check_eval_split(split, backgrounds)
     entries = splits.clips[split]
     rng = _generator("eval", split, eval_seed, snr_db)
     # Silence draws from its own generator, seeded without snr_db, because a
@@ -305,22 +294,7 @@ def build_eval_plan(
     # tenth of the evaluation set underneath the one axis the sweep isolates.
     silence_rng = _generator("eval-silence", split, eval_seed)
 
-    examples: list[Example] = []
-    for entry in entries:
-        if snr_db is None:
-            examples.append(Example(label_index=entry.label_index, clip_key=entry.key))
-            continue
-        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
-        examples.append(
-            Example(
-                label_index=entry.label_index,
-                clip_key=entry.key,
-                background_name=name,
-                background_offset=int(rng.integers(backgrounds.length_of(name))),
-                snr_db=float(snr_db),
-            )
-        )
-
+    examples = _eval_speech(entries, backgrounds, rng, snr_db)
     for _ in range(_silence_count(len(entries), data.silence_ratio)):
         name = backgrounds.names[int(silence_rng.integers(len(backgrounds.names)))]
         examples.append(
@@ -339,6 +313,73 @@ def build_eval_plan(
     return tuple(
         sorted(examples, key=lambda e: (e.clip_key is None, e.clip_key or "", e.label_index))
     )
+
+
+def build_rejection_plan(
+    splits: DatasetSplits,
+    backgrounds: BackgroundBank,
+    split: str,
+    eval_seed: int = 0,
+    snr_db: float | None = None,
+) -> tuple[Example, ...]:
+    """Every `_unknown_` clip in a split, thinned-out ones included, at one condition.
+
+    The plan the `_unknown_` false-positive rate is measured on. The thinned
+    twelve-class plan holds a few hundred unknown clips, which quantises the rate and
+    puts a binomial interval of several points on it; the whole pool is an order of
+    magnitude larger and already sits in the waveform cache.
+
+    No `_silence_` and no targets: this pass measures one row of the confusion
+    matrix. Top-1 stays on :func:`build_eval_plan`'s set, where it is comparable to
+    published numbers. The same rules otherwise hold -- a pure function of its
+    arguments, noise from this split's recordings only, no augmentation -- and the
+    generator is named apart from `build_eval_plan`'s so neither plan's noise draws
+    depend on the other's clip count.
+    """
+    _check_eval_split(split, backgrounds)
+    rng = _generator("eval-rejection", split, eval_seed, snr_db)
+    examples = _eval_speech(splits.unthinned_unknown(split), backgrounds, rng, snr_db)
+    _check_backgrounds(examples, backgrounds)
+    return tuple(sorted(examples, key=lambda e: (e.clip_key or "", e.label_index)))
+
+
+def _check_eval_split(split: str, backgrounds: BackgroundBank) -> None:
+    if split == _TRAIN:
+        raise ValueError(
+            "evaluation plans are for val and test; train draws per epoch via "
+            "build_train_epoch"
+        )
+    if backgrounds.split != split:
+        raise ValueError(
+            f"evaluation of split {split!r} must draw noise from its own partition, "
+            f"got {backgrounds.split!r}. Mixing train noise into an evaluation pass "
+            "makes the noise-robustness number a memorisation score."
+        )
+
+
+def _eval_speech(
+    entries: Sequence[ClipEntry],
+    backgrounds: BackgroundBank,
+    rng: np.random.Generator,
+    snr_db: float | None,
+) -> list[Example]:
+    """Speech examples at one fixed condition: clean, or noise at exactly `snr_db`."""
+    examples: list[Example] = []
+    for entry in entries:
+        if snr_db is None:
+            examples.append(Example(label_index=entry.label_index, clip_key=entry.key))
+            continue
+        name = backgrounds.names[int(rng.integers(len(backgrounds.names)))]
+        examples.append(
+            Example(
+                label_index=entry.label_index,
+                clip_key=entry.key,
+                background_name=name,
+                background_offset=int(rng.integers(backgrounds.length_of(name))),
+                snr_db=float(snr_db),
+            )
+        )
+    return examples
 
 
 def class_counts(examples: Sequence[Example]) -> dict[int, int]:

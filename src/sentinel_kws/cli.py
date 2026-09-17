@@ -199,24 +199,31 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     clock = time.perf_counter()
 
     def progress(result: Any) -> None:
+        print(f"{result.condition:>6} dB  top-1 {result.top1:.4f}", flush=True)
+
+    def rejection_progress(result: Any) -> None:
         print(
-            f"{result.condition:>6} dB  top-1 {result.top1:.4f}  "
-            f"_unknown_ false positives {result.unknown_false_positive_rate}",
+            f"{result.condition:>6} dB  _unknown_ false positives "
+            f"{result.unknown_false_positive_rate:.4f} of {result.unknown_examples}",
             flush=True,
         )
 
-    sweep = snr_sweep(
-        checkpoint.model,
-        front_end,
-        config,
-        splits,
-        cache,
-        backgrounds,
-        split=args.split,
-        device=args.device,
-        workers=args.workers,
-        progress=progress,
-    )
+    sweeps = {}
+    for rejection, report in ((False, progress), (True, rejection_progress)):
+        sweeps[rejection] = snr_sweep(
+            checkpoint.model,
+            front_end,
+            config,
+            splits,
+            cache,
+            backgrounds,
+            split=args.split,
+            device=args.device,
+            workers=args.workers,
+            progress=report,
+            rejection=rejection,
+        )
+    sweep = sweeps[False]
     duration = time.perf_counter() - clock
 
     clean = sweep.get("clean")
@@ -233,10 +240,12 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         provenance=results.build_provenance(
             config=to_mapping(config),
             # The manifest alone does not identify an evaluation pass: the split and
-            # the eval seed decide which clips and which noise offsets it saw.
+            # the eval seed decide which clips and which noise offsets it saw, and the
+            # rejection pass reads unknown clips the thinned manifest does not list.
             input_hash=results.hash_mapping(
                 {
                     "manifest_hash": manifest_hash(splits),
+                    "unknown_pool": [e.key for e in splits.unthinned_unknown(args.split)],
                     "split": args.split,
                     "eval_seed": config.data.seed,
                     "conditions": sorted(sweep),
@@ -247,7 +256,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             backend_package="torch",
         ),
         duration_seconds=duration,
-        metrics=sweep_metrics(sweep),
+        metrics=sweep_metrics(sweep, sweeps[True]),
         notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
     )
     _write(record, Path(args.results_dir), args.overwrite)

@@ -70,7 +70,7 @@ import numpy as np
 
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
 #: it understands from one it does not.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _FILENAME_DATE = "%Y%m%d"
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
@@ -300,6 +300,18 @@ CORE_PROVENANCE_FIELDS: tuple[str, ...] = (
 # --- record kinds -------------------------------------------------------------
 
 
+def condition_label(snr_db: float | None) -> str:
+    """The name one sweep condition goes by, in a metric key and in a table column.
+
+    `None` is the clean condition; a number renders with `%g`, so -5.0 is `-5`. Lives
+    here rather than in `train.evaluate` because `reporting` needs it too and neither
+    module may import torch; `train.evaluate` re-exports it. One function and not two
+    copies: a column that spells a condition differently from the measured key
+    renders PENDING beside a run that measured it.
+    """
+    return "clean" if snr_db is None else f"{float(snr_db):g}"
+
+
 def _snr_condition(label: str) -> bool:
     """Whether a key names a condition of the SNR sweep.
 
@@ -327,6 +339,11 @@ class RecordKind:
     `required_provenance` names dotted paths into :class:`Provenance` that must be
     present and non-None beyond the core. Per kind, because a field required on
     records where it means nothing gets filled with junk.
+
+    `condition_groups` are sets of variable metrics measured together, which must
+    carry identical condition keys. Without the rule a record could hold a rate at
+    5 dB and no count at 5 dB: it would pass here and fail only at render time, one
+    condition later and far from the run that wrote it.
     """
 
     name: str
@@ -334,6 +351,16 @@ class RecordKind:
     variable_metrics: frozenset[str] = frozenset()
     required_provenance: tuple[str, ...] = ()
     variable_key_check: Callable[[str], bool] | None = None
+    condition_groups: tuple[frozenset[str], ...] = ()
+
+    def __post_init__(self) -> None:
+        for group in self.condition_groups:
+            stray = sorted(group - self.variable_metrics)
+            if len(group) < 2 or stray:
+                raise ValueError(
+                    f"condition group {sorted(group)} of kind {self.name!r} must name "
+                    f"two or more declared variable metrics; not declared: {stray}"
+                )
 
     def validate_metrics(self, metrics: Mapping[str, Any]) -> None:
         """Refuse a metric key set that is not exactly this kind's.
@@ -373,6 +400,14 @@ class RecordKind:
                     f"metric {key!r} of kind {self.name!r} has unrecognised "
                     f"condition key(s) {bad}"
                 )
+        for group in self.condition_groups:
+            keysets = {key: frozenset(map(str, metrics[key])) for key in sorted(group)}
+            if len(set(keysets.values())) > 1:
+                shown = {key: sorted(keys) for key, keys in keysets.items()}
+                raise ValueError(
+                    f"metrics {sorted(group)} of kind {self.name!r} are measured "
+                    f"together and must share condition keys, got {shown}"
+                )
 
     def validate_provenance(self, provenance: Provenance) -> None:
         """Refuse provenance missing a field this kind depends on."""
@@ -396,14 +431,28 @@ KIND_ACCURACY = RecordKind(
 KIND_SNR_SWEEP = RecordKind(
     name="snr-sweep",
     # The unknown-class false-positive rate travels with the sweep rather than in a
-    # kind of its own, because it is measured on the same pass and at the same
-    # conditions, and a rate separated from the accuracy it was measured beside
-    # invites the two to be quoted from different runs. It is declared, not
-    # optional: top-1 hides it, and it is the number that predicts what the
-    # deployed trigger does on speech that is not a command.
-    variable_metrics=frozenset({"accuracy_by_snr", "unknown_false_positive_by_snr"}),
+    # kind of its own, because it is measured at the same conditions, and a rate
+    # separated from the accuracy it was measured beside invites the two to be quoted
+    # from different runs. It is declared, not optional: top-1 hides it, and it is
+    # the number that predicts what the deployed trigger does on speech that is not
+    # a command.
+    #
+    # Top-1 is over the thinned twelve-class set, comparable to published Speech
+    # Commands numbers. The false-positive rate is over every _unknown_ clip in the
+    # split, and `unknown_clips_by_snr` is its denominator: the thinned set's few
+    # hundred clips put a binomial interval of about three points on the rate, wider
+    # than the differences between adjacent conditions. The count is stored and the
+    # interval derived at render time, as the false-activation kind does.
+    variable_metrics=frozenset(
+        {"accuracy_by_snr", "unknown_false_positive_by_snr", "unknown_clips_by_snr"}
+    ),
     required_provenance=("runtime.torch",),
     variable_key_check=_snr_condition,
+    condition_groups=(
+        frozenset(
+            {"accuracy_by_snr", "unknown_false_positive_by_snr", "unknown_clips_by_snr"}
+        ),
+    ),
 )
 
 KIND_LATENCY = RecordKind(
@@ -769,6 +818,10 @@ def load_records(directory: Path | str) -> tuple[ResultRecord, ...]:
 
     A missing directory yields nothing rather than raising: before the first run
     there are no results, and that is the state the README renders as `PENDING`.
+
+    Top level only, deliberately. `results/superseded/` holds records kept as history
+    that back no current claim -- typically ones a schema change made invalid -- and
+    a recursive glob would put them back into the tables.
     """
     root = Path(directory)
     if not root.is_dir():

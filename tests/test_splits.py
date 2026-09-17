@@ -342,3 +342,54 @@ def test_entries_use_pathlib_paths_that_exist(dataset):
         assert isinstance(entry.path, Path)
         assert entry.path.is_file()
         assert "\\" not in entry.key
+
+
+# --- the unthinned unknown pool -----------------------------------------------
+
+#: `manifest_hash` of `make_dataset`'s default tree at seed 0 and ratio 0.1, taken
+#: from the code as it stood before `unthinned_unknown` existed (commit 89033b2). A
+#: fixture identity, not a measurement.
+THINNED_MANIFEST_SEED_0 = "aaf50b3a73f38ead5f4856d1f4fb0e62e73e4d8bafa5138a9fb89b6eb70c97e7"
+
+
+def test_the_unthinned_pool_is_larger_than_the_thinned_one_and_contains_it(dataset):
+    built = splits.build_splits(dataset, unknown_ratio=0.1)
+    for name in ("val", "test"):
+        listed = (dataset / (splits.VALIDATION_LIST if name == "val" else splits.TESTING_LIST))
+        expected = {
+            key
+            for key in listed.read_text(encoding="utf-8").split()
+            if PurePosixPath(key).parts[0] in UNKNOWN_WORDS
+        }
+        full = [e.key for e in built.unthinned_unknown(name)]
+        thinned = {e.key for e in built.unknown_pool(name)}
+        assert len(full) == len(set(full))
+        assert set(full) == expected
+        assert thinned < set(full)
+    assert built.unthinned_unknown("train") == built.unknown_pool("train")
+
+
+def test_the_thinned_manifest_is_unchanged(dataset):
+    """The accuracy records describe this composition; reading the pool must not move it."""
+    built = splits.build_splits(dataset, seed=0, unknown_ratio=0.1)
+    built.unthinned_unknown("test")
+    assert splits.manifest_hash(built) == THINNED_MANIFEST_SEED_0
+
+
+def test_the_real_thinned_manifest_still_matches_the_committed_accuracy_records():
+    """Against the archive itself, where one is on disk. Skipped in CI, which has none."""
+    from sentinel_kws import results
+    from sentinel_kws.config import load_config
+
+    repo = next(p for p in Path(splits.__file__).resolve().parents if (p / "results").is_dir())
+    config = load_config()
+    root = repo / config.data.root_path
+    if not root.is_dir():
+        pytest.skip(f"no dataset at {root}")
+    accuracy = [r for r in results.load_records(repo / "results") if r.kind == "accuracy"]
+    if not accuracy:
+        pytest.skip("no committed accuracy records")
+    built = splits.build_splits(
+        root, seed=config.data.seed, unknown_ratio=config.data.unknown_ratio
+    )
+    assert {r.provenance.input_hash for r in accuracy} == {splits.manifest_hash(built)}

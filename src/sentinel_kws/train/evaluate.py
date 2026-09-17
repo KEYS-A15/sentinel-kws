@@ -17,6 +17,14 @@ condition of the sweep. It is not the same measurement as the false-activation r
 on continuous audio -- that one is Phase 7, on the streaming path, with a duration
 attached -- but it is the clip-level number that predicts it.
 
+**Two passes per condition, over two sets.** Top-1 is measured on the thinned
+twelve-class plan, which is comparable to published Speech Commands numbers. The
+`_unknown_` false-positive rate is measured by a separate rejection pass over every
+unknown clip in the split (:func:`~sentinel_kws.data.sampling.build_rejection_plan`):
+the thinned set's few hundred unknowns put an interval of about three points on the
+rate, as wide as the differences between adjacent SNR conditions, so it could not
+tell a trend from sampling error.
+
 **Held-out noise only.** Every plan is built against the evaluated split's own
 :class:`~sentinel_kws.data.cache.BackgroundBank`, and `build_eval_plan` re-checks
 it. An SNR curve measured against noise the model trained on is a memorisation
@@ -39,21 +47,25 @@ from torch.utils.data import DataLoader
 from sentinel_kws.config import Config
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
 from sentinel_kws.data.dataset import PlanDataset
-from sentinel_kws.data.sampling import Example, build_eval_plan
+from sentinel_kws.data.sampling import Example, build_eval_plan, build_rejection_plan
 from sentinel_kws.features.mel_torch import LogMelSpectrogram
-from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, NUM_CLASSES
+from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, NUM_CLASSES, UNKNOWN_LABEL
 from sentinel_kws.models.dscnn import DSCNN
+
+# Re-exported: defined beside the schema so `reporting` resolves labels through the
+# same function without importing torch.
+from sentinel_kws.results import condition_label
 from sentinel_kws.splits import DatasetSplits
 
-
-def condition_label(snr_db: float | None) -> str:
-    """The name one sweep condition goes by, in a metric key and in a table.
-
-    `None` is the clean condition. Shared with `reporting.snr_sweep_columns`, which
-    builds its column keys the same way: a condition whose measured value and whose
-    column disagree on their name renders as PENDING beside a run that measured it.
-    """
-    return "clean" if snr_db is None else f"{float(snr_db):g}"
+__all__ = [
+    "EvaluationResult",
+    "condition_label",
+    "evaluate_plan",
+    "evaluate_split",
+    "format_confusion",
+    "snr_sweep",
+    "sweep_metrics",
+]
 
 
 @dataclass(frozen=True)
@@ -144,9 +156,12 @@ class EvaluationResult:
         The number that predicts deployment behaviour. See the module docstring:
         top-1 over a set that is 90% commands barely moves when this doubles.
         """
-        from sentinel_kws.labels import UNKNOWN_LABEL
-
         return self.false_positive_rate(UNKNOWN_LABEL)
+
+    @property
+    def unknown_examples(self) -> int:
+        """The denominator of :attr:`unknown_false_positive_rate`."""
+        return self.support[UNKNOWN_LABEL]
 
     @property
     def silence_false_positive_rate(self) -> float | None:
@@ -238,6 +253,7 @@ def evaluate_split(
     workers: int = 0,
     eval_seed: int | None = None,
     label_smoothing: float = 0.0,
+    rejection: bool = False,
 ) -> EvaluationResult:
     """Build one split's plan at one condition and evaluate it.
 
@@ -245,15 +261,20 @@ def evaluate_split(
     set must be the same set for every seed of a sweep; letting the training seed
     reach it would make three seeds three different measurements presented as a
     mean.
+
+    `rejection` evaluates the whole `_unknown_` pool instead of the twelve-class
+    plan. That result populates one confusion row, and only its false-positive rate
+    and unknown count mean anything.
     """
-    plan = build_eval_plan(
-        splits,
-        backgrounds,
-        config.data,
-        split=split,
-        eval_seed=config.data.seed if eval_seed is None else eval_seed,
-        snr_db=snr_db,
-    )
+    seed = config.data.seed if eval_seed is None else eval_seed
+    if rejection:
+        plan = build_rejection_plan(
+            splits, backgrounds, split=split, eval_seed=seed, snr_db=snr_db
+        )
+    else:
+        plan = build_eval_plan(
+            splits, backgrounds, config.data, split=split, eval_seed=seed, snr_db=snr_db
+        )
     return evaluate_plan(
         model,
         front_end,
@@ -281,8 +302,13 @@ def snr_sweep(
     workers: int = 0,
     eval_seed: int | None = None,
     progress: object = None,
+    rejection: bool = False,
 ) -> dict[str, EvaluationResult]:
     """One evaluation per condition in `eval.snr_db_sweep`, keyed by condition name.
+
+    `rejection` sweeps the whole-pool rejection pass instead of the twelve-class
+    plan; the record takes top-1 from one sweep and the false-positive rate from the
+    other.
 
     The conditions come from the config, so adding one to the YAML adds a pass here
     and a column in `reporting`. Ordered as the config lists them, which is how the
@@ -310,6 +336,7 @@ def snr_sweep(
             device=device,
             workers=workers,
             eval_seed=eval_seed,
+            rejection=rejection,
         )
         if result.condition in results:
             raise ValueError(
@@ -322,25 +349,34 @@ def snr_sweep(
     return results
 
 
-def sweep_metrics(results: Mapping[str, EvaluationResult]) -> dict[str, dict[str, float]]:
-    """The two `snr-sweep` metric mappings, shaped for a results record.
+def sweep_metrics(
+    accuracy: Mapping[str, EvaluationResult],
+    rejection: Mapping[str, EvaluationResult],
+) -> dict[str, dict[str, float | int]]:
+    """The `snr-sweep` metric mappings, shaped for a results record.
 
-    Both are keyed by condition, so the accuracy and the false-positive rate at one
-    SNR cannot come from different passes. A condition whose false-positive rate is
-    undefined -- no `_unknown_` examples in the plan -- is omitted rather than
-    written as zero, and renders as PENDING.
+    Top-1 from the twelve-class sweep; the false-positive rate and its denominator
+    from the rejection sweep. All three are keyed by condition and share one key set:
+    a condition is in every mapping or in none. A condition whose false-positive
+    rate is undefined -- no `_unknown_` examples -- is dropped from all three rather
+    than from the rate alone, which the schema refuses, and renders as PENDING.
     """
-    accuracy = {name: result.top1 for name, result in results.items()}
-    false_positive = {
-        name: result.unknown_false_positive_rate
-        for name, result in results.items()
-        if result.unknown_false_positive_rate is not None
-    }
     if not accuracy:
         raise ValueError("no sweep results to report")
+    if set(accuracy) != set(rejection):
+        raise ValueError(
+            f"the accuracy sweep ran {sorted(accuracy)} and the rejection sweep ran "
+            f"{sorted(rejection)}; one record cannot pair conditions only one measured"
+        )
+    measured = [
+        name for name in accuracy if rejection[name].unknown_false_positive_rate is not None
+    ]
     return {
-        "accuracy_by_snr": accuracy,
-        "unknown_false_positive_by_snr": false_positive,
+        "accuracy_by_snr": {name: accuracy[name].top1 for name in measured},
+        "unknown_false_positive_by_snr": {
+            name: rejection[name].unknown_false_positive_rate for name in measured
+        },
+        "unknown_clips_by_snr": {name: rejection[name].unknown_examples for name in measured},
     }
 
 

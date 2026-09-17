@@ -182,13 +182,25 @@ def test_the_sweep_record_has_one_entry_per_configured_condition(
     expected = {condition_label(snr) for snr in smoke_config.eval.snr_db_sweep}
     assert set(record.metrics["accuracy_by_snr"]) == expected
     assert set(record.metrics["unknown_false_positive_by_snr"]) == expected
+    assert set(record.metrics["unknown_clips_by_snr"]) == expected
+
+
+def _cells(row: str) -> list[str]:
+    return [c.strip() for c in row.strip().strip("|").split("|")][1:]
 
 
 def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
-    """The rendered row must not say PENDING for a condition that was measured."""
+    """The rendered rows must not say PENDING for a condition that was measured.
+
+    The interval row is the exception, and not an omission: one seed gives no
+    estimate of the spread across seeds, exactly as in the accuracy table.
+    """
     _, workspace = trained
     record = results.load_record(next((workspace / "eval-results").glob("*.json")))
-    table = reporting.readme_tables([record], smoke_config.eval.snr_db_sweep)["snr_sweep"]
+    rendered = reporting.readme_tables([record], smoke_config.eval.snr_db_sweep)["snr_sweep"]
+    interval_row = next(line for line in rendered.splitlines() if "interval" in line)
+    assert set(_cells(interval_row)) == {reporting.PENDING}
+    table = "\n".join(line for line in rendered.splitlines() if line != interval_row)
     assert reporting.PENDING not in table
 
 
