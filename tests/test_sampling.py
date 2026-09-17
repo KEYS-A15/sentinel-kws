@@ -429,3 +429,27 @@ def test_the_rejection_plan_refuses_train_and_foreign_noise(built_splits, banks)
         sampling.build_rejection_plan(built_splits, banks["train"], "train")
     with pytest.raises(ValueError, match="own partition"):
         sampling.build_rejection_plan(built_splits, banks["train"], "test", snr_db=5.0)
+
+
+def test_each_sweep_condition_builds_its_own_rejection_plan(built_splits, banks, cache):
+    """Two conditions must not share a plan, or the sweep reports one pass twice.
+
+    Equal false-positive counts at two conditions are possible by coincidence -- the
+    count is an integer over a fixed pool -- so the reassurance has to come from the
+    plans rather than from the numbers. Clean carries no noise at all; two noisy
+    conditions differ in the SNR and in every offset drawn.
+    """
+    plans = {
+        snr: sampling.build_rejection_plan(built_splits, banks["test"], "test", snr_db=snr)
+        for snr in (None, 15.0, 10.0)
+    }
+    keys = [[e.clip_key for e in plan] for plan in plans.values()]
+    assert keys[0] == keys[1] == keys[2], "the pool itself must not move between conditions"
+
+    assert all(e.background_name is None for e in plans[None])
+    assert not set(plans[None]) & set(plans[15.0])
+    noisy = [(e.background_name, e.background_offset) for e in plans[15.0]]
+    assert noisy != [(e.background_name, e.background_offset) for e in plans[10.0]]
+
+    fingerprints = {_fingerprint(plan[:20], cache, banks["test"]) for plan in plans.values()}
+    assert len(fingerprints) == len(plans)

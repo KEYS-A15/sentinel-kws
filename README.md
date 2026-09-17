@@ -63,16 +63,24 @@ Accuracy is over the thinned twelve-class test set, the composition comparable t
 published Speech Commands numbers. The `_unknown_` false-positive rate is over every
 `_unknown_` clip in the test split, measured in a separate rejection pass: the
 thinned set is too small for the rate to separate a trend across conditions from
-sampling error. The rate is published with its denominator (`_unknown_ clips`) and
-a Wilson 95% interval derived from the two at render time. `_unknown_` predicted as
-`_silence_` is not a false positive; the trigger fires on neither.
+sampling error. `_unknown_` predicted as `_silence_` is not a false positive; the
+trigger fires on neither.
+
+The rate's interval is a Student-t interval across the seeds, as in the accuracy
+table, and the denominator it was measured over is published beside it. The seeds
+are never pooled into one binomial: that would report a precision the run-to-run
+spread contradicts.
+
+<!-- sentinel:report snr_sweep_floor begin -->
+6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seed(s) the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
+<!-- sentinel:report snr_sweep_floor end -->
 
 <!-- sentinel:report snr_sweep begin -->
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Accuracy | 0.9456 | 0.9242 | 0.9077 | 0.8896 | 0.8583 | 0.8015 | 0.6867 |
 | _unknown_ false-positive rate | 0.1481 | 0.1444 | 0.1494 | 0.1732 | 0.2115 | 0.2872 | 0.4115 |
-| _unknown_ false-positive 95% interval | [0.1347, 0.1511] / [0.1352, 0.1517] / [0.1499, 0.1671] | [0.1369, 0.1535] / [0.1269, 0.1430] / [0.1451, 0.1620] | [0.1423, 0.1591] / [0.1314, 0.1477] / [0.1499, 0.1671] | [0.1566, 0.1741] / [0.1605, 0.1781] / [0.1763, 0.1946] | [0.1831, 0.2016] / [0.2123, 0.2318] / [0.2109, 0.2304] | [0.2461, 0.2667] / [0.3034, 0.3253] / [0.2804, 0.3018] | [0.3489, 0.3715] / [0.4638, 0.4873] / [0.3873, 0.4104] |
+| _unknown_ false-positive 95% interval | [0.1261, 0.1700] | [0.1212, 0.1675] | [0.1258, 0.1730] | [0.1468, 0.1996] | [0.1699, 0.2531] | [0.2146, 0.3597] | [0.2655, 0.5574] |
 | _unknown_ clips | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 |
 <!-- sentinel:report snr_sweep end -->
 

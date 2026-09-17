@@ -519,9 +519,16 @@ def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
     exhibits. Published beside the accuracy it was measured with, so the two cannot
     be quoted from different runs.
 
-    The rate carries its interval and its denominator. The count is `unique`, not
-    averaged: every seed evaluates the same split, so seeds disagreeing on it is a
-    bug to show rather than a spread to average away.
+    The rate's interval is a Student-t interval across the seeds, as in the accuracy
+    table. A per-seed binomial interval describes a different quantity from the mean
+    rate it would sit beside -- three of them rendered in one cell state the
+    sampling precision of three runs and say nothing about the number published --
+    and pooling the seeds into one binomial would claim a precision the run-to-run
+    spread contradicts. The within-seed sampling floor is reported as prose by
+    :func:`sampling_floor_note`, from the same records.
+
+    The count is `unique`, not averaged: every seed evaluates the same split, so
+    seeds disagreeing on it is a bug to show rather than a spread to average away.
     """
     return (
         Row(
@@ -537,7 +544,9 @@ def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
         Row(
             label="_unknown_ false-positive 95% interval",
             task=TASK_SNR_SWEEP,
-            columns=snr_sweep_columns(sweep, "#unknown_fp_interval", aggregate="interval"),
+            columns=snr_sweep_columns(
+                sweep, "unknown_false_positive_by_snr", aggregate="interval"
+            ),
         ),
         Row(
             label="_unknown_ clips",
@@ -549,15 +558,65 @@ def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
     )
 
 
+def sampling_floor_note(records: Iterable[ResultRecord]) -> str:
+    """The within-seed binomial sampling floor, as a sentence for the README.
+
+    Rendered rather than typed, like every other number the README carries: it is
+    derived from the rate and the count in the committed records and moves when they
+    do. It says what the Student-t interval in the table cannot -- how precise one
+    seed's rate is on its own -- so a reader can see which of the two sources of
+    spread dominates, and at how many conditions. Whether seed variance wins is
+    counted here, never asserted.
+    """
+    floors: dict[str, list[float]] = {}
+    rates: dict[str, list[float]] = {}
+    counts: set[int] = set()
+    for record in records:
+        if record.task != TASK_SNR_SWEEP:
+            continue
+        for condition, rate in record.metrics["unknown_false_positive_by_snr"].items():
+            bounds = _unknown_fp_interval(record, condition)
+            if bounds is None:
+                continue
+            floors.setdefault(condition, []).append((bounds[1] - bounds[0]) / 2)
+            rates.setdefault(condition, []).append(float(rate))
+            counts.add(int(record.metrics["unknown_clips_by_snr"][condition]))
+    if not floors:
+        return (
+            f"The within-seed sampling floor is {PENDING}: no committed record measures "
+            "the _unknown_ false-positive rate."
+        )
+
+    floor = {name: max(widths) * 100.0 for name, widths in floors.items()}
+    spread = {
+        name: (max(values) - min(values)) * 100.0 for name, values in rates.items()
+    }
+    seeds = max(len(values) for values in rates.values())
+    widest = max(spread, key=lambda name: spread[name])
+    narrowest = min(spread, key=lambda name: spread[name])
+    beaten = sum(1 for name in spread if spread[name] > 2 * floor[name])
+    clips = " / ".join(str(n) for n in sorted(counts))
+    tightest, loosest = min(floor.values()), max(floor.values())
+    return (
+        f"{clips} `_unknown_` clips put a binomial sampling floor of ±{tightest:.2f} "
+        f"to ±{loosest:.2f} points on one seed's rate (Wilson, 95%). Across "
+        f"{seeds} seed(s) the rates span {spread[narrowest]:.2f} points at "
+        f"{narrowest} and {spread[widest]:.2f} points at {widest}, exceeding that "
+        f"floor's width at {beaten} of {len(spread)} conditions."
+    )
+
+
 def readme_tables(
     records: Iterable[ResultRecord],
     snr_sweep: Sequence[float | None],
 ) -> dict[str, str]:
-    """Every README results table, rendered from the records that exist.
+    """Every README results section, rendered from the records that exist.
 
-    Keyed by section name. A section with no records renders a full row of
-    `PENDING`, which is the honest rendering of an unmeasured phase and the one the
-    README currently carries.
+    Keyed by section name. Not all of them are tables: `snr_sweep_floor` is a
+    sentence, generated for the same reason the tables are -- a number typed beside
+    a table drifts from the records the table is rendered from. A section with no
+    records renders a full row of `PENDING`, which is the honest rendering of an
+    unmeasured phase.
     """
     materialised = tuple(records)
     return {
@@ -570,6 +629,7 @@ def readme_tables(
             materialised,
             label_header="SNR (dB)",
         ),
+        "snr_sweep_floor": sampling_floor_note(materialised),
         "latency": markdown_table(
             LATENCY_COLUMNS, LATENCY_ROWS, materialised, label_header="Runtime"
         ),

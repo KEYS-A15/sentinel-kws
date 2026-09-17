@@ -480,8 +480,18 @@ def test_readme_tables_render_all_pending_with_no_records():
     only way a number is allowed to reach the README.
     """
     tables = reporting.readme_tables([], load_config().eval.snr_db_sweep)
-    assert set(tables) == {"accuracy", "snr_sweep", "latency", "false_activation"}
+    assert set(tables) == {
+        "accuracy",
+        "snr_sweep",
+        "snr_sweep_floor",
+        "latency",
+        "false_activation",
+    }
     for name, table in tables.items():
+        if not table.startswith("|"):
+            # A prose section, which says PENDING in words rather than in cells.
+            assert PENDING in table, f"{name} does not report itself unmeasured"
+            continue
         body = table.splitlines()[2:]
         assert body, f"{name} rendered no rows"
         for line in body:
@@ -632,11 +642,15 @@ def test_a_dotted_derived_key_resolves_against_the_label_condition_label_produce
     sweep = [None, -5.0, 2.5]
     labels = [results.condition_label(snr) for snr in sweep]
     assert labels == ["clean", "-5", "2.5"]
-    table = reporting.readme_tables([_sweep_record(labels, 0.25, 40)], sweep)["snr_sweep"]
-    assert PENDING not in table
-    expected = reporting._format_interval(reporting.binomial_interval(10, 40), 4)
-    interval_row = next(line for line in table.splitlines() if "interval" in line)
-    assert interval_row.count(expected) == len(sweep)
+    record = _sweep_record(labels, 0.25, 40)
+    for label in labels:
+        assert reporting._value(record, f"#unknown_fp_interval.{label}") == (
+            reporting.binomial_interval(10, 40)
+        )
+        # A plain metric key is split the same way, or a fractional SNR would be
+        # looked up as `2` and render PENDING beside a run that measured it.
+        assert reporting._value(record, f"unknown_false_positive_by_snr.{label}") == 0.25
+    assert reporting._value(record, "unknown_false_positive_by_snr.7") is None
 
 
 def test_the_count_row_surfaces_seeds_that_disagree_on_the_denominator():
@@ -660,3 +674,81 @@ def test_an_interval_is_refused_for_a_rate_that_is_not_a_count_over_its_denomina
     record = _sweep_record(["clean"], 0.3, 7)
     with pytest.raises(ValueError, match="whole number"):
         reporting.readme_tables([record], [None])
+
+
+# --- the rate's interval is a spread across seeds ------------------------------
+
+
+def _sweep_at(seed: int, rate: float) -> ResultRecord:
+    """One seed's sweep record at the clean condition. Invented test data."""
+    return _record(
+        "snr-sweep",
+        provenance=_provenance("snr-sweep", seeds=(seed,)),
+        metrics={
+            "accuracy_by_snr": {"clean": 0.9},
+            "unknown_false_positive_by_snr": {"clean": rate},
+            "unknown_clips_by_snr": {"clean": 400},
+        },
+    )
+
+
+def test_the_rate_interval_is_a_student_t_interval_across_the_seeds():
+    """It must describe the mean rate published beside it, not one seed's precision.
+
+    Three per-seed binomial intervals in one cell state how precisely each run
+    measured itself and say nothing about the number in the rate row.
+    """
+    rates = [0.10, 0.12, 0.14]
+    records = [_sweep_at(seed, rate) for seed, rate in enumerate(rates)]
+    table = reporting.readme_tables(records, [None])["snr_sweep"]
+    interval_row = next(line for line in table.splitlines() if "interval" in line)
+    expected = reporting._format_interval(reporting.confidence_interval(rates), 4)
+    assert expected in interval_row
+    # One interval, not one per seed.
+    assert "/" not in interval_row
+    for rate in rates:
+        assert reporting.format_cell(rate, 4) not in interval_row.split("|")[2]
+
+
+def test_the_seeds_are_never_pooled_into_one_binomial():
+    rates = [0.10, 0.12, 0.14]
+    records = [_sweep_at(seed, rate) for seed, rate in enumerate(rates)]
+    table = reporting.readme_tables(records, [None])["snr_sweep"]
+    interval_row = next(line for line in table.splitlines() if "interval" in line)
+    pooled = reporting._format_interval(reporting.binomial_interval(48, 1200), 4)
+    assert pooled not in interval_row
+
+
+# --- the sampling floor, rendered rather than typed ---------------------------
+
+
+def test_the_sampling_floor_note_is_derived_from_the_committed_records():
+    records = [_sweep_at(seed, rate) for seed, rate in enumerate((0.10, 0.12, 0.14))]
+    note = reporting.sampling_floor_note(records)
+    # The widest of the three seeds' floors, which is the one the note reports.
+    low, high = reporting.binomial_interval(56, 400)
+    assert f"±{(high - low) / 2 * 100:.2f}" in note
+    assert "400 `_unknown_` clips" in note
+    # 4 points of spread against a floor width of about 6.4: the floor still wins.
+    assert "4.00 points" in note
+    assert "0 of 1 conditions" in note
+
+
+def test_the_sampling_floor_note_counts_the_conditions_seed_spread_beats():
+    wide = [
+        _record(
+            "snr-sweep",
+            provenance=_provenance("snr-sweep", seeds=(seed,)),
+            metrics={
+                "accuracy_by_snr": {"clean": 0.9, "0": 0.8},
+                "unknown_false_positive_by_snr": {"clean": 0.10 + seed / 100, "0": rate},
+                "unknown_clips_by_snr": {"clean": 400, "0": 400},
+            },
+        )
+        for seed, rate in enumerate((0.20, 0.40, 0.60))
+    ]
+    assert "1 of 2 conditions" in reporting.sampling_floor_note(wide)
+
+
+def test_the_sampling_floor_note_says_pending_with_no_records():
+    assert PENDING in reporting.sampling_floor_note([])
