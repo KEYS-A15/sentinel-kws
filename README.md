@@ -30,8 +30,8 @@ its measurement duration and a confidence interval.
 | DS-CNN model | Implemented, tested |
 | Results-record schema (typed kinds, provenance, loader) | Implemented, tested |
 | Reporting (render-time aggregation, README tables) | Implemented, tested |
-| Training | Not started |
-| Evaluation (SNR sweep, held-out noise) | Not started |
+| Training (multi-seed, checkpointing, record emission) | Implemented, tested |
+| Evaluation (SNR sweep, held-out noise, whole-pool rejection pass) | Implemented, tested |
 | ONNX export and parity check | Not started |
 | Streaming daemon | Not started |
 | False-activation measurement | Not started |
