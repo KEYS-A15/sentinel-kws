@@ -404,3 +404,28 @@ def test_examples_serialise_for_a_results_record(built_splits, banks, data_confi
         "snr_db",
         "silence_gain",
     }
+
+
+# --- the rejection plan -------------------------------------------------------
+
+
+@pytest.mark.parametrize("snr_db", [None, 5.0])
+def test_the_rejection_plan_is_every_unknown_clip_in_the_split(built_splits, banks, snr_db):
+    plan = sampling.build_rejection_plan(built_splits, banks["test"], "test", snr_db=snr_db)
+    assert [e.clip_key for e in plan] == [
+        e.key for e in built_splits.unthinned_unknown("test")
+    ]
+    assert all(e.label_index == UNKNOWN_INDEX for e in plan)
+    assert all(e.snr_db == snr_db for e in plan)
+    names = {e.background_name for e in plan} - {None}
+    assert names <= set(banks["test"].names)
+    assert plan == sampling.build_rejection_plan(
+        built_splits, banks["test"], "test", snr_db=snr_db
+    )
+
+
+def test_the_rejection_plan_refuses_train_and_foreign_noise(built_splits, banks):
+    with pytest.raises(ValueError, match="build_train_epoch"):
+        sampling.build_rejection_plan(built_splits, banks["train"], "train")
+    with pytest.raises(ValueError, match="own partition"):
+        sampling.build_rejection_plan(built_splits, banks["train"], "test", snr_db=5.0)

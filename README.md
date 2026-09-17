@@ -59,11 +59,21 @@ is a sample size of two: this is a regression check, not a robustness headline â
 see `DATASET.md`. A headline number requires an external corpus (MUSAN / DEMAND /
 WHAM!) named in the results JSON.
 
+Accuracy is over the thinned twelve-class test set, the composition comparable to
+published Speech Commands numbers. The `_unknown_` false-positive rate is over every
+`_unknown_` clip in the test split, measured in a separate rejection pass: the
+thinned set is too small for the rate to separate a trend across conditions from
+sampling error. The rate is published with its denominator (`_unknown_ clips`) and
+a Wilson 95% interval derived from the two at render time. `_unknown_` predicted as
+`_silence_` is not a false positive; the trigger fires on neither.
+
 <!-- sentinel:report snr_sweep begin -->
 | SNR (dB) | clean | 20 | 15 | 10 | 5 | 0 | -5 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Accuracy | 0.9439 | 0.9266 | 0.9101 | 0.8946 | 0.8674 | 0.8143 | 0.7002 |
-| _unknown_ false-positive rate | 0.1302 | 0.1413 | 0.1634 | 0.1722 | 0.1678 | 0.2450 | 0.3201 |
+| Accuracy | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| _unknown_ false-positive rate | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| _unknown_ false-positive 95% interval | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| _unknown_ clips | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 <!-- sentinel:report snr_sweep end -->
 
 ### End-to-end streaming latency

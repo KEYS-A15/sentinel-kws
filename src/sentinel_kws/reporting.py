@@ -25,13 +25,14 @@ import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from statistics import NormalDist
 from statistics import mean as _mean
 from statistics import stdev as _stdev
 from typing import Any
 
 import numpy as np
 
-from sentinel_kws.results import ResultRecord, record_filename
+from sentinel_kws.results import ResultRecord, condition_label, record_filename
 from sentinel_kws.streaming import false_activations_per_hour, poisson_rate_interval
 
 #: What an unmeasured cell says in the README, and nothing else. Never an estimate,
@@ -85,6 +86,64 @@ def confidence_interval(
     return (centre - half, centre + half)
 
 
+def binomial_interval(
+    successes: int, trials: int, confidence: float = CONFIDENCE
+) -> tuple[float, float]:
+    """Wilson score interval on a proportion.
+
+    Wilson rather than the normal approximation, which gives a negative lower bound
+    for a rate near zero -- a model that almost never leaks is exactly where this
+    project wants to be. Wilson rather than Clopper-Pearson, which needs a beta
+    quantile this module cannot import.
+    """
+    if trials < 1 or not 0 <= successes <= trials:
+        raise ValueError(
+            f"a binomial interval needs 0 <= successes <= trials and trials >= 1, got "
+            f"{successes} of {trials}"
+        )
+    z = NormalDist().inv_cdf(0.5 + confidence / 2)
+    p = successes / trials
+    scale = 1 + z * z / trials
+    centre = (p + z * z / (2 * trials)) / scale
+    half = z * math.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / scale
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+#: Rate metrics that may only be published beside their denominator, by the metric
+#: holding it. A rate without its count is the same error as a false-activation rate
+#: without its duration: the reader cannot tell 3 of 23 from 300 of 2300.
+RATE_DENOMINATORS: dict[str, str] = {
+    "unknown_false_positive_by_snr": "unknown_clips_by_snr",
+}
+
+
+def _unknown_fp_interval(record: ResultRecord, condition: str) -> tuple[float, float] | None:
+    """Binomial interval on the `_unknown_` false-positive rate at one condition.
+
+    Derived from the stored rate and count, never stored itself. The successes are
+    recovered as rate x count and must come out integral; one that does not means
+    the rate was not measured over that count, and rendering an interval on it would
+    publish a precision nobody measured.
+    """
+    rate_metric = "unknown_false_positive_by_snr"
+    rate = record.metrics.get(rate_metric, {}).get(condition)
+    trials = record.metrics.get(RATE_DENOMINATORS[rate_metric], {}).get(condition)
+    if rate is None and trials is None:
+        return None
+    if rate is None or trials is None:
+        raise ValueError(
+            f"{record.task} at {condition!r} has a rate of {rate} over a count of "
+            f"{trials}; an interval needs both"
+        )
+    successes = float(rate) * int(trials)
+    if abs(successes - round(successes)) > 1e-6:
+        raise ValueError(
+            f"{record.task} at {condition!r}: a rate of {rate} is not a whole number of "
+            f"clips out of {trials}"
+        )
+    return binomial_interval(round(successes), int(trials))
+
+
 _PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
     "@source": record_filename,
     "@task": lambda r: r.task,
@@ -106,7 +165,11 @@ _PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
     "@config_hash": lambda r: r.provenance.config_hash[:12],
 }
 
-_DERIVED: dict[str, Callable[[ResultRecord], Any]] = {
+#: Derived values by name. A key may carry an argument after its first dot --
+#: `#unknown_fp_interval.5` calls the registered function with `"5"` -- so a
+#: per-condition value needs one entry here rather than one per configured condition,
+#: and a condition added to the config appears without touching this table.
+_DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
     "#audio_hours": lambda r: float(r.metrics["audio_seconds"]) / 3600.0,
@@ -116,16 +179,20 @@ _DERIVED: dict[str, Callable[[ResultRecord], Any]] = {
     "#rate_interval": lambda r: poisson_rate_interval(
         int(r.metrics["count"]), float(r.metrics["audio_seconds"]), CONFIDENCE
     ),
+    "#unknown_fp_interval": _unknown_fp_interval,
 }
 
 
 def _value(record: ResultRecord, key: str) -> Any:
     if key.startswith("@"):
         return _PROVENANCE[key](record)
+    # Split on the first dot only. A condition label is itself dotted at a fractional
+    # SNR (`2.5`), and splitting on every dot would look up `2` and render PENDING.
+    name, dotted, argument = key.partition(".")
     if key.startswith("#"):
-        return _DERIVED[key](record)
+        return _DERIVED[name](record, argument) if dotted else _DERIVED[name](record)
     target: Any = record.metrics
-    for part in key.split("."):
+    for part in (name, argument) if dotted else (name,):
         if not isinstance(target, Mapping) or part not in target:
             return None
         target = target[part]
@@ -167,7 +234,7 @@ class Column:
                 f"unknown provenance column {self.key!r}; known keys are "
                 f"{sorted(_PROVENANCE)}"
             )
-        if self.key.startswith("#") and self.key not in _DERIVED:
+        if self.key.startswith("#") and self.key.partition(".")[0] not in _DERIVED:
             raise ValueError(
                 f"unknown derived column {self.key!r}; known keys are {sorted(_DERIVED)}"
             )
@@ -291,6 +358,24 @@ def _cells(row: Row, columns: Sequence[Column], group: Sequence[ResultRecord]) -
     ]
 
 
+def _check_denominators(columns: Sequence[Column], rows: Sequence[Row]) -> None:
+    """Refuse a table that publishes a rate at some condition without its count there.
+
+    Per condition, not per metric: a count column at `clean` does not make a rate at
+    `5` checkable.
+    """
+    keys = {c.key for row in rows for c in (row.columns or tuple(columns))}
+    for key in sorted(keys):
+        metric, dotted, condition = key.partition(".")
+        count = RATE_DENOMINATORS.get(metric)
+        needed = f"{count}.{condition}" if dotted else count
+        if count is not None and needed not in keys:
+            raise ValueError(
+                f"table renders {key!r} without {needed!r}: a rate published without "
+                "its denominator cannot be checked"
+            )
+
+
 def markdown_table(
     columns: Sequence[Column],
     rows: Sequence[Row],
@@ -307,6 +392,7 @@ def markdown_table(
     All records sharing a task are aggregated, not deduplicated: three per-seed
     records become one row carrying a mean and an interval computed here, from them.
     """
+    _check_denominators(columns, rows)
     grouped = _by_task(records)
     header = [label_header, *(c.header for c in columns)]
     lines = [
@@ -399,39 +485,43 @@ FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
 )
 
 
-def _condition(snr: float | None) -> str:
-    """The metric-key segment naming one sweep condition."""
-    return "clean" if snr is None else f"{snr:g}"
-
-
 def snr_sweep_columns(
-    sweep: Sequence[float | None], metric: str = "accuracy_by_snr"
+    sweep: Sequence[float | None],
+    metric: str = "accuracy_by_snr",
+    precision: int | None = 4,
+    aggregate: str = "mean",
 ) -> tuple[Column, ...]:
     """Columns for one SNR-sweep metric, one per condition in the configured sweep.
 
     Built from `eval.snr_db_sweep` rather than written out, so adding a condition to
     the config adds a column instead of leaving a measured number with nowhere to
-    appear.
+    appear. Labels come from `condition_label`, the function that names the measured
+    keys, so a column cannot spell `-5` as `-5.0` and render PENDING beside a run
+    that measured it. `metric` may be a derived `#` key, which receives the label.
     """
     return tuple(
         Column(
-            header=_condition(snr),
-            key=f"{metric}.{_condition(snr)}",
-            precision=4,
-            aggregate="mean",
+            header=condition_label(snr),
+            key=f"{metric}.{condition_label(snr)}",
+            precision=precision,
+            aggregate=aggregate,
         )
         for snr in sweep
     )
 
 
 def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
-    """The two rows of the sweep table, each over its own metric.
+    """The rows of the sweep table.
 
     The false-positive row is not an extra: top-1 accuracy over a twelve-class set
     that is 90% command words barely moves when the model starts answering "yes" to
     unknown speech, and it is that behaviour, not top-1, that the deployed trigger
     exhibits. Published beside the accuracy it was measured with, so the two cannot
     be quoted from different runs.
+
+    The rate carries its interval and its denominator. The count is `unique`, not
+    averaged: every seed evaluates the same split, so seeds disagreeing on it is a
+    bug to show rather than a spread to average away.
     """
     return (
         Row(
@@ -443,6 +533,18 @@ def snr_sweep_rows(sweep: Sequence[float | None]) -> tuple[Row, ...]:
             label="_unknown_ false-positive rate",
             task=TASK_SNR_SWEEP,
             columns=snr_sweep_columns(sweep, "unknown_false_positive_by_snr"),
+        ),
+        Row(
+            label="_unknown_ false-positive 95% interval",
+            task=TASK_SNR_SWEEP,
+            columns=snr_sweep_columns(sweep, "#unknown_fp_interval", aggregate="interval"),
+        ),
+        Row(
+            label="_unknown_ clips",
+            task=TASK_SNR_SWEEP,
+            columns=snr_sweep_columns(
+                sweep, "unknown_clips_by_snr", precision=None, aggregate="unique"
+            ),
         ),
     )
 

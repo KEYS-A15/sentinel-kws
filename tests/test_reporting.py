@@ -39,6 +39,7 @@ KIND_METRICS: dict[str, dict] = {
     "snr-sweep": {
         "accuracy_by_snr": {"clean": 0.5, "0": 0.25},
         "unknown_false_positive_by_snr": {"clean": 0.05, "0": 0.2},
+        "unknown_clips_by_snr": {"clean": 20, "0": 20},
     },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
@@ -575,3 +576,87 @@ def test_the_committed_results_directory_holds_only_valid_records():
                 assert record.task
             return
     pytest.fail("no results/ directory found in the repository")
+
+
+# --- the rejection-pass rate, its count and its interval ----------------------
+
+
+def _sweep_record(labels, rate, clips) -> ResultRecord:
+    """A sweep record over `labels`. Values are invented test data."""
+    return _record(
+        "snr-sweep",
+        metrics={
+            "accuracy_by_snr": dict.fromkeys(labels, 0.5),
+            "unknown_false_positive_by_snr": dict.fromkeys(labels, rate),
+            "unknown_clips_by_snr": dict.fromkeys(labels, clips),
+        },
+    )
+
+
+def test_the_binomial_interval_narrows_as_the_denominator_grows():
+    """Same proportion, more clips: the reason the rejection pass exists."""
+    bounds = [reporting.binomial_interval(13 * k, 100 * k) for k in (1, 10, 100)]
+    widths = [high - low for low, high in bounds]
+    assert widths[0] > widths[1] > widths[2]
+    for low, high in bounds:
+        assert low < 0.13 < high
+
+
+def test_the_binomial_interval_stays_inside_zero_and_one():
+    assert reporting.binomial_interval(0, 50)[0] == 0.0
+    assert reporting.binomial_interval(50, 50)[1] == 1.0
+
+
+def test_a_rate_rendered_without_its_count_raises_rather_than_rendering_bare():
+    sweep = [None, 5]
+    rate = Row(
+        label="rate",
+        task="snr-sweep",
+        columns=reporting.snr_sweep_columns(sweep, "unknown_false_positive_by_snr"),
+    )
+    with pytest.raises(ValueError, match="without its denominator"):
+        reporting.markdown_table((), (rate,), [_sweep_record(["clean", "5"], 0.25, 40)])
+
+    # Per condition: a count at clean does not license a rate at 5 dB.
+    count_at_clean_only = Row(
+        label="count",
+        task="snr-sweep",
+        columns=reporting.snr_sweep_columns([None], "unknown_clips_by_snr"),
+    )
+    with pytest.raises(ValueError, match="unknown_clips_by_snr.5"):
+        reporting.markdown_table((), (rate, count_at_clean_only), [])
+
+
+def test_a_dotted_derived_key_resolves_against_the_label_condition_label_produces():
+    """-5.0 must be looked up as `-5`, and 2.5 as `2.5` rather than as `2`."""
+    sweep = [None, -5.0, 2.5]
+    labels = [results.condition_label(snr) for snr in sweep]
+    assert labels == ["clean", "-5", "2.5"]
+    table = reporting.readme_tables([_sweep_record(labels, 0.25, 40)], sweep)["snr_sweep"]
+    assert PENDING not in table
+    expected = reporting._format_interval(reporting.binomial_interval(10, 40), 4)
+    interval_row = next(line for line in table.splitlines() if "interval" in line)
+    assert interval_row.count(expected) == len(sweep)
+
+
+def test_the_count_row_surfaces_seeds_that_disagree_on_the_denominator():
+    """One split, one pool: two counts is a bug to show, never a mean to take."""
+    first = _sweep_record(["clean"], 0.25, 40)
+    second = _record(
+        "snr-sweep",
+        provenance=_provenance("snr-sweep", seeds=(1,)),
+        metrics={
+            "accuracy_by_snr": {"clean": 0.5},
+            "unknown_false_positive_by_snr": {"clean": 0.25},
+            "unknown_clips_by_snr": {"clean": 44},
+        },
+    )
+    table = reporting.readme_tables([first, second], [None])["snr_sweep"]
+    count_row = next(line for line in table.splitlines() if "clips" in line)
+    assert "40 / 44" in count_row
+
+
+def test_an_interval_is_refused_for_a_rate_that_is_not_a_count_over_its_denominator():
+    record = _sweep_record(["clean"], 0.3, 7)
+    with pytest.raises(ValueError, match="whole number"):
+        reporting.readme_tables([record], [None])

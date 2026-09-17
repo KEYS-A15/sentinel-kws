@@ -38,6 +38,7 @@ KIND_METRICS: dict[str, dict] = {
     "snr-sweep": {
         "accuracy_by_snr": {"clean": 0.5, "0": 0.25},
         "unknown_false_positive_by_snr": {"clean": 0.05, "0": 0.2},
+        "unknown_clips_by_snr": {"clean": 20, "0": 20},
     },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
@@ -231,6 +232,7 @@ def test_a_misspelled_sweep_condition_is_refused():
             metrics={
                 "accuracy_by_snr": {"clean": 0.5, "snr_o": 0.25},
                 "unknown_false_positive_by_snr": {"clean": 0.1},
+                "unknown_clips_by_snr": {"clean": 10},
             },
         )
 
@@ -241,6 +243,7 @@ def test_sweep_conditions_accept_clean_and_numbers():
         metrics={
             "accuracy_by_snr": {"clean": 0.5, "20": 0.4, "-5": 0.1},
             "unknown_false_positive_by_snr": {"clean": 0.02, "20": 0.05, "-5": 0.3},
+            "unknown_clips_by_snr": {"clean": 100, "20": 100, "-5": 100},
         },
     )
     assert set(record.metrics["accuracy_by_snr"]) == {"clean", "20", "-5"}
@@ -253,6 +256,7 @@ def test_a_variable_metric_must_be_a_non_empty_mapping():
             metrics={
                 "accuracy_by_snr": 0.5,
                 "unknown_false_positive_by_snr": {"clean": 0.1},
+                "unknown_clips_by_snr": {"clean": 10},
             },
         )
 
@@ -625,3 +629,47 @@ def test_utc_timestamp_is_iso_and_utc():
     parsed = datetime.fromisoformat(results.utc_timestamp())
     assert parsed.utcoffset() is not None
     assert parsed.utcoffset().total_seconds() == 0
+
+
+# --- grouped condition keys ---------------------------------------------------
+
+
+def test_grouped_sweep_metrics_with_mismatched_conditions_are_refused_at_construction():
+    """A rate at 5 dB with no count at 5 dB must fail when written, not when rendered."""
+    with pytest.raises(ValueError, match="share condition keys"):
+        _record(
+            "snr-sweep",
+            metrics={
+                "accuracy_by_snr": {"clean": 0.5, "5": 0.4},
+                "unknown_false_positive_by_snr": {"clean": 0.1, "5": 0.2},
+                "unknown_clips_by_snr": {"clean": 10},
+            },
+        )
+
+
+def test_a_condition_group_must_name_declared_variable_metrics():
+    with pytest.raises(ValueError, match="not declared"):
+        results.RecordKind(
+            name="invented",
+            variable_metrics=frozenset({"a_by_snr", "b_by_snr"}),
+            condition_groups=(frozenset({"a_by_snr", "c_by_snr"}),),
+        )
+
+
+def test_the_sweep_kind_groups_the_rate_with_its_count():
+    assert any(
+        {"unknown_false_positive_by_snr", "unknown_clips_by_snr"} <= group
+        for group in results.KIND_SNR_SWEEP.condition_groups
+    )
+
+
+def test_load_records_ignores_records_in_subdirectories(tmp_path):
+    """results/superseded/ holds history that backs no claim; it must never render.
+
+    The stale file is not even valid JSON for a record: a recursive loader would
+    raise on it, and a lenient one would render it.
+    """
+    results.write_record(_accuracy_at(0, 0.9), tmp_path)
+    results.write_record(_accuracy_at(1, 0.9), tmp_path / "superseded")
+    (tmp_path / "superseded" / "stale.json").write_text("{}", encoding="utf-8")
+    assert [r.provenance.seed for r in results.load_records(tmp_path)] == [0]

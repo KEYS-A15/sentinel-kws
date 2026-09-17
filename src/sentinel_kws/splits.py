@@ -130,6 +130,18 @@ class DatasetSplits:
         """
         return tuple(e for e in self.clips[split] if e.label == UNKNOWN_LABEL)
 
+    def unthinned_unknown(self, split: str) -> tuple[ClipEntry, ...]:
+        """Every _unknown_ clip the split owns, including the ones thinning dropped.
+
+        For the rejection pass, which measures the false-positive rate over the whole
+        pool: the thinned set's few hundred clips cannot resolve a trend across SNR
+        conditions. Read-only by construction -- it reads `dropped_unknown` and
+        leaves `clips` alone, so the twelve-class composition the accuracy records
+        were measured on does not move. Sorted by key, like every manifest list.
+        """
+        pool = (*self.unknown_pool(split), *self.dropped_unknown.get(split, ()))
+        return tuple(sorted(pool, key=lambda e: e.key))
+
     def targets(self, split: str) -> tuple[ClipEntry, ...]:
         """Every target-word clip in a split."""
         return tuple(e for e in self.clips[split] if e.label != UNKNOWN_LABEL)

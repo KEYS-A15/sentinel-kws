@@ -68,6 +68,21 @@ def sweep(evaluator, smoke_config, built_splits):
     )
 
 
+@pytest.fixture(scope="module")
+def rejection(evaluator, smoke_config, built_splits):
+    model, front_end, cache, backgrounds = evaluator
+    return snr_sweep(
+        model,
+        front_end,
+        smoke_config,
+        built_splits,
+        cache,
+        backgrounds,
+        split="test",
+        rejection=True,
+    )
+
+
 # --- the confusion matrix accounts for the split ------------------------------
 
 
@@ -230,10 +245,10 @@ def test_evaluating_a_split_against_another_splits_noise_is_refused(
 # --- the shape the record consumes --------------------------------------------
 
 
-def test_sweep_metrics_keys_match_the_columns_reporting_builds(sweep, smoke_config):
+def test_sweep_metrics_keys_match_the_columns_reporting_builds(sweep, rejection, smoke_config):
     """A measured condition whose key does not match its column renders as PENDING,
     which reads as unmeasured when the measurement did run."""
-    metrics = sweep_metrics(sweep)
+    metrics = sweep_metrics(sweep, rejection)
     for metric, conditions in metrics.items():
         columns = reporting.snr_sweep_columns(smoke_config.eval.snr_db_sweep, metric)
         keys = {c.key for c in columns}
@@ -241,17 +256,55 @@ def test_sweep_metrics_keys_match_the_columns_reporting_builds(sweep, smoke_conf
             assert f"{metric}.{condition}" in keys
 
 
-def test_sweep_metrics_carries_exactly_the_kinds_declared_metrics(sweep):
+def test_sweep_metrics_carries_exactly_the_kinds_declared_metrics(sweep, rejection):
     from sentinel_kws import results
 
-    results.KIND_SNR_SWEEP.validate_metrics(sweep_metrics(sweep))
+    results.KIND_SNR_SWEEP.validate_metrics(sweep_metrics(sweep, rejection))
 
 
-def test_sweep_metrics_pairs_each_accuracy_with_its_own_false_positive_rate(sweep):
-    metrics = sweep_metrics(sweep)
-    assert set(metrics["unknown_false_positive_by_snr"]) <= set(metrics["accuracy_by_snr"])
+def test_sweep_metrics_takes_top1_from_the_thinned_pass_and_the_rate_from_the_pool(
+    sweep, rejection
+):
+    metrics = sweep_metrics(sweep, rejection)
+    assert (
+        set(metrics["accuracy_by_snr"])
+        == set(metrics["unknown_false_positive_by_snr"])
+        == set(metrics["unknown_clips_by_snr"])
+    )
     for condition, accuracy in metrics["accuracy_by_snr"].items():
         assert accuracy == pytest.approx(sweep[condition].top1)
+        assert metrics["unknown_false_positive_by_snr"][condition] == pytest.approx(
+            rejection[condition].unknown_false_positive_rate
+        )
+        assert metrics["unknown_clips_by_snr"][condition] == rejection[condition].examples
+
+
+def test_sweep_metrics_refuses_sweeps_over_different_conditions(sweep, rejection):
+    partial = dict(list(rejection.items())[:-1])
+    with pytest.raises(ValueError, match="rejection sweep ran"):
+        sweep_metrics(sweep, partial)
+
+
+# --- the rejection pass -------------------------------------------------------
+
+
+def test_the_rejection_pass_covers_every_configured_condition(
+    rejection, smoke_config, built_splits
+):
+    """Every condition, and at each one every _unknown_ clip in the split."""
+    pool = len(built_splits.unthinned_unknown("test"))
+    assert pool > len(built_splits.unknown_pool("test"))
+    assert list(rejection) == [condition_label(s) for s in smoke_config.eval.snr_db_sweep]
+    for snr in smoke_config.eval.snr_db_sweep:
+        entry = rejection[condition_label(snr)]
+        assert entry.snr_db == snr
+        assert entry.examples == entry.unknown_examples == pool
+
+
+def test_evaluate_and_the_schema_share_one_condition_label():
+    from sentinel_kws import results
+
+    assert condition_label is results.condition_label
 
 
 def test_the_clean_condition_is_named_clean_not_none():

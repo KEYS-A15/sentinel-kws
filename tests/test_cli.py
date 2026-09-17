@@ -182,6 +182,7 @@ def test_the_sweep_record_has_one_entry_per_configured_condition(
     expected = {condition_label(snr) for snr in smoke_config.eval.snr_db_sweep}
     assert set(record.metrics["accuracy_by_snr"]) == expected
     assert set(record.metrics["unknown_false_positive_by_snr"]) == expected
+    assert set(record.metrics["unknown_clips_by_snr"]) == expected
 
 
 def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
