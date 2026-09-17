@@ -1,0 +1,132 @@
+{
+  "duration_seconds": 37.449036700010765,
+  "kind": "snr-sweep",
+  "metrics": {
+    "accuracy_by_snr": {
+      "-5": 0.6801192842942346,
+      "0": 0.7986083499005964,
+      "10": 0.899403578528827,
+      "15": 0.9157057654075547,
+      "20": 0.9296222664015904,
+      "5": 0.8606361829025845,
+      "clean": 0.9475149105367793
+    },
+    "unknown_clips_by_snr": {
+      "-5": 6931,
+      "0": 6931,
+      "10": 6931,
+      "15": 6931,
+      "20": 6931,
+      "5": 6931,
+      "clean": 6931
+    },
+    "unknown_false_positive_by_snr": {
+      "-5": 0.39878805367190884,
+      "0": 0.29101139806665705,
+      "10": 0.1852546530082239,
+      "15": 0.15827441927571778,
+      "20": 0.15336892223344395,
+      "5": 0.2204588082527774,
+      "clean": 0.15827441927571778
+    }
+  },
+  "notes": "test split, checkpoint epoch 24",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "34d3fb7b4688771c415fc36ea72d77abfd97ecfead9f1375fae7e95bc26a8d3e",
+    "device": {
+      "backend": "pytorch-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "eb94f774a9076616fbe8b4a48192b194e92f5492",
+    "git_dirty": false,
+    "input_hash": "82f7f969a6692206d0829d37c8590b51193b8f2efe0fa47205fae7ca9644e01d",
+    "runtime": {
+      "backend_version": "2.14.0+cpu",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      2
+    ],
+    "timestamp": "2026-09-17T20:05:03+00:00"
+  },
+  "schema_version": 3,
+  "task": "snr-sweep"
+}
