@@ -247,3 +247,27 @@ def test_the_written_json_is_readable_without_this_package(trained):
     )
     assert payload["kind"] == "accuracy"
     assert payload["provenance"]["config"]["model"]["name"] == "dscnn"
+
+
+def test_data_cache_verify_reports_an_unbound_cache_rather_than_passing_it(
+    smoke_config_path, smoke_cache_dir, capsys
+):
+    """A cache built with no archive present cannot say where its clips came from.
+
+    That is reported, not glossed: the smoke cache is exactly the case a real cache
+    built before the digest fields existed is in.
+    """
+    capsys.readouterr()
+    code = cli.main(
+        [
+            "data",
+            "cache",
+            "--config",
+            str(smoke_config_path),
+            "--cache-dir",
+            str(smoke_cache_dir),
+            "--verify",
+        ]
+    )
+    assert code == 1
+    assert "does not record which archive" in capsys.readouterr().err

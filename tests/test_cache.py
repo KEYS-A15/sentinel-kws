@@ -346,3 +346,136 @@ def test_a_missing_background_file_raises(tmp_path, built_splits, data_config):
     (directory / cache_module.BACKGROUND_DIRNAME / f"{stem}.npy").unlink()
     with pytest.raises(FileNotFoundError, match="missing from the cache"):
         cache_module.BackgroundBank.open(directory, built_splits, "val")
+
+
+# --- which archive, and whether the bytes moved -----------------------------------
+
+
+@pytest.fixture
+def archive(tmp_path, monkeypatch) -> Path:
+    """A stand-in archive, with the expected digest pointed at it.
+
+    The real 2.3 GB tarball is not available to the test suite, and the property
+    under test is the check, not the digest of any particular file.
+    """
+    path = tmp_path / "speech_commands_v0.02.tar.gz"
+    path.write_bytes(b"not really a tarball, but it hashes like a file")
+    monkeypatch.setattr(
+        cache_module, "EXPECTED_ARCHIVE_SHA256", cache_module.file_sha256(path)
+    )
+    return path
+
+
+def _build(directory, built_splits, data_config, **kwargs):
+    return cache_module.build_cache(
+        built_splits,
+        directory,
+        data_config.sample_rate,
+        data_config.clip_samples,
+        **kwargs,
+    )
+
+
+def test_a_matching_archive_is_recorded_as_the_source(
+    tmp_path, built_splits, data_config, archive
+):
+    index = _build(tmp_path / "c", built_splits, data_config, archive=archive)
+    assert index.source_archive_origin == cache_module.ARCHIVE_VERIFIED
+    assert index.source_archive_sha256 == cache_module.file_sha256(archive)
+
+
+def test_a_cache_built_from_the_wrong_archive_is_refused(
+    tmp_path, built_splits, data_config, archive
+):
+    """The tampering this field exists to catch: same filename, different dataset."""
+    other = tmp_path / "speech_commands_v0.02.tar.gz.other"
+    other.write_bytes(b"a different download wearing the same name")
+    with pytest.raises(ValueError, match="built against"):
+        _build(tmp_path / "wrong", built_splits, data_config, archive=other)
+
+
+def test_an_absent_archive_is_recorded_as_unverified_not_left_absent(
+    tmp_path, built_splits, data_config
+):
+    """Unknown must be written down; a missing field reads as an oversight."""
+    directory = tmp_path / "noarchive"
+    index = _build(directory, built_splits, data_config, archive=tmp_path / "gone")
+    assert index.source_archive_origin == cache_module.ARCHIVE_UNVERIFIED
+    assert index.source_archive_sha256 is None
+    payload = json.loads(
+        (directory / cache_module.INDEX_FILENAME).read_text(encoding="utf-8")
+    )
+    assert payload["source_archive_origin"] == cache_module.ARCHIVE_UNVERIFIED
+    assert payload["source_archive_sha256"] is None
+
+
+def test_the_byte_digest_is_written_at_build_and_verifies(
+    tmp_path, built_splits, data_config, archive
+):
+    directory = tmp_path / "bytes"
+    index = _build(directory, built_splits, data_config, archive=archive)
+    assert index.stored_bytes_sha256 == cache_module.stored_bytes_sha256(directory)
+    assert cache_module.verify_cache(directory, archive=archive) == ()
+
+
+def test_a_modified_stored_clip_is_caught_by_verify(
+    tmp_path, built_splits, data_config, archive
+):
+    """The tampering this field exists to catch: the bytes moved after the build."""
+    directory = tmp_path / "corrupt"
+    _build(directory, built_splits, data_config, archive=archive)
+    stored = np.load(directory / cache_module.WAVEFORM_FILENAME, mmap_mode="r+")
+    stored[0, 0] = int(stored[0, 0]) + 1
+    stored.flush()
+    del stored
+    problems = cache_module.verify_cache(directory, archive=archive)
+    assert any("no longer match the digest" in problem for problem in problems)
+
+
+def test_a_corrupt_cache_still_opens_because_open_never_verifies(
+    tmp_path, built_splits, data_config, archive
+):
+    """Hashing 3 GiB on every train and eval would tax every job to ask a settled
+    question; --verify asks it deliberately."""
+    directory = tmp_path / "opens"
+    _build(directory, built_splits, data_config, archive=archive)
+    stored = np.load(directory / cache_module.WAVEFORM_FILENAME, mmap_mode="r+")
+    stored[0, 0] = int(stored[0, 0]) + 1
+    stored.flush()
+    del stored
+    opened = cache_module.WaveformCache.open(
+        directory, built_splits, data_config.sample_rate, data_config.clip_samples
+    )
+    assert len(opened) == len(built_splits.all_entries())
+
+
+def test_an_index_from_before_the_digest_fields_loads_as_unverified(
+    tmp_path, built_splits, data_config, archive
+):
+    """An older cache is usable and says plainly that it cannot name its source."""
+    directory = tmp_path / "legacy"
+    _build(directory, built_splits, data_config, archive=archive)
+    path = directory / cache_module.INDEX_FILENAME
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    for field in ("source_archive_sha256", "source_archive_origin", "stored_bytes_sha256"):
+        payload.pop(field)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    index = cache_module.read_index(directory)
+    assert index.source_archive_origin == cache_module.ARCHIVE_UNVERIFIED
+    assert index.source_archive_sha256 is None
+    assert index.stored_bytes_sha256 is None
+    # Still openable: a rebuild is the price of the fields, not of using the cache.
+    cache_module.WaveformCache.open(
+        directory, built_splits, data_config.sample_rate, data_config.clip_samples
+    )
+    problems = cache_module.verify_cache(directory)
+    assert any("does not record which archive" in problem for problem in problems)
+    assert any("no byte digest" in problem for problem in problems)
+
+
+def test_the_two_digests_are_not_interchangeable(tmp_path, built_splits, data_config, archive):
+    """One says where the clips came from, the other that they have not moved."""
+    directory = tmp_path / "distinct"
+    index = _build(directory, built_splits, data_config, archive=archive)
+    assert index.source_archive_sha256 != index.stored_bytes_sha256

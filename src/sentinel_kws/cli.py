@@ -83,10 +83,23 @@ def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Pa
 
 
 def _cmd_data_cache(args: argparse.Namespace) -> int:
-    from sentinel_kws.data.cache import build_cache
+    from sentinel_kws.data.cache import build_cache, verify_cache
 
     config = load_config(args.config)
     splits = _splits_for(config)
+
+    if args.verify:
+        # Deliberate and off the hot path: this reads every stored byte, which is
+        # why no `train` or `eval` run pays for it.
+        from sentinel_kws.data.cache import default_archive_path
+
+        problems = verify_cache(args.cache_dir, archive=default_archive_path(splits))
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        if problems:
+            return 1
+        print(f"cache at {args.cache_dir} matches the digests written at build time")
+        return 0
     for name, summary in summarize(splits).items():
         print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")
 
@@ -435,6 +448,12 @@ def build_parser() -> argparse.ArgumentParser:
     cache = data_sub.add_parser("cache", help="decode the corpus into the waveform cache")
     _add_common(cache)
     cache.add_argument("--force", action="store_true", help="rebuild an existing cache")
+    cache.add_argument(
+        "--verify",
+        action="store_true",
+        help="decode nothing; re-read the stored clips and check them against the "
+        "digests in the index. Never run on open: it reads the whole cache.",
+    )
     cache.set_defaults(handler=_cmd_data_cache)
 
     train = subparsers.add_parser("train", help="train one seed and record its accuracy")

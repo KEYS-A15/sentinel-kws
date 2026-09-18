@@ -21,6 +21,18 @@ Decisions this file makes, and what each guards against:
 - **A cache that does not cover the current splits is refused, not patched.**
   Serving a clip the manifest did not ask for -- or silently skipping one it did
   -- makes the evaluation set something other than what the results JSON claims.
+- **Two digests, and they answer different questions.**
+  `source_archive_sha256` says *which archive these clips were decoded from*: it
+  is checked against :data:`EXPECTED_ARCHIVE_SHA256` at build time, so a cache
+  built from some other download of "Speech Commands" is refused rather than
+  served. `stored_bytes_sha256` says only *that the stored bytes have not moved
+  since the build*: it is corruption detection, and it would be equally valid on a
+  cache decoded from the wrong archive. Neither substitutes for the other, and
+  the field names are deliberately not interchangeable.
+- **The byte digest is never verified on open.** Hashing three gigabytes on every
+  `sentinel train` and `sentinel eval` would be a visible tax on every job to
+  answer a question that is almost always "yes". `sentinel data cache --verify`
+  asks it deliberately.
 
 numpy and the standard library only: the cache builder and the on-device reader
 share this code, and a torch import here would be dead weight on both.
@@ -28,6 +40,7 @@ share this code, and a torch import here would be dead weight on both.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -46,7 +59,31 @@ from sentinel_kws.splits import (
 )
 
 #: Bumped when the on-disk layout changes in a way older caches cannot satisfy.
+#:
+#: Deliberately not bumped when the digest fields were added. An index written
+#: before them is still a usable cache; it simply cannot say where it came from, and
+#: it loads as `unverified` with no byte digest rather than being refused. Forcing a
+#: multi-gigabyte rebuild to acquire a field would have been a worse answer than
+#: saying plainly that the field is missing.
 CACHE_FORMAT_VERSION = 1
+
+#: SHA-256 of the Speech Commands v0.02 archive this project is built against, as
+#: recorded in `DATASET.md`. A build checks the archive against it and refuses a
+#: mismatch: an archive that is not this one changes what every reported number was
+#: measured on, and "speech_commands_v0.02.tar.gz" is a filename, not an identity.
+EXPECTED_ARCHIVE_SHA256 = "af14739ee7dc311471de98f5f9d2c9191b18aedfe957f4a6ff791c709868ff58"
+
+#: What `source_archive_origin` may say. `verified` means the archive was present at
+#: build time and matched :data:`EXPECTED_ARCHIVE_SHA256`. `unverified` means it was
+#: not there to check -- the clips may be from the right archive or not, and this
+#: index cannot tell you which. The value is always written, because an absent field
+#: reads as "nobody thought about it" rather than as "unknown".
+ARCHIVE_VERIFIED = "verified"
+ARCHIVE_UNVERIFIED = "unverified"
+
+#: Rows hashed per update when digesting the stored clips. A whole 3 GiB array does
+#: not want to be one `tobytes()`.
+_DIGEST_CHUNK_ROWS = 512
 
 WAVEFORM_FILENAME = "waveforms.npy"
 INDEX_FILENAME = "index.json"
@@ -66,6 +103,13 @@ class CacheIndex:
     clip_samples: int
     keys: tuple[str, ...]
     background: dict[str, int]
+    #: Which archive the clips were decoded from, when it could be checked.
+    source_archive_sha256: str | None = None
+    #: Whether that check happened. See :data:`ARCHIVE_VERIFIED`.
+    source_archive_origin: str = ARCHIVE_UNVERIFIED
+    #: That the stored bytes have not changed since the build. Says nothing about
+    #: where they came from.
+    stored_bytes_sha256: str | None = None
 
     def __repr__(self) -> str:
         """Counts and hashes, never the key list.
@@ -81,7 +125,8 @@ class CacheIndex:
             f"CacheIndex(version={self.version}, clips={len(self.keys)}, "
             f"background={len(self.background)}, sample_rate={self.sample_rate}, "
             f"clip_samples={self.clip_samples}, cache_hash={self.cache_hash[:12]!r}, "
-            f"manifest_hash={self.manifest_hash[:12]!r})"
+            f"manifest_hash={self.manifest_hash[:12]!r}, "
+            f"source_archive_origin={self.source_archive_origin!r})"
         )
 
     def row_of(self) -> dict[str, int]:
@@ -96,6 +141,9 @@ class CacheIndex:
             "clip_samples": self.clip_samples,
             "keys": list(self.keys),
             "background": dict(self.background),
+            "source_archive_sha256": self.source_archive_sha256,
+            "source_archive_origin": self.source_archive_origin,
+            "stored_bytes_sha256": self.stored_bytes_sha256,
         }
 
     @classmethod
@@ -122,7 +170,75 @@ class CacheIndex:
             clip_samples=int(payload["clip_samples"]),
             keys=tuple(payload["keys"]),
             background={str(k): int(v) for k, v in payload["background"].items()},
+            # Absent in an index written before these fields. Such a cache is
+            # readable and its origin is genuinely unknown, which is what it then
+            # says -- rather than being refused, or silently reading as verified.
+            source_archive_sha256=(
+                str(payload["source_archive_sha256"])
+                if payload.get("source_archive_sha256")
+                else None
+            ),
+            source_archive_origin=str(
+                payload.get("source_archive_origin", ARCHIVE_UNVERIFIED)
+            ),
+            stored_bytes_sha256=(
+                str(payload["stored_bytes_sha256"])
+                if payload.get("stored_bytes_sha256")
+                else None
+            ),
         )
+
+
+def file_sha256(path: Path | str, chunk_bytes: int = 8 << 20) -> str:
+    """SHA-256 of a file, read in chunks. For the archive, which is gigabytes."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_bytes), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def stored_bytes_sha256(cache_dir: Path | str) -> str:
+    """SHA-256 of the stored clips, in index order.
+
+    Corruption detection and nothing more: it attests that the bytes are the bytes
+    the build wrote, not that the build decoded the right archive. See
+    :data:`EXPECTED_ARCHIVE_SHA256` for the question this one does not answer.
+    """
+    array = np.load(_waveform_path(Path(cache_dir)), mmap_mode="r")
+    digest = hashlib.sha256()
+    for start in range(0, len(array), _DIGEST_CHUNK_ROWS):
+        chunk = array[start : start + _DIGEST_CHUNK_ROWS]
+        digest.update(np.ascontiguousarray(chunk).tobytes())
+    return digest.hexdigest()
+
+
+def default_archive_path(splits: DatasetSplits) -> Path:
+    """Where the archive is expected to sit: beside the extracted tree it produced."""
+    root = Path(splits.root)
+    return root.with_name(root.name + ".tar.gz")
+
+
+def _archive_identity(archive: Path | None) -> tuple[str | None, str]:
+    """`(digest, origin)` for the archive a build decoded, refusing a wrong one.
+
+    A mismatch raises rather than being recorded: every number this project reports
+    is measured on these clips, and a cache built from a different download is a
+    different dataset wearing the same filenames. An absent archive is not an error
+    -- a cache built on a machine where the tarball was deleted is still usable --
+    but it is recorded as unverified rather than left to look checked.
+    """
+    if archive is None or not Path(archive).is_file():
+        return (None, ARCHIVE_UNVERIFIED)
+    digest = file_sha256(archive)
+    if digest != EXPECTED_ARCHIVE_SHA256:
+        raise ValueError(
+            f"archive {archive} hashes to {digest}, but this project is built against "
+            f"{EXPECTED_ARCHIVE_SHA256} (see DATASET.md). Building from it would change "
+            "what every reported number was measured on, with nothing in the cache to "
+            "show that it had."
+        )
+    return (digest, ARCHIVE_VERIFIED)
 
 
 def _index_path(cache_dir: Path) -> Path:
@@ -168,11 +284,18 @@ def build_cache(
     clip_samples: int,
     force: bool = False,
     progress: Callable[[int, int], None] | None = None,
+    archive: Path | str | None = None,
 ) -> CacheIndex:
     """Decode the manifest into `cache_dir`. Idempotent.
 
     Returns immediately when a completed cache already covers these splits, so
     the call can sit unconditionally at the top of every job.
+
+    `archive` is the tarball the extracted tree came from, defaulting to the one
+    beside it. It is hashed and checked against :data:`EXPECTED_ARCHIVE_SHA256`, and
+    the result is recorded in the index: this is the only moment the binding between
+    a cache and its source archive can be established, which is why a digest added
+    to an existing cache afterwards would attest to nothing but itself.
     """
     directory = Path(cache_dir)
     expected_hash = cache_hash(splits, sample_rate, clip_samples)
@@ -186,6 +309,9 @@ def build_cache(
             and _waveform_path(directory).is_file()
         ):
             return existing
+
+    archive_path = default_archive_path(splits) if archive is None else Path(archive)
+    archive_digest, archive_origin = _archive_identity(archive_path)
 
     entries = splits.all_entries()
     directory.mkdir(parents=True, exist_ok=True)
@@ -201,12 +327,19 @@ def build_cache(
         dtype=STORED_DTYPE,
         shape=(len(entries), clip_samples),
     )
+    stored_digest = hashlib.sha256()
     try:
         for row, entry in enumerate(entries):
             memmap[row] = load_clip(entry, sample_rate, clip_samples)
             if progress is not None:
                 progress(row + 1, len(entries))
         memmap.flush()
+        # Hashed from the written array in index order, in the same chunks
+        # `stored_bytes_sha256` reads later, so the two agree by construction.
+        for start in range(0, len(entries), _DIGEST_CHUNK_ROWS):
+            stored_digest.update(
+                np.ascontiguousarray(memmap[start : start + _DIGEST_CHUNK_ROWS]).tobytes()
+            )
     finally:
         del memmap
 
@@ -231,11 +364,64 @@ def build_cache(
         clip_samples=clip_samples,
         keys=tuple(entry.key for entry in entries),
         background=background_lengths,
+        source_archive_sha256=archive_digest,
+        source_archive_origin=archive_origin,
+        stored_bytes_sha256=stored_digest.hexdigest(),
     )
     _index_path(directory).write_text(
         json.dumps(index.to_dict(), indent=2, sort_keys=True), encoding="utf-8"
     )
     return index
+
+
+def verify_cache(cache_dir: Path | str, archive: Path | str | None = None) -> tuple[str, ...]:
+    """Check a built cache, deliberately and off the hot path. Empty means it agrees.
+
+    Two independent questions, reported separately because a reader must not take
+    one for the other:
+
+    - **Where did it come from?** Answered only if the index recorded a verified
+      archive at build time. An index that says `unverified` cannot be upgraded by
+      hashing an archive now: that would attest to the tarball sitting here today,
+      not to the one the clips were decoded from.
+    - **Have the bytes moved?** Answered by re-reading the stored clips. A cache
+      with no recorded byte digest cannot answer it at all, which is reported rather
+      than passed over.
+
+    Never called from `WaveformCache.open`: this reads every stored byte.
+    """
+    directory = Path(cache_dir)
+    index = read_index(directory)
+    if index is None:
+        return (f"no completed waveform cache at {directory}",)
+
+    problems: list[str] = []
+    if index.source_archive_origin != ARCHIVE_VERIFIED:
+        problems.append(
+            f"cache at {directory} does not record which archive it was built from "
+            f"(source_archive_origin={index.source_archive_origin!r}); only a rebuild "
+            "can establish that, since hashing an archive now would describe today's "
+            "file rather than the build's input"
+        )
+    elif archive is not None and Path(archive).is_file():
+        present = file_sha256(archive)
+        if present != index.source_archive_sha256:
+            problems.append(
+                f"archive {archive} hashes to {present}, but this cache was built from "
+                f"{index.source_archive_sha256}"
+            )
+
+    if index.stored_bytes_sha256 is None:
+        problems.append(
+            f"cache at {directory} records no byte digest, so corruption cannot be "
+            "detected; a rebuild records one"
+        )
+    elif stored_bytes_sha256(directory) != index.stored_bytes_sha256:
+        problems.append(
+            f"the stored clips in {directory} no longer match the digest written at "
+            "build time: the cache has been modified or corrupted since"
+        )
+    return tuple(problems)
 
 
 class WaveformCache:
