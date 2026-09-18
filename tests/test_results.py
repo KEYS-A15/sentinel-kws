@@ -673,3 +673,51 @@ def test_load_records_ignores_records_in_subdirectories(tmp_path):
     results.write_record(_accuracy_at(1, 0.9), tmp_path / "superseded")
     (tmp_path / "superseded" / "stale.json").write_text("{}", encoding="utf-8")
     assert [r.provenance.seed for r in results.load_records(tmp_path)] == [0]
+
+
+# --- the results directory a run actually writes to -------------------------------
+
+
+def test_a_non_default_results_dir_is_the_directory_the_dirty_check_consults(repo):
+    """`--results-dir out` must exclude `out`, not `results`."""
+    _untracked(repo / "out" / "accuracy_seed0.json")
+    assert results.git_tree_is_dirty(repo) is True
+    excluded = results.repo_relative_results_dir(repo / "out", repo)
+    assert excluded == Path("out")
+    assert results.git_tree_is_dirty(repo, exclude=excluded) is False
+
+
+def test_a_results_dir_outside_the_repository_excludes_nothing(repo, tmp_path_factory):
+    """Nothing written outside the tree can appear in `git status`.
+
+    Excluding some unrelated path instead would quietly narrow the check.
+    """
+    outside = tmp_path_factory.mktemp("elsewhere")
+    assert results.repo_relative_results_dir(outside, repo) is None
+    assert results.git_tree_is_dirty(repo, exclude=None) is False
+    _untracked(repo / "augment.py")
+    assert results.git_tree_is_dirty(repo, exclude=None) is True
+
+
+def test_the_repository_root_as_a_results_dir_excludes_nothing(repo):
+    """Excluding the root is a disabled check, not an exclusion."""
+    assert results.repo_relative_results_dir(repo, repo) is None
+
+
+def test_an_unset_results_dir_keeps_the_default_exclusion(repo):
+    assert results.repo_relative_results_dir(None, repo) == results.DEFAULT_RESULTS_DIR
+
+
+def test_build_provenance_excludes_the_directory_it_will_write_to(repo):
+    """The record a run is about to write must not mark that same run dirty."""
+    _untracked(repo / "out" / "accuracy_seed0.json")
+    device = DeviceInfo(description="test cpu", backend="pytorch-cpu")
+    common = {
+        "config": CONFIG,
+        "input_hash": INPUT_HASH,
+        "device": device,
+        "repo": repo,
+    }
+    assert results.build_provenance(**common, results_dir=repo / "out").git_dirty is False
+    # Without it, the previous seed's own output flags the next run.
+    assert results.build_provenance(**common).git_dirty is True

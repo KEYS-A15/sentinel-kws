@@ -627,8 +627,35 @@ def git_commit_sha(repo: Path | str | None = None) -> str:
     return _git(_repo_path(repo), "rev-parse", "HEAD")
 
 
+def repo_relative_results_dir(
+    results_dir: Path | str | None, repo: Path | str | None = None
+) -> Path | None:
+    """`results_dir` as a path a pathspec can exclude, or None when it is outside.
+
+    `--results-dir` is an ordinary path: absolute in most invocations, and often
+    outside the checkout entirely -- every CLI test writes to a `tmp_path`. Neither
+    form can be handed to :func:`git_tree_is_dirty`, which requires a path relative
+    to the repository root and refuses anything else, so the resolution happens here
+    instead of loosening that check.
+
+    None means "exclude nothing", which is what a directory outside the repository
+    warrants: nothing written there can appear in `git status`, so there is nothing
+    to leave out, and excluding some unrelated path would quietly narrow the check.
+    """
+    if results_dir is None:
+        return DEFAULT_RESULTS_DIR
+    root = _repo_path(repo).resolve()
+    try:
+        relative = Path(results_dir).resolve().relative_to(root)
+    except ValueError:
+        return None
+    # The repository root itself would exclude the whole tree, which is not an
+    # exclusion but a disabled check.
+    return relative if relative != Path() else None
+
+
 def git_tree_is_dirty(
-    repo: Path | str | None = None, exclude: Path | str = DEFAULT_RESULTS_DIR
+    repo: Path | str | None = None, exclude: Path | str | None = DEFAULT_RESULTS_DIR
 ) -> bool:
     """Whether the working tree differs from `HEAD`, outside the results directory.
 
@@ -646,25 +673,22 @@ def git_tree_is_dirty(
     A relative path only. An absolute one names nothing a pathspec can exclude, and
     an empty one or one climbing out with `..` would exclude the whole tree or
     nothing -- in every case the check would silently stop meaning what it says.
+    Callers holding a `--results-dir` resolve it through
+    :func:`repo_relative_results_dir` first. `None` excludes nothing, which is the
+    right answer for a results directory outside the repository.
     """
-    excluded = Path(exclude)
-    if excluded.anchor or excluded == Path() or ".." in excluded.parts:
-        raise ValueError(
-            f"exclude must be a path inside the repository, relative to its root; got "
-            f"{str(exclude)!r}"
-        )
-    return bool(
-        _git(
-            _repo_path(repo),
-            "status",
-            "--porcelain",
-            "--",
-            # Pathspecs are anchored at the repository root rather than the cwd, and
-            # always use forward slashes, whatever the host OS.
-            ":(top)",
-            f":(top,exclude){excluded.as_posix()}",
-        )
-    )
+    pathspecs = [":(top)"]
+    if exclude is not None:
+        excluded = Path(exclude)
+        if excluded.anchor or excluded == Path() or ".." in excluded.parts:
+            raise ValueError(
+                f"exclude must be a path inside the repository, relative to its root; "
+                f"got {str(exclude)!r}"
+            )
+        # Pathspecs are anchored at the repository root rather than the cwd, and
+        # always use forward slashes, whatever the host OS.
+        pathspecs.append(f":(top,exclude){excluded.as_posix()}")
+    return bool(_git(_repo_path(repo), "status", "--porcelain", "--", *pathspecs))
 
 
 def describe_cpu() -> str:
@@ -713,15 +737,25 @@ def build_provenance(
     repo: Path | str | None = None,
     torch_version: str | None = None,
     backend_package: str | None = None,
+    results_dir: Path | str | None = None,
 ) -> Provenance:
     """Collect provenance from the running process and its git checkout.
 
     `config_hash` is derived here rather than accepted, so it cannot be passed a
     value that does not match the body it travels with.
+
+    `results_dir` is the directory this run will write its record to, and it is what
+    the dirty check leaves out. Defaulting to `results/` while the caller writes
+    somewhere else inside the repository flags the tree dirty over the previous
+    seed's own output -- the failure the exclusion exists to prevent, reintroduced by
+    a flag. It errs toward over-flagging rather than under-flagging, so passing it is
+    an accuracy fix and not a correctness one.
     """
     return Provenance(
         git_commit=git_commit_sha(repo),
-        git_dirty=git_tree_is_dirty(repo),
+        git_dirty=git_tree_is_dirty(
+            repo, exclude=repo_relative_results_dir(results_dir, repo)
+        ),
         config=dict(config),
         config_hash=hash_mapping(config),
         input_hash=input_hash,

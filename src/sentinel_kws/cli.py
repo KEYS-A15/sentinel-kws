@@ -27,9 +27,9 @@ from sentinel_kws import __version__, reporting, results
 from sentinel_kws.config import Config, load_config, to_mapping
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
-#: Where records land unless `--results-dir` says otherwise. Defined beside the dirty
-#: check that excludes it, so the directory written to and the directory ignored
-#: cannot come to name different places.
+#: Where records land unless `--results-dir` says otherwise. The flag itself is
+#: passed to `build_provenance`, so the directory written to is the directory the
+#: dirty check leaves out; they cannot come to name different places.
 DEFAULT_RESULTS_DIR = results.DEFAULT_RESULTS_DIR
 
 #: Where checkpoints land. Gitignored: a `.pt` is regenerable from a seed and a
@@ -157,6 +157,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
             device=_device_info(f"pytorch-{args.device}"),
             seeds=(seed,),
             backend_package="torch",
+            results_dir=args.results_dir,
         ),
         duration_seconds=result.duration_seconds,
         metrics=result.metrics(),
@@ -254,6 +255,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             device=_device_info(f"pytorch-{args.device}"),
             seeds=(checkpoint.seed,),
             backend_package="torch",
+            results_dir=args.results_dir,
         ),
         duration_seconds=duration,
         metrics=sweep_metrics(sweep, sweeps[True]),
