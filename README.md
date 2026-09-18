@@ -72,7 +72,7 @@ are never pooled into one binomial: that would report a precision the run-to-run
 spread contradicts.
 
 <!-- sentinel:report snr_sweep_floor begin -->
-6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seed(s) the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
+6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seeds the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
 <!-- sentinel:report snr_sweep_floor end -->
 
 <!-- sentinel:report snr_sweep begin -->
