@@ -12,12 +12,13 @@ installed, and these tests must not skip there.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 
-from sentinel_kws import cli, reporting
+from sentinel_kws import cli, reporting, results
 from sentinel_kws.config import load_config
 from sentinel_kws.reporting import PENDING
 
@@ -68,6 +69,9 @@ def workspace(tmp_path, sections) -> tuple[Path, Path]:
     readme.write_bytes(_readme(sections).encode("utf-8"))
     records = tmp_path / "results"
     records.mkdir()
+    # A directory with no manifest is unverified evidence, which `--check` refuses;
+    # an empty one verifies trivially.
+    results.write_checksums(records)
     return readme, records
 
 
@@ -188,9 +192,14 @@ def test_an_empty_records_directory_renders_every_cell_pending(workspace, sectio
 
 
 def test_report_writes_no_record(workspace):
+    """The manifest the fixture put there is not a record, and report does not
+    regenerate it either: re-rendering the README must not re-bless an edited
+    record."""
     readme, records = workspace
+    before = sorted(p.name for p in records.iterdir())
     assert _report(readme, records) == 0
-    assert list(records.iterdir()) == []
+    assert list(records.glob("*.json")) == []
+    assert sorted(p.name for p in records.iterdir()) == before
 
 
 def test_a_missing_results_directory_is_refused_rather_than_rendered_as_pending(
@@ -211,3 +220,80 @@ def test_crlf_line_endings_survive_a_render_and_pass_check(workspace):
     assert b"\r\n" in raw
     assert b"\n" not in raw.replace(b"\r\n", b"")
     assert _report(readme, records, "--check") == 0
+
+
+# --- the checksum manifest, through the CLI -----------------------------------
+
+
+def _record_in(directory: Path, seed: int = 0, accuracy: float = 0.9) -> Path:
+    """One valid accuracy record. The value is invented test data."""
+    from test_results import _accuracy_at
+
+    return results.write_record(_accuracy_at(seed, accuracy), directory)
+
+
+def test_check_fails_on_a_record_edited_after_it_was_committed(workspace, capsys):
+    """The case the README comparison cannot see: a field no table renders."""
+    readme, records = workspace
+    written = _record_in(records)
+    results.write_checksums(records)
+    assert _report(readme, records) == 0
+
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    payload["metrics"]["val_accuracy"] = 0.99
+    written.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+
+    capsys.readouterr()
+    assert _report(readme, records, "--check") == 1
+    assert written.name in capsys.readouterr().err
+
+
+def test_check_fails_on_a_manifest_that_was_not_regenerated(workspace, capsys):
+    """A stale manifest must not pass CI."""
+    readme, records = workspace
+    _record_in(records)
+    results.write_checksums(records)
+    assert _report(readme, records) == 0
+    _record_in(records, seed=1)
+
+    capsys.readouterr()
+    assert _report(readme, records, "--check") == 1
+    assert "not listed" in capsys.readouterr().err
+
+
+def test_check_fails_when_there_is_no_manifest_at_all(workspace, capsys):
+    readme, records = workspace
+    (records / results.CHECKSUM_FILENAME).unlink()
+    capsys.readouterr()
+    assert _report(readme, records, "--check") == 1
+    assert results.CHECKSUM_FILENAME in capsys.readouterr().err
+
+
+def test_a_render_still_runs_on_a_stale_manifest_but_warns(workspace, capsys):
+    """Writing the README is not the moment to block; `--check` is."""
+    readme, records = workspace
+    _record_in(records)
+    capsys.readouterr()
+    assert _report(readme, records) == 0
+    assert "sentinel checksum" in capsys.readouterr().err
+
+
+def test_the_checksum_command_writes_a_manifest_that_then_verifies(workspace):
+    _, records = workspace
+    _record_in(records)
+    assert cli.main(["checksum", "--results-dir", str(records), "--check"]) == 1
+    assert cli.main(["checksum", "--results-dir", str(records)]) == 0
+    assert (records / results.CHECKSUM_FILENAME).is_file()
+    assert cli.main(["checksum", "--results-dir", str(records), "--check"]) == 0
+
+
+def test_the_checksum_command_writes_no_record(workspace):
+    _, records = workspace
+    before = sorted(p.name for p in records.iterdir())
+    assert cli.main(["checksum", "--results-dir", str(records)]) == 0
+    after = sorted(p.name for p in records.iterdir())
+    assert after == before
+
+
+def test_a_missing_results_directory_is_refused_by_checksum(tmp_path):
+    assert cli.main(["checksum", "--results-dir", str(tmp_path / "nope")]) == 2

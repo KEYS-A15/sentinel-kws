@@ -33,6 +33,13 @@ jobs:
         env:
           UV_PYTHON: ${{ matrix.python-version }}
 
+      # A committed record edited afterwards, or one added without regenerating the
+      # manifest, fails the build here rather than passing as evidence.
+      - name: results/ matches its checksum manifest
+        run: uv run sentinel checksum --check
+        env:
+          UV_PYTHON: ${{ matrix.python-version }}
+
       # A README table that differs from what results/ renders fails the build,
       # whether a cell was typed by hand or a record landed without a re-render.
       - name: README tables match results/

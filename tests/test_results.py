@@ -721,3 +721,89 @@ def test_build_provenance_excludes_the_directory_it_will_write_to(repo):
     assert results.build_provenance(**common, results_dir=repo / "out").git_dirty is False
     # Without it, the previous seed's own output flags the next run.
     assert results.build_provenance(**common).git_dirty is True
+
+
+# --- the checksum manifest --------------------------------------------------------
+
+
+@pytest.fixture
+def covered(tmp_path) -> Path:
+    """A results directory with a record, a superseded record, and a fresh manifest."""
+    directory = tmp_path / "results"
+    results.write_record(_accuracy_at(0, 0.9), directory)
+    results.write_record(_accuracy_at(1, 0.9), directory / "superseded")
+    results.write_checksums(directory)
+    return directory
+
+
+def test_a_fresh_manifest_verifies(covered):
+    assert results.verify_checksums(covered) == ()
+
+
+def test_the_manifest_covers_the_superseded_directory(covered):
+    listed = results.parse_checksums(
+        (covered / results.CHECKSUM_FILENAME).read_text(encoding="utf-8")
+    )
+    assert any(name.startswith("superseded/") for name in listed)
+
+
+def test_an_edited_record_is_caught_even_in_a_field_no_table_renders(covered):
+    """The half the README comparison cannot see: val_accuracy renders nowhere."""
+    record = next(covered.glob("*.json"))
+    payload = json.loads(record.read_text(encoding="utf-8"))
+    payload["metrics"]["val_accuracy"] = 0.99
+    record.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    problems = results.verify_checksums(covered)
+    assert any(record.name in problem and "edited" in problem for problem in problems)
+
+
+def test_an_edited_superseded_record_is_caught(covered):
+    """Those files are never edited; the manifest is what enforces the sentence."""
+    record = next((covered / "superseded").glob("*.json"))
+    record.write_text("{}\n", encoding="utf-8")
+    assert any("superseded/" in problem for problem in results.verify_checksums(covered))
+
+
+def test_a_record_added_without_regenerating_is_a_stale_manifest(covered):
+    """The commonest way it goes stale, and it must not pass."""
+    results.write_record(_accuracy_at(2, 0.9), covered)
+    assert any("not listed" in problem for problem in results.verify_checksums(covered))
+
+
+def test_a_deleted_record_is_a_stale_manifest(covered):
+    next(covered.glob("*.json")).unlink()
+    assert any("missing from" in problem for problem in results.verify_checksums(covered))
+
+
+def test_a_directory_with_no_manifest_is_refused(tmp_path):
+    results.write_record(_accuracy_at(0, 0.9), tmp_path / "results")
+    problems = results.verify_checksums(tmp_path / "results")
+    assert problems and results.CHECKSUM_FILENAME in problems[0]
+
+
+def test_crlf_and_lf_copies_of_one_record_hash_alike(tmp_path):
+    """git stores LF and checks out CRLF on Windows; CI must not fail over that."""
+    lf, crlf = tmp_path / "lf.json", tmp_path / "crlf.json"
+    lf.write_bytes(b'{\n  "a": 1\n}\n')
+    crlf.write_bytes(b'{\r\n  "a": 1\r\n}\r\n')
+    assert results.normalised_digest(lf) == results.normalised_digest(crlf)
+
+
+def test_the_manifest_states_what_it_does_and_does_not_catch():
+    assert "CATCHES:" in results.CHECKSUM_HEADER
+    assert "DOES NOT CATCH:" in results.CHECKSUM_HEADER
+
+
+def test_a_manifest_line_that_cannot_be_parsed_raises():
+    with pytest.raises(ValueError, match="cannot parse checksum line"):
+        results.parse_checksums("not-a-digest  results.json\n")
+
+
+def test_the_committed_results_directory_matches_its_manifest():
+    """The evidence behind every README number, as committed."""
+    for parent in Path(results.__file__).resolve().parents:
+        directory = parent / "results"
+        if directory.is_dir():
+            assert results.verify_checksums(directory) == ()
+            return
+    pytest.fail("no results/ directory found in the repository")

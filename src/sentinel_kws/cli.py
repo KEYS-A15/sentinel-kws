@@ -265,6 +265,44 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel checksum --------------------------------------------------------
+
+
+def _cmd_checksum(args: argparse.Namespace) -> int:
+    """Regenerate the results checksum manifest, or verify it. Measures nothing.
+
+    Generation is its own command rather than a side effect of `sentinel report`,
+    so that re-rendering the README cannot quietly re-bless an edited record: a
+    regenerated manifest is a deliberate act with its own line in the diff.
+    """
+    results_dir = Path(args.results_dir)
+    if not results_dir.is_dir():
+        print(f"error: no results directory at {results_dir}", file=sys.stderr)
+        return 2
+    if args.check:
+        problems = results.verify_checksums(results_dir)
+        if problems:
+            _print_checksum_problems(problems)
+            return 1
+        listed = results.checksum_entries(results_dir)
+        print(f"{results_dir / results.CHECKSUM_FILENAME} covers {len(listed)} file(s)")
+        return 0
+    path = results.write_checksums(results_dir)
+    print(f"wrote {path} over {len(results.checksum_entries(results_dir))} file(s)")
+    return 0
+
+
+def _print_checksum_problems(problems: Sequence[str]) -> None:
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    print(
+        "error: the results checksum manifest does not describe results/. If a "
+        "record was added or removed, run `uv run sentinel checksum` and commit it; "
+        "if a committed record changed, that edit is the thing to explain.",
+        file=sys.stderr,
+    )
+
+
 # --- sentinel report ----------------------------------------------------------
 
 
@@ -287,6 +325,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
     record already states. `--check` is the same render compared instead of written,
     which is what lets CI fail on a table that drifted from its records in either
     direction -- a hand-typed cell, or a record committed without re-rendering.
+
+    `--check` also verifies the checksum manifest, which is what covers the half the
+    README cannot: a record edited in a field no table renders changes nothing the
+    comparison can see.
     """
     results_dir = Path(args.results_dir)
     if not results_dir.is_dir():
@@ -295,6 +337,21 @@ def _cmd_report(args: argparse.Namespace) -> int:
         # overwritten by PENDING.
         print(f"error: no results directory at {results_dir}", file=sys.stderr)
         return 2
+    problems = results.verify_checksums(results_dir)
+    if problems and args.check:
+        # Checked before the README comparison, and fatal on its own: the README
+        # agreeing with a record proves nothing about a record that has been edited
+        # since it was committed, and the fields no table renders are invisible to
+        # that comparison entirely.
+        _print_checksum_problems(problems)
+        return 1
+    if problems:
+        print(
+            f"warning: {results_dir / results.CHECKSUM_FILENAME} does not describe "
+            f"{results_dir}; run `uv run sentinel checksum`",
+            file=sys.stderr,
+        )
+
     config = load_config(args.config)
     records = results.load_records(results_dir)
     tables = reporting.readme_tables(records, config.eval.snr_db_sweep)
@@ -420,6 +477,19 @@ def build_parser() -> argparse.ArgumentParser:
         "disagrees with the config",
     )
     evaluate.set_defaults(handler=_cmd_eval)
+
+    checksum = subparsers.add_parser(
+        "checksum", help="regenerate or verify the results checksum manifest"
+    )
+    checksum.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="directory to cover"
+    )
+    checksum.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; exit 1 if the manifest does not describe the directory",
+    )
+    checksum.set_defaults(handler=_cmd_checksum)
 
     report = subparsers.add_parser(
         "report", help="render the README results tables from the committed records"
