@@ -426,8 +426,17 @@ def build_cache(
     return index
 
 
-def verify_cache(cache_dir: Path | str, archive: Path | str | None = None) -> tuple[str, ...]:
-    """Check a built cache, deliberately and off the hot path. Empty means it agrees.
+def verify_cache(
+    cache_dir: Path | str, archive: Path | str | None = None
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """`(problems, warnings)` for a built cache, checked deliberately and off the hot path.
+
+    A problem is a digest that disagrees: the cache has changed since its build, or
+    the archive beside it is not the one it was built from. A warning is a question
+    the index cannot answer -- an `unverified` origin, or no byte digest -- which is
+    the honest state of every cache built before those fields existed. Failing on it
+    would make `--verify` fail on a cache that is exactly what it says it is, and a
+    check that fails on honest states teaches people to stop running it.
 
     Two independent questions, reported separately because a reader must not take
     one for the other:
@@ -438,18 +447,19 @@ def verify_cache(cache_dir: Path | str, archive: Path | str | None = None) -> tu
       not to the one the clips were decoded from.
     - **Have the bytes moved?** Answered by re-reading the stored clips. A cache
       with no recorded byte digest cannot answer it at all, which is reported rather
-      than passed over.
+      than passed over, as a warning.
 
     Never called from `WaveformCache.open`: this reads every stored byte.
     """
     directory = Path(cache_dir)
     index = read_index(directory)
     if index is None:
-        return (f"no completed waveform cache at {directory}",)
+        return ((f"no completed waveform cache at {directory}",), ())
 
     problems: list[str] = []
+    warnings: list[str] = []
     if index.source_archive_origin != ARCHIVE_VERIFIED:
-        problems.append(
+        warnings.append(
             f"cache at {directory} does not record which archive it was built from "
             f"(source_archive_origin={index.source_archive_origin!r}); only a rebuild "
             "can establish that, since hashing an archive now would describe today's "
@@ -464,7 +474,7 @@ def verify_cache(cache_dir: Path | str, archive: Path | str | None = None) -> tu
             )
 
     if index.stored_bytes_sha256 is None:
-        problems.append(
+        warnings.append(
             f"cache at {directory} records no byte digest, so corruption cannot be "
             "detected; a rebuild records one"
         )
@@ -473,7 +483,7 @@ def verify_cache(cache_dir: Path | str, archive: Path | str | None = None) -> tu
             f"the stored clips in {directory} no longer match the digest written at "
             "build time: the cache has been modified or corrupted since"
         )
-    return tuple(problems)
+    return tuple(problems), tuple(warnings)
 
 
 class WaveformCache:

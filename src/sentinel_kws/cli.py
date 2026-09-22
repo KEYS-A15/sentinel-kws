@@ -93,12 +93,19 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
         # why no `train` or `eval` run pays for it.
         from sentinel_kws.data.cache import default_archive_path
 
-        problems = verify_cache(args.cache_dir, archive=default_archive_path(splits))
+        problems, warnings = verify_cache(
+            args.cache_dir, archive=default_archive_path(splits)
+        )
+        for warning in warnings:
+            print(f"warning: {warning}", file=sys.stderr)
         for problem in problems:
             print(f"error: {problem}", file=sys.stderr)
         if problems:
             return 1
-        print(f"cache at {args.cache_dir} matches the digests written at build time")
+        if warnings:
+            print(f"cache at {args.cache_dir}: no recorded digest disagrees")
+        else:
+            print(f"cache at {args.cache_dir} matches the digests written at build time")
         return 0
     for name, summary in summarize(splits).items():
         print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")

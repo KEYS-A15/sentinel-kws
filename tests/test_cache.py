@@ -452,7 +452,7 @@ def test_the_byte_digest_is_written_at_build_and_verifies(
     directory = tmp_path / "bytes"
     index = _build(directory, built_splits, data_config, archive=archive)
     assert index.stored_bytes_sha256 == cache_module.stored_bytes_sha256(directory)
-    assert cache_module.verify_cache(directory, archive=archive) == ()
+    assert cache_module.verify_cache(directory, archive=archive) == ((), ())
 
 
 def test_a_modified_stored_clip_is_caught_by_verify(
@@ -465,7 +465,7 @@ def test_a_modified_stored_clip_is_caught_by_verify(
     stored[0, 0] = int(stored[0, 0]) + 1
     stored.flush()
     del stored
-    problems = cache_module.verify_cache(directory, archive=archive)
+    problems, _ = cache_module.verify_cache(directory, archive=archive)
     assert any("no longer match the digest" in problem for problem in problems)
 
 
@@ -506,9 +506,11 @@ def test_an_index_from_before_the_digest_fields_loads_as_unverified(
     cache_module.WaveformCache.open(
         directory, built_splits, data_config.sample_rate, data_config.clip_samples
     )
-    problems = cache_module.verify_cache(directory)
-    assert any("does not record which archive" in problem for problem in problems)
-    assert any("no byte digest" in problem for problem in problems)
+    # Honest states on a cache that predates the check: warned, never failed.
+    problems, warnings = cache_module.verify_cache(directory)
+    assert problems == ()
+    assert any("does not record which archive" in warning for warning in warnings)
+    assert any("no byte digest" in warning for warning in warnings)
 
 
 def test_the_two_digests_are_not_interchangeable(tmp_path, built_splits, data_config, archive):

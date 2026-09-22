@@ -249,13 +249,13 @@ def test_the_written_json_is_readable_without_this_package(trained):
     assert payload["provenance"]["config"]["model"]["name"] == "dscnn"
 
 
-def test_data_cache_verify_reports_an_unbound_cache_rather_than_passing_it(
+def test_data_cache_verify_warns_on_an_unbound_cache_and_passes(
     smoke_config_path, smoke_cache_dir, capsys
 ):
     """A cache built with no archive present cannot say where its clips came from.
 
-    That is reported, not glossed: the smoke cache is exactly the case a real cache
-    built before the digest fields existed is in.
+    That is reported, not glossed -- but as a warning with exit 0, because it is an
+    honest state, not a disagreement. Only a digest that disagrees exits 1.
     """
     capsys.readouterr()
     code = cli.main(
@@ -269,5 +269,6 @@ def test_data_cache_verify_reports_an_unbound_cache_rather_than_passing_it(
             "--verify",
         ]
     )
-    assert code == 1
-    assert "does not record which archive" in capsys.readouterr().err
+    assert code == 0
+    assert "warning: " in (err := capsys.readouterr().err)
+    assert "does not record which archive" in err
