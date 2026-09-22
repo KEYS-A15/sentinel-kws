@@ -23,11 +23,13 @@ Decisions this file makes, and what each guards against:
   -- makes the evaluation set something other than what the results JSON claims.
 - **Two digests, and they answer different questions.**
   `source_archive_sha256` says *which archive these clips were decoded from*: it
-  is checked against :data:`EXPECTED_ARCHIVE_SHA256` at build time, so a cache
-  built from some other download of "Speech Commands" is refused rather than
-  served. `stored_bytes_sha256` says only *that the stored bytes have not moved
-  since the build*: it is corruption detection, and it would be equally valid on a
-  cache decoded from the wrong archive. Neither substitutes for the other, and
+  is checked against :data:`EXPECTED_ARCHIVE_SHA256` at build time, and every
+  extracted file decoded is checked against its archive member, so a cache built
+  from some other download of "Speech Commands" -- or from an edited tree beside
+  the right tarball -- is refused rather than served. `stored_bytes_sha256` says
+  only *that the stored bytes have not moved since the build*: it is corruption
+  detection, and it would be equally valid on a cache decoded from the wrong
+  archive. Neither substitutes for the other, and
   the field names are deliberately not interchangeable.
 - **The byte digest is never verified on open.** Hashing three gigabytes on every
   `sentinel train` and `sentinel eval` would be a visible tax on every job to
@@ -42,9 +44,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tarfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import numpy as np
 
@@ -219,8 +222,33 @@ def default_archive_path(splits: DatasetSplits) -> Path:
     return root.with_name(root.name + ".tar.gz")
 
 
-def _archive_identity(archive: Path | None) -> tuple[str | None, str]:
-    """`(digest, origin)` for the archive a build decoded, refusing a wrong one.
+def _member_key(name: str) -> str:
+    """A tar member name as a tree-relative POSIX path: `./yes/a.wav` -> `yes/a.wav`."""
+    parts = (part for part in PurePosixPath(name).parts if part != ".")
+    return PurePosixPath(*parts).as_posix()
+
+
+def _member_digests(archive: Path) -> dict[str, str]:
+    """`{member path: sha256}` for every wav in the tarball.
+
+    The archive digest alone binds nothing: the build decodes the *extracted tree*,
+    so a correct tarball sitting beside a wrong or edited tree would record
+    `verified` over the wrong clips. These are what let the build check each file it
+    decodes against the archive it claims to come from.
+    """
+    members: dict[str, str] = {}
+    with tarfile.open(archive, mode="r|gz") as tar:
+        for member in tar:
+            extracted = tar.extractfile(member) if member.isfile() else None
+            if extracted is not None and member.name.endswith(".wav"):
+                members[_member_key(member.name)] = hashlib.sha256(
+                    extracted.read()
+                ).hexdigest()
+    return members
+
+
+def _archive_identity(archive: Path | None) -> tuple[str | None, str, dict[str, str] | None]:
+    """`(digest, origin, member digests)` for a build's archive, refusing a wrong one.
 
     A mismatch raises rather than being recorded: every number this project reports
     is measured on these clips, and a cache built from a different download is a
@@ -229,7 +257,10 @@ def _archive_identity(archive: Path | None) -> tuple[str | None, str]:
     but it is recorded as unverified rather than left to look checked.
     """
     if archive is None or not Path(archive).is_file():
-        return (None, ARCHIVE_UNVERIFIED)
+        return (None, ARCHIVE_UNVERIFIED, None)
+    # Hashed as a file first, then read again as a tar: two passes over 2.3 GB once
+    # per build, so that a wrong archive is refused by its digest before anything
+    # tries to parse it.
     digest = file_sha256(archive)
     if digest != EXPECTED_ARCHIVE_SHA256:
         raise ValueError(
@@ -238,7 +269,24 @@ def _archive_identity(archive: Path | None) -> tuple[str | None, str]:
             "what every reported number was measured on, with nothing in the cache to "
             "show that it had."
         )
-    return (digest, ARCHIVE_VERIFIED)
+    return (digest, ARCHIVE_VERIFIED, _member_digests(Path(archive)))
+
+
+def _check_extracted(path: Path, root: Path, members: dict[str, str] | None) -> None:
+    """Refuse an extracted file that is not byte-identical to its archive member."""
+    if members is None:
+        return
+    key = path.relative_to(root).as_posix()
+    if key not in members:
+        raise ValueError(
+            f"{path} is not in the source archive; the extracted tree is not its output"
+        )
+    if hashlib.sha256(path.read_bytes()).hexdigest() != members[key]:
+        raise ValueError(
+            f"{path} differs from {key} in the source archive: the extracted tree has "
+            "been edited or came from another download, and recording the archive as "
+            "this cache's origin would be false"
+        )
 
 
 def _index_path(cache_dir: Path) -> Path:
@@ -292,7 +340,8 @@ def build_cache(
     the call can sit unconditionally at the top of every job.
 
     `archive` is the tarball the extracted tree came from, defaulting to the one
-    beside it. It is hashed and checked against :data:`EXPECTED_ARCHIVE_SHA256`, and
+    beside it. It is hashed and checked against :data:`EXPECTED_ARCHIVE_SHA256`, every
+    extracted file the build reads is checked byte-for-byte against its member, and
     the result is recorded in the index: this is the only moment the binding between
     a cache and its source archive can be established, which is why a digest added
     to an existing cache afterwards would attest to nothing but itself.
@@ -311,7 +360,8 @@ def build_cache(
             return existing
 
     archive_path = default_archive_path(splits) if archive is None else Path(archive)
-    archive_digest, archive_origin = _archive_identity(archive_path)
+    archive_digest, archive_origin, members = _archive_identity(archive_path)
+    root = Path(splits.root)
 
     entries = splits.all_entries()
     directory.mkdir(parents=True, exist_ok=True)
@@ -330,6 +380,7 @@ def build_cache(
     stored_digest = hashlib.sha256()
     try:
         for row, entry in enumerate(entries):
+            _check_extracted(Path(entry.path), root, members)
             memmap[row] = load_clip(entry, sample_rate, clip_samples)
             if progress is not None:
                 progress(row + 1, len(entries))
@@ -346,6 +397,7 @@ def build_cache(
     background_lengths: dict[str, int] = {}
     for name in SPLIT_NAMES:
         for path in splits.background[name]:
+            _check_extracted(Path(path), root, members)
             samples = wavio.read_wav_checked(path, sample_rate)
             if samples.size < clip_samples:
                 raise ValueError(

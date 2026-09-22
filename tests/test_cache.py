@@ -351,15 +351,33 @@ def test_a_missing_background_file_raises(tmp_path, built_splits, data_config):
 # --- which archive, and whether the bytes moved -----------------------------------
 
 
+def _tar_tree(path: Path, root: Path, replace: dict[str, bytes] | None = None) -> Path:
+    """A tar.gz of `root` laid out like the real one (`./word/clip.wav`), with the
+    bytes of any member named in `replace` swapped out."""
+    import io
+    import tarfile
+
+    replace = replace or {}
+    with tarfile.open(path, "w:gz") as tar:
+        for file in sorted(root.rglob("*")):
+            if not file.is_file():
+                continue
+            key = file.relative_to(root).as_posix()
+            payload = replace.get(key, file.read_bytes())
+            info = tarfile.TarInfo(f"./{key}")
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    return path
+
+
 @pytest.fixture
-def archive(tmp_path, monkeypatch) -> Path:
-    """A stand-in archive, with the expected digest pointed at it.
+def archive(tmp_path, monkeypatch, dataset_root) -> Path:
+    """A real tarball of the miniature tree, with the expected digest pointed at it.
 
     The real 2.3 GB tarball is not available to the test suite, and the property
     under test is the check, not the digest of any particular file.
     """
-    path = tmp_path / "speech_commands_v0.02.tar.gz"
-    path.write_bytes(b"not really a tarball, but it hashes like a file")
+    path = _tar_tree(tmp_path / "speech_commands_v0.02.tar.gz", dataset_root)
     monkeypatch.setattr(
         cache_module, "EXPECTED_ARCHIVE_SHA256", cache_module.file_sha256(path)
     )
@@ -392,6 +410,25 @@ def test_a_cache_built_from_the_wrong_archive_is_refused(
     other.write_bytes(b"a different download wearing the same name")
     with pytest.raises(ValueError, match="built against"):
         _build(tmp_path / "wrong", built_splits, data_config, archive=other)
+
+
+def test_the_right_archive_beside_an_edited_tree_is_refused(
+    tmp_path, monkeypatch, built_splits, data_config, dataset_root
+):
+    """The hole a digest of the tarball alone leaves: the build decodes the extracted
+    tree, so a correct archive next to a wrong tree would record `verified` over the
+    wrong clips."""
+    edited = built_splits.all_entries()[0].path.relative_to(dataset_root).as_posix()
+    path = _tar_tree(
+        tmp_path / "speech_commands_v0.02.tar.gz",
+        dataset_root,
+        replace={edited: b"the archive's version of this clip"},
+    )
+    monkeypatch.setattr(
+        cache_module, "EXPECTED_ARCHIVE_SHA256", cache_module.file_sha256(path)
+    )
+    with pytest.raises(ValueError, match="differs from"):
+        _build(tmp_path / "edited", built_splits, data_config, archive=path)
 
 
 def test_an_absent_archive_is_recorded_as_unverified_not_left_absent(

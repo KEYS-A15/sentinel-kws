@@ -24,7 +24,10 @@ source gives you as well, because this file can only tell you that your copy mat
 the one these results came from.
 
 `data.cache.EXPECTED_ARCHIVE_SHA256` carries the same value, and `build_cache`
-refuses an archive that does not match it. "Speech Commands v0.02" is a filename, not
+refuses an archive that does not match it. It also checks every extracted file it
+decodes against that file's member in the archive, byte for byte, because the clips
+are read from the extracted tree rather than the tarball: a correct archive next to
+an edited tree would otherwise record `verified` over the wrong clips. "Speech Commands v0.02" is a filename, not
 an identity: a different download with the same name and the same words in it would
 change what every number in the README was measured on, with nothing in the cache to
 show that it had.
