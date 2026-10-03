@@ -25,6 +25,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from statistics import NormalDist
 from statistics import mean as _mean
 from statistics import stdev as _stdev
@@ -483,6 +484,51 @@ ACCURACY_COLUMNS: tuple[Column, ...] = (
 
 ACCURACY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_ACCURACY),)
 
+
+def _date_only(timestamp: str) -> str:
+    """`YYYY-MM-DD` from an ISO 8601 timestamp, parsed rather than sliced."""
+    return datetime.fromisoformat(timestamp).date().isoformat()
+
+
+def reproduction_note(records: Iterable[ResultRecord]) -> str:
+    """Whether the pipeline reproduces from a seed, as a sentence derived from a
+    `reproduction`-task record and the accuracy record its `reference_source`
+    names.
+
+    Rendered, not typed, from both records' own provenance: the dates and the
+    commits come from the records being rendered, so the sentence cannot claim a
+    reproduction the two records do not back, or name a date neither carries.
+    `KIND_REPRODUCTION` only ever reaches `results/` when `sentinel reproduce`
+    found both deltas exactly zero -- there is nothing left for this function to
+    check beyond locating the record it names.
+    """
+    materialised = tuple(records)
+    by_filename = {record.filename: record for record in materialised}
+    reproductions = [r for r in materialised if r.task == TASK_ACCURACY_REPRODUCTION]
+    if not reproductions:
+        return (
+            f"Reproduction across a rerun is {PENDING}: no committed record compares "
+            "two accuracy runs of the same seed."
+        )
+
+    sentences = []
+    for reproduction in sorted(reproductions, key=lambda r: r.provenance.timestamp):
+        reference_name = reproduction.metrics["reference_source"]
+        reference = by_filename.get(reference_name)
+        if reference is None:
+            raise ValueError(
+                f"{reproduction.filename} names reference_source {reference_name!r}, "
+                "which is not among the records being rendered"
+            )
+        sentences.append(
+            f"seed {reproduction.provenance.seed} reproduced bit-for-bit between "
+            f"{_date_only(reference.provenance.timestamp)} "
+            f"(commit {reference.provenance.git_commit[:7]}) and "
+            f"{_date_only(reproduction.provenance.timestamp)} "
+            f"(commit {reproduction.provenance.git_commit[:7]})"
+        )
+    return "Reproduction: " + "; ".join(sentences) + "."
+
 LATENCY_COLUMNS: tuple[Column, ...] = (
     Column(header="Device", key="@device", aggregate="unique"),
     Column(header="Threads", key="@threads", aggregate="unique"),
@@ -693,6 +739,7 @@ def readme_tables(
         "export_parity": markdown_table(
             EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"
         ),
+        "accuracy_reproduction": reproduction_note(materialised),
     }
 
 

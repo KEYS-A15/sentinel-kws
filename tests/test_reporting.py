@@ -49,6 +49,11 @@ KIND_METRICS: dict[str, dict] = {
         "threshold": 0.85,
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
+    "reproduction": {
+        "reference_source": "invented.json",
+        "test_accuracy_delta": 0.0,
+        "val_accuracy_delta": 0.0,
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -63,6 +68,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "latency": _WITH_BACKEND,
     "false-activation": _WITH_BACKEND,
     "export-parity": _WITH_BACKEND,
+    "reproduction": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
@@ -526,6 +532,7 @@ def test_readme_tables_render_all_pending_with_no_records():
         "latency",
         "false_activation",
         "export_parity",
+        "accuracy_reproduction",
     }
     for name, table in tables.items():
         if not table.startswith("|"):
@@ -804,6 +811,77 @@ def test_the_floor_note_agrees_with_the_seed_count(seeds, expected):
     note = reporting.sampling_floor_note(records)
     assert expected in note
     assert "seed(s)" not in note
+
+
+# --- the reproduction note, rendered from both records -------------------------
+
+COMMIT2 = "f" + COMMIT[1:]
+
+
+def _reproduction_of(
+    reference: ResultRecord, seed: int, timestamp: str, commit: str = COMMIT2
+) -> ResultRecord:
+    return _record(
+        "reproduction",
+        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        provenance=_provenance(
+            "reproduction", seeds=(seed,), timestamp=timestamp, git_commit=commit
+        ),
+        metrics={
+            "reference_source": reference.filename,
+            "test_accuracy_delta": 0.0,
+            "val_accuracy_delta": 0.0,
+        },
+    )
+
+
+def test_reproduction_note_says_pending_with_no_records():
+    assert PENDING in reporting.reproduction_note([])
+
+
+def test_reproduction_note_is_derived_from_both_records():
+    reference = _accuracy_at(0, 0.9)  # TIMESTAMP is 2026-09-12, commit is COMMIT
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+
+    note = reporting.reproduction_note([reference, reproduction])
+    assert "seed 0" in note
+    assert "2026-09-12" in note
+    assert "2026-10-03" in note
+    assert COMMIT[:7] in note
+    assert COMMIT2[:7] in note
+
+
+def test_reproduction_note_raises_if_the_reference_is_not_among_the_records():
+    """A note that quoted a date it could not find would be typed, not rendered."""
+    reference = _accuracy_at(0, 0.9)
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+    with pytest.raises(ValueError, match="reference_source"):
+        reporting.reproduction_note([reproduction])  # reference omitted
+
+
+def test_reproduction_note_covers_several_reproductions():
+    first_reference = _accuracy_at(0, 0.9)
+    second_reference = _accuracy_at(1, 0.9)
+    records = [
+        first_reference,
+        second_reference,
+        _reproduction_of(first_reference, seed=0, timestamp="2026-10-01T00:00:00+00:00"),
+        _reproduction_of(second_reference, seed=1, timestamp="2026-10-02T00:00:00+00:00"),
+    ]
+    note = reporting.reproduction_note(records)
+    assert "seed 0" in note
+    assert "seed 1" in note
+    assert note.count(";") == 1
+
+
+def test_reproduction_note_appears_in_readme_tables():
+    reference = _accuracy_at(0, 0.9)
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+    tables = reporting.readme_tables(
+        [reference, reproduction], load_config().eval.snr_db_sweep
+    )
+    assert PENDING not in tables["accuracy_reproduction"]
+    assert "seed 0" in tables["accuracy_reproduction"]
 
 
 def test_the_floor_note_agrees_with_the_condition_count():
