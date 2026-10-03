@@ -731,7 +731,7 @@ def test_the_sampling_floor_note_is_derived_from_the_committed_records():
     assert "400 `_unknown_` clips" in note
     # 4 points of spread against a floor width of about 6.4: the floor still wins.
     assert "4.00 points" in note
-    assert "0 of 1 conditions" in note
+    assert "0 of 1 condition." in note
 
 
 def test_the_sampling_floor_note_counts_the_conditions_seed_spread_beats():
@@ -752,3 +752,33 @@ def test_the_sampling_floor_note_counts_the_conditions_seed_spread_beats():
 
 def test_the_sampling_floor_note_says_pending_with_no_records():
     assert PENDING in reporting.sampling_floor_note([])
+
+
+@pytest.mark.parametrize(
+    ("seeds", "expected"),
+    [(1, "1 seed the rates"), (2, "2 seeds the rates"), (3, "3 seeds the rates")],
+)
+def test_the_floor_note_agrees_with_the_seed_count(seeds, expected):
+    """It is a sentence in the README, not a log line: "3 seed(s)" reads unfinished."""
+    records = [_sweep_at(seed, 0.10 + seed / 100) for seed in range(seeds)]
+    note = reporting.sampling_floor_note(records)
+    assert expected in note
+    assert "seed(s)" not in note
+
+
+def test_the_floor_note_agrees_with_the_condition_count():
+    one = reporting.sampling_floor_note([_sweep_at(0, 0.1)])
+    assert "of 1 condition." in one
+    two = reporting.sampling_floor_note(
+        [
+            _record(
+                "snr-sweep",
+                metrics={
+                    "accuracy_by_snr": {"clean": 0.9, "0": 0.8},
+                    "unknown_false_positive_by_snr": {"clean": 0.1, "0": 0.2},
+                    "unknown_clips_by_snr": {"clean": 400, "0": 400},
+                },
+            )
+        ]
+    )
+    assert "of 2 conditions." in two

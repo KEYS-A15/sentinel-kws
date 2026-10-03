@@ -627,8 +627,35 @@ def git_commit_sha(repo: Path | str | None = None) -> str:
     return _git(_repo_path(repo), "rev-parse", "HEAD")
 
 
+def repo_relative_results_dir(
+    results_dir: Path | str | None, repo: Path | str | None = None
+) -> Path | None:
+    """`results_dir` as a path a pathspec can exclude, or None when it is outside.
+
+    `--results-dir` is an ordinary path: absolute in most invocations, and often
+    outside the checkout entirely -- every CLI test writes to a `tmp_path`. Neither
+    form can be handed to :func:`git_tree_is_dirty`, which requires a path relative
+    to the repository root and refuses anything else, so the resolution happens here
+    instead of loosening that check.
+
+    None means "exclude nothing", which is what a directory outside the repository
+    warrants: nothing written there can appear in `git status`, so there is nothing
+    to leave out, and excluding some unrelated path would quietly narrow the check.
+    """
+    if results_dir is None:
+        return DEFAULT_RESULTS_DIR
+    root = _repo_path(repo).resolve()
+    try:
+        relative = Path(results_dir).resolve().relative_to(root)
+    except ValueError:
+        return None
+    # The repository root itself would exclude the whole tree, which is not an
+    # exclusion but a disabled check.
+    return relative if relative != Path() else None
+
+
 def git_tree_is_dirty(
-    repo: Path | str | None = None, exclude: Path | str = DEFAULT_RESULTS_DIR
+    repo: Path | str | None = None, exclude: Path | str | None = DEFAULT_RESULTS_DIR
 ) -> bool:
     """Whether the working tree differs from `HEAD`, outside the results directory.
 
@@ -646,25 +673,22 @@ def git_tree_is_dirty(
     A relative path only. An absolute one names nothing a pathspec can exclude, and
     an empty one or one climbing out with `..` would exclude the whole tree or
     nothing -- in every case the check would silently stop meaning what it says.
+    Callers holding a `--results-dir` resolve it through
+    :func:`repo_relative_results_dir` first. `None` excludes nothing, which is the
+    right answer for a results directory outside the repository.
     """
-    excluded = Path(exclude)
-    if excluded.anchor or excluded == Path() or ".." in excluded.parts:
-        raise ValueError(
-            f"exclude must be a path inside the repository, relative to its root; got "
-            f"{str(exclude)!r}"
-        )
-    return bool(
-        _git(
-            _repo_path(repo),
-            "status",
-            "--porcelain",
-            "--",
-            # Pathspecs are anchored at the repository root rather than the cwd, and
-            # always use forward slashes, whatever the host OS.
-            ":(top)",
-            f":(top,exclude){excluded.as_posix()}",
-        )
-    )
+    pathspecs = [":(top)"]
+    if exclude is not None:
+        excluded = Path(exclude)
+        if excluded.anchor or excluded == Path() or ".." in excluded.parts:
+            raise ValueError(
+                f"exclude must be a path inside the repository, relative to its root; "
+                f"got {str(exclude)!r}"
+            )
+        # Pathspecs are anchored at the repository root rather than the cwd, and
+        # always use forward slashes, whatever the host OS.
+        pathspecs.append(f":(top,exclude){excluded.as_posix()}")
+    return bool(_git(_repo_path(repo), "status", "--porcelain", "--", *pathspecs))
 
 
 def describe_cpu() -> str:
@@ -713,15 +737,25 @@ def build_provenance(
     repo: Path | str | None = None,
     torch_version: str | None = None,
     backend_package: str | None = None,
+    results_dir: Path | str | None = None,
 ) -> Provenance:
     """Collect provenance from the running process and its git checkout.
 
     `config_hash` is derived here rather than accepted, so it cannot be passed a
     value that does not match the body it travels with.
+
+    `results_dir` is the directory this run will write its record to, and it is what
+    the dirty check leaves out. Defaulting to `results/` while the caller writes
+    somewhere else inside the repository flags the tree dirty over the previous
+    seed's own output -- the failure the exclusion exists to prevent, reintroduced by
+    a flag. It errs toward over-flagging rather than under-flagging, so passing it is
+    an accuracy fix and not a correctness one.
     """
     return Provenance(
         git_commit=git_commit_sha(repo),
-        git_dirty=git_tree_is_dirty(repo),
+        git_dirty=git_tree_is_dirty(
+            repo, exclude=repo_relative_results_dir(results_dir, repo)
+        ),
         config=dict(config),
         config_hash=hash_mapping(config),
         input_hash=input_hash,
@@ -793,6 +827,132 @@ def write_record(
     target.write_text(
         json.dumps(record.to_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+    return target
+
+
+# --- the checksum manifest ----------------------------------------------------
+
+#: Name of the manifest, which lives in the results directory it covers.
+CHECKSUM_FILENAME = "SHA256SUMS"
+
+#: What the manifest says about itself, at the top of the file it is written to.
+#: The limits are stated in the artefact rather than only in a commit message,
+#: because the person who needs them is a reader opening the file years later and
+#: deciding how much it proves.
+CHECKSUM_HEADER = """\
+# SHA-256 of every file under this directory, superseded/ included.
+#
+# CATCHES: a committed record edited afterwards -- including the fields no README
+# table renders, which the README comparison cannot see -- a record deleted, and a
+# record added without regenerating this file. `sentinel report --check` verifies
+# it, so a stale manifest fails CI rather than passing quietly.
+#
+# DOES NOT CATCH: an edit that updates a record and this file together. Nothing
+# here is a signature, and the script that regenerates it ships in this repo. What
+# it buys is that such an edit becomes a visible line in the diff, beside the
+# record it re-hashes, for a reviewer to question. It is a tripwire against a
+# silent edit, not a defence against a determined one.
+#
+# Digests are over LF-normalised bytes. A Windows checkout carries CRLF where git
+# stores LF, and a raw digest would disagree with CI over a difference git does not
+# see; `sha256sum -c` will disagree with this file on such a checkout for the same
+# reason.
+#
+# Generated by `uv run sentinel checksum`. Never edited by hand.
+"""
+
+
+def normalised_digest(path: Path | str) -> str:
+    """SHA-256 of a file's bytes with CRLF collapsed to LF.
+
+    Normalised for the reason `cli._read_text_keeping_newlines` normalises: git
+    stores LF and checks out CRLF on Windows, so a raw digest would make the same
+    committed record hash differently on two machines and fail CI for a difference
+    git does not see.
+    """
+    payload = Path(path).read_bytes().replace(b"\r\n", b"\n")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def checksum_entries(directory: Path | str) -> dict[str, str]:
+    """Digest of every file under `directory`, keyed by POSIX-relative path.
+
+    Recursive, so `superseded/` is covered: those records are the ones the loader
+    deliberately ignores, which would otherwise leave them the only files in the
+    repository nothing watches. The manifest itself is excluded -- a file cannot
+    state its own digest.
+    """
+    root = Path(directory)
+    return {
+        path.relative_to(root).as_posix(): normalised_digest(path)
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and path.name != CHECKSUM_FILENAME
+    }
+
+
+def render_checksums(directory: Path | str) -> str:
+    """The manifest text for a results directory, header included."""
+    entries = checksum_entries(directory)
+    lines = [f"{digest}  {name}" for name, digest in sorted(entries.items())]
+    return CHECKSUM_HEADER + "\n".join(lines) + "\n"
+
+
+def parse_checksums(text: str) -> dict[str, str]:
+    """Digests by path from a manifest, ignoring comments and blank lines."""
+    entries: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        digest, _, name = stripped.partition("  ")
+        if not _is_hash(digest) or not name:
+            raise ValueError(
+                f"cannot parse checksum line {line!r}: expected '<sha256>  <path>'"
+            )
+        entries[name.strip()] = digest
+    return entries
+
+
+def verify_checksums(directory: Path | str) -> tuple[str, ...]:
+    """Problems with a results directory against its manifest; empty when it agrees.
+
+    Three kinds, all of which a stale manifest produces: a listed file that is gone,
+    a present file nothing lists, and a digest that no longer matches. A manifest
+    that only checked the files it happens to list would pass on a record committed
+    without regenerating it, which is the commonest way this goes stale.
+    """
+    root = Path(directory)
+    manifest = root / CHECKSUM_FILENAME
+    if not manifest.is_file():
+        return (
+            f"no {CHECKSUM_FILENAME} in {root}; run `sentinel checksum` and commit it",
+        )
+    listed = parse_checksums(manifest.read_text(encoding="utf-8"))
+    present = checksum_entries(root)
+    problems = [
+        f"{name} is listed in {CHECKSUM_FILENAME} but missing from {root}"
+        for name in sorted(set(listed) - set(present))
+    ]
+    problems += [
+        f"{name} is in {root} but not listed in {CHECKSUM_FILENAME}"
+        for name in sorted(set(present) - set(listed))
+    ]
+    problems += [
+        f"{name} does not match its digest in {CHECKSUM_FILENAME}: it has been "
+        f"edited since the manifest was generated"
+        for name in sorted(set(listed) & set(present))
+        if listed[name] != present[name]
+    ]
+    return tuple(problems)
+
+
+def write_checksums(directory: Path | str) -> Path:
+    """Regenerate the manifest and return its path."""
+    root = Path(directory)
+    if not root.is_dir():
+        raise FileNotFoundError(f"no results directory at {root}")
+    target = root / CHECKSUM_FILENAME
+    target.write_text(render_checksums(root), encoding="utf-8", newline="\n")
     return target
 
 

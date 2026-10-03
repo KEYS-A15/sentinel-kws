@@ -9,6 +9,36 @@ Licensed **CC-BY 4.0**. This repository ships no audio; `data/` is gitignored an
 the archive is downloaded by the user. Version used: **v0.02** (105,829 one-second
 clips, 35 words, plus a `_background_noise_` directory).
 
+## Archive identity
+
+```
+speech_commands_v0.02.tar.gz
+2428923189 bytes
+sha256  af14739ee7dc311471de98f5f9d2c9191b18aedfe957f4a6ff791c709868ff58
+```
+
+This is the digest of the archive this project was built against, computed from the
+local copy with `sha256sum` on 2026-09-17. It is **not** quoted from the publisher:
+if you download the archive yourself, compare against whatever checksum the download
+source gives you as well, because this file can only tell you that your copy matches
+the one these results came from.
+
+`data.cache.EXPECTED_ARCHIVE_SHA256` carries the same value, and `build_cache`
+refuses an archive that does not match it. It also checks every extracted file it
+decodes against that file's member in the archive, byte for byte, because the clips
+are read from the extracted tree rather than the tarball: a correct archive next to
+an edited tree would otherwise record `verified` over the wrong clips. "Speech Commands v0.02" is a filename, not
+an identity: a different download with the same name and the same words in it would
+change what every number in the README was measured on, with nothing in the cache to
+show that it had.
+
+The cache index records the answer in `source_archive_sha256` / `source_archive_origin`
+— where the clips came from — separately from `stored_bytes_sha256`, which only says
+the stored bytes have not moved since the build. A cache built before those fields
+existed reads as `unverified`; only a rebuild can bind it to an archive, because a
+digest taken afterwards would describe the tarball on disk today rather than the one
+the clips were decoded from.
+
 ## Class scheme
 
 Twelve classes, in this fixed order:

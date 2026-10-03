@@ -72,7 +72,7 @@ are never pooled into one binomial: that would report a precision the run-to-run
 spread contradicts.
 
 <!-- sentinel:report snr_sweep_floor begin -->
-6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seed(s) the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
+6931 `_unknown_` clips put a binomial sampling floor of ±0.85 to ±1.18 points on one seed's rate (Wilson, 95%). Across 3 seeds the rates span 1.56 points at clean and 11.54 points at -5, exceeding that floor's width at 6 of 7 conditions.
 <!-- sentinel:report snr_sweep_floor end -->
 
 <!-- sentinel:report snr_sweep begin -->
@@ -135,7 +135,16 @@ uv run ruff check src tests        # lint
 uv run sentinel --help             # CLI entry point
 uv run sentinel report             # re-render the README tables from results/
 uv run sentinel report --check     # exit 1, with a diff, if they are stale
+uv run sentinel checksum           # regenerate results/SHA256SUMS
+uv run sentinel checksum --check   # exit 1 if a record was edited, added or removed
+uv run sentinel data cache --verify  # re-read the cache against the digests in its index
 ```
+
+`results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and
+CI verifies it. Its header states what it catches and what it does not. `data cache
+--verify` is never run on open: it reads the whole cache, and the index records
+where the clips came from (`source_archive_sha256`) separately from whether the bytes
+have moved since (`stored_bytes_sha256`). See `DATASET.md`.
 
 The dataset itself is not committed. Download Speech Commands v0.02 into the
 `data.root` named in `configs/base.yaml`, then build the waveform cache once:

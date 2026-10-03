@@ -600,10 +600,20 @@ def sampling_floor_note(records: Iterable[ResultRecord]) -> str:
     return (
         f"{clips} `_unknown_` clips put a binomial sampling floor of ±{tightest:.2f} "
         f"to ±{loosest:.2f} points on one seed's rate (Wilson, 95%). Across "
-        f"{seeds} seed(s) the rates span {spread[narrowest]:.2f} points at "
-        f"{narrowest} and {spread[widest]:.2f} points at {widest}, exceeding that "
-        f"floor's width at {beaten} of {len(spread)} conditions."
+        f"{seeds} {_plural(seeds, 'seed')} the rates span {spread[narrowest]:.2f} "
+        f"points at {narrowest} and {spread[widest]:.2f} points at {widest}, "
+        f"exceeding that floor's width at {beaten} of {len(spread)} "
+        f"{_plural(len(spread), 'condition')}."
     )
+
+
+def _plural(count: int, noun: str) -> str:
+    """`seed` or `seeds`, to agree with the count rendered beside it.
+
+    A rendered sentence is prose a reader reads, not a log line: "3 seed(s)" reads
+    as a template nobody finished.
+    """
+    return noun if count == 1 else f"{noun}s"
 
 
 def readme_tables(

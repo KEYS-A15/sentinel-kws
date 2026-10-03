@@ -27,9 +27,9 @@ from sentinel_kws import __version__, reporting, results
 from sentinel_kws.config import Config, load_config, to_mapping
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
-#: Where records land unless `--results-dir` says otherwise. Defined beside the dirty
-#: check that excludes it, so the directory written to and the directory ignored
-#: cannot come to name different places.
+#: Where records land unless `--results-dir` says otherwise. The flag itself is
+#: passed to `build_provenance`, so the directory written to is the directory the
+#: dirty check leaves out; they cannot come to name different places.
 DEFAULT_RESULTS_DIR = results.DEFAULT_RESULTS_DIR
 
 #: Where checkpoints land. Gitignored: a `.pt` is regenerable from a seed and a
@@ -83,10 +83,30 @@ def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Pa
 
 
 def _cmd_data_cache(args: argparse.Namespace) -> int:
-    from sentinel_kws.data.cache import build_cache
+    from sentinel_kws.data.cache import build_cache, verify_cache
 
     config = load_config(args.config)
     splits = _splits_for(config)
+
+    if args.verify:
+        # Deliberate and off the hot path: this reads every stored byte, which is
+        # why no `train` or `eval` run pays for it.
+        from sentinel_kws.data.cache import default_archive_path
+
+        problems, warnings = verify_cache(
+            args.cache_dir, archive=default_archive_path(splits)
+        )
+        for warning in warnings:
+            print(f"warning: {warning}", file=sys.stderr)
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        if problems:
+            return 1
+        if warnings:
+            print(f"cache at {args.cache_dir}: no recorded digest disagrees")
+        else:
+            print(f"cache at {args.cache_dir} matches the digests written at build time")
+        return 0
     for name, summary in summarize(splits).items():
         print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")
 
@@ -157,6 +177,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
             device=_device_info(f"pytorch-{args.device}"),
             seeds=(seed,),
             backend_package="torch",
+            results_dir=args.results_dir,
         ),
         duration_seconds=result.duration_seconds,
         metrics=result.metrics(),
@@ -254,6 +275,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             device=_device_info(f"pytorch-{args.device}"),
             seeds=(checkpoint.seed,),
             backend_package="torch",
+            results_dir=args.results_dir,
         ),
         duration_seconds=duration,
         metrics=sweep_metrics(sweep, sweeps[True]),
@@ -261,6 +283,44 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     )
     _write(record, Path(args.results_dir), args.overwrite)
     return 0
+
+
+# --- sentinel checksum --------------------------------------------------------
+
+
+def _cmd_checksum(args: argparse.Namespace) -> int:
+    """Regenerate the results checksum manifest, or verify it. Measures nothing.
+
+    Generation is its own command rather than a side effect of `sentinel report`,
+    so that re-rendering the README cannot quietly re-bless an edited record: a
+    regenerated manifest is a deliberate act with its own line in the diff.
+    """
+    results_dir = Path(args.results_dir)
+    if not results_dir.is_dir():
+        print(f"error: no results directory at {results_dir}", file=sys.stderr)
+        return 2
+    if args.check:
+        problems = results.verify_checksums(results_dir)
+        if problems:
+            _print_checksum_problems(problems)
+            return 1
+        listed = results.checksum_entries(results_dir)
+        print(f"{results_dir / results.CHECKSUM_FILENAME} covers {len(listed)} file(s)")
+        return 0
+    path = results.write_checksums(results_dir)
+    print(f"wrote {path} over {len(results.checksum_entries(results_dir))} file(s)")
+    return 0
+
+
+def _print_checksum_problems(problems: Sequence[str]) -> None:
+    for problem in problems:
+        print(f"error: {problem}", file=sys.stderr)
+    print(
+        "error: the results checksum manifest does not describe results/. If a "
+        "record was added or removed, run `uv run sentinel checksum` and commit it; "
+        "if a committed record changed, that edit is the thing to explain.",
+        file=sys.stderr,
+    )
 
 
 # --- sentinel report ----------------------------------------------------------
@@ -285,6 +345,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
     record already states. `--check` is the same render compared instead of written,
     which is what lets CI fail on a table that drifted from its records in either
     direction -- a hand-typed cell, or a record committed without re-rendering.
+
+    `--check` also verifies the checksum manifest, which is what covers the half the
+    README cannot: a record edited in a field no table renders changes nothing the
+    comparison can see.
     """
     results_dir = Path(args.results_dir)
     if not results_dir.is_dir():
@@ -293,6 +357,21 @@ def _cmd_report(args: argparse.Namespace) -> int:
         # overwritten by PENDING.
         print(f"error: no results directory at {results_dir}", file=sys.stderr)
         return 2
+    problems = results.verify_checksums(results_dir)
+    if problems and args.check:
+        # Checked before the README comparison, and fatal on its own: the README
+        # agreeing with a record proves nothing about a record that has been edited
+        # since it was committed, and the fields no table renders are invisible to
+        # that comparison entirely.
+        _print_checksum_problems(problems)
+        return 1
+    if problems:
+        print(
+            f"warning: {results_dir / results.CHECKSUM_FILENAME} does not describe "
+            f"{results_dir}; run `uv run sentinel checksum`",
+            file=sys.stderr,
+        )
+
     config = load_config(args.config)
     records = results.load_records(results_dir)
     tables = reporting.readme_tables(records, config.eval.snr_db_sweep)
@@ -376,6 +455,12 @@ def build_parser() -> argparse.ArgumentParser:
     cache = data_sub.add_parser("cache", help="decode the corpus into the waveform cache")
     _add_common(cache)
     cache.add_argument("--force", action="store_true", help="rebuild an existing cache")
+    cache.add_argument(
+        "--verify",
+        action="store_true",
+        help="decode nothing; re-read the stored clips and check them against the "
+        "digests in the index. Never run on open: it reads the whole cache.",
+    )
     cache.set_defaults(handler=_cmd_data_cache)
 
     train = subparsers.add_parser("train", help="train one seed and record its accuracy")
@@ -418,6 +503,19 @@ def build_parser() -> argparse.ArgumentParser:
         "disagrees with the config",
     )
     evaluate.set_defaults(handler=_cmd_eval)
+
+    checksum = subparsers.add_parser(
+        "checksum", help="regenerate or verify the results checksum manifest"
+    )
+    checksum.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="directory to cover"
+    )
+    checksum.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; exit 1 if the manifest does not describe the directory",
+    )
+    checksum.set_defaults(handler=_cmd_checksum)
 
     report = subparsers.add_parser(
         "report", help="render the README results tables from the committed records"
