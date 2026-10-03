@@ -32,7 +32,8 @@ its measurement duration and a confidence interval.
 | Reporting (render-time aggregation, README tables) | Implemented, tested |
 | Training (multi-seed, checkpointing, record emission) | Implemented, tested |
 | Evaluation (SNR sweep, held-out noise, whole-pool rejection pass) | Implemented, tested |
-| ONNX export and parity check | Not started |
+| ONNX export and parity check | Implemented, tested |
+| Offline replay (latency harness, same trigger state machine) | Implemented, tested |
 | Streaming daemon | Not started |
 | False-activation measurement | Not started |
 
@@ -83,6 +84,21 @@ spread contradicts.
 | _unknown_ false-positive 95% interval | [0.1261, 0.1700] | [0.1212, 0.1675] | [0.1258, 0.1730] | [0.1468, 0.1996] | [0.1699, 0.2531] | [0.2146, 0.3597] | [0.2655, 0.5574] |
 | _unknown_ clips | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 |
 <!-- sentinel:report snr_sweep end -->
+
+### ONNX export parity
+
+PyTorch logits against ONNX Runtime logits for the same checkpoint, over a fixed set
+of log-mel inputs shaped like real ones (digital silence, full scale, leading and
+trailing silence, and seeded random speech-like clips) -- the same style of edge
+case `tests/test_mel_parity.py` checks the front end against. Established for the
+checkpoint tested, not for every checkpoint `sentinel export` might ever be given; a
+failing parity check is a finding, not something the tolerance is loosened around.
+
+<!-- sentinel:report export_parity begin -->
+| Model | Checkpoint seed | Max abs diff | Windows | Notes | Commit | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report export_parity end -->
 
 ### End-to-end streaming latency
 
@@ -138,6 +154,10 @@ uv run sentinel report --check     # exit 1, with a diff, if they are stale
 uv run sentinel checksum           # regenerate results/SHA256SUMS
 uv run sentinel checksum --check   # exit 1 if a record was edited, added or removed
 uv run sentinel data cache --verify  # re-read the cache against the digests in its index
+uv run sentinel export --checkpoint best_seed0.pt --output model.onnx
+                                    # export to ONNX, check it against PyTorch, record the parity
+uv run sentinel latency --checkpoint best_seed0.pt --runtime pytorch --threads 1
+                                    # replay synthetic audio and record per-window latency
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

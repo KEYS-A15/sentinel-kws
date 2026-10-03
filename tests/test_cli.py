@@ -249,6 +249,175 @@ def test_the_written_json_is_readable_without_this_package(trained):
     assert payload["provenance"]["config"]["model"]["name"] == "dscnn"
 
 
+def test_export_and_latency_are_wired():
+    parser = cli.build_parser()
+    for argv in (
+        ["export", "--checkpoint", "x.pt", "--output", "x.onnx"],
+        ["latency", "--checkpoint", "x.pt", "--threads", "1"],
+    ):
+        assert getattr(parser.parse_args(argv), "handler", None) is not None
+
+
+def test_latency_requires_threads():
+    """CLAUDE.md: a latency number without its thread count is uninterpretable."""
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["latency", "--checkpoint", "x.pt"])
+
+
+# --- sentinel export -----------------------------------------------------------
+
+
+@pytest.fixture
+def exported(trained, tmp_path):
+    """One `sentinel export` invocation over the CLI-trained smoke checkpoint."""
+    pytest.importorskip("onnx", reason="export needs the onnx extra installed")
+    pytest.importorskip("onnxruntime", reason="export needs the onnx extra installed")
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    output = tmp_path / "model.onnx"
+    results_dir = tmp_path / "export-results"
+    code = cli.main(
+        [
+            "export",
+            "--checkpoint",
+            str(checkpoint),
+            "--output",
+            str(output),
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    return code, output, results_dir
+
+
+def test_export_writes_a_loadable_onnx_file_and_one_parity_record(exported):
+    code, output, results_dir = exported
+    assert code == 0
+    assert output.is_file()
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_EXPORT_PARITY.name
+    assert record.task == reporting.TASK_EXPORT_PARITY
+    assert set(record.metrics) == results.KIND_EXPORT_PARITY.metrics
+    assert record.metrics["max_abs_diff"] >= 0.0
+
+
+def test_export_stops_and_writes_nothing_on_a_parity_failure(trained, tmp_path):
+    """A failing export is a finding: the CLI reports it and refuses to write a
+    record claiming the export was checked and passed."""
+    pytest.importorskip("onnx", reason="export needs the onnx extra installed")
+    pytest.importorskip("onnxruntime", reason="export needs the onnx extra installed")
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "results"
+    code = cli.main(
+        [
+            "export",
+            "--checkpoint",
+            str(checkpoint),
+            "--output",
+            str(tmp_path / "model.onnx"),
+            "--results-dir",
+            str(results_dir),
+            "--tolerance",
+            "0.0",  # float32 cross-runtime agreement is never exactly bit-identical
+        ]
+    )
+    assert code == 1
+    assert not results_dir.exists()
+
+
+# --- sentinel latency -----------------------------------------------------------
+
+
+def test_latency_writes_a_pytorch_record(trained, tmp_path):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "results"
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "pytorch",
+            "--threads",
+            "1",
+            "--seconds",
+            "2",
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    assert code == 0
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_LATENCY.name
+    assert record.task == reporting.TASK_LATENCY_PYTORCH
+    assert set(record.metrics) == results.KIND_LATENCY.metrics
+    assert record.provenance.device.threads == 1
+    assert record.provenance.runtime.backend_version == torch.__version__
+
+
+def test_latency_writes_an_onnxruntime_record(trained, exported, tmp_path):
+    code, onnx_path, _ = exported
+    assert code == 0
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "onnx-latency-results"
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "onnxruntime",
+            "--onnx",
+            str(onnx_path),
+            "--threads",
+            "1",
+            "--seconds",
+            "2",
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    assert code == 0
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_LATENCY.name
+    assert record.task == reporting.TASK_LATENCY_ONNX
+    assert record.provenance.device.threads == 1
+
+
+def test_latency_requires_onnx_path_for_the_onnxruntime_runtime(trained, tmp_path):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "onnxruntime",
+            "--threads",
+            "1",
+            "--results-dir",
+            str(tmp_path / "results"),
+        ]
+    )
+    assert code == 2
+
+
 def test_data_cache_verify_warns_on_an_unbound_cache_and_passes(
     smoke_config_path, smoke_cache_dir, capsys
 ):

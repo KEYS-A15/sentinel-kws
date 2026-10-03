@@ -285,6 +285,177 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel export -----------------------------------------------------------
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    """Export a checkpoint to ONNX and check it against PyTorch.
+
+    Writes one `export-parity` record on success. On a parity failure, writes
+    nothing and returns 1: a failing export is a finding, not something to loosen
+    the tolerance around.
+    """
+    from sentinel_kws.export import (
+        DEFAULT_OPSET,
+        DEFAULT_PARITY_SEED,
+        DEFAULT_PARITY_TOLERANCE,
+        check_parity,
+        export_onnx,
+        parity_inputs,
+    )
+    from sentinel_kws.features.mel_numpy import num_frames
+    from sentinel_kws.replay import stream_config_from
+    from sentinel_kws.train.checkpoint import load_checkpoint
+
+    checkpoint = load_checkpoint(args.checkpoint)
+    config = checkpoint.config
+    stream = stream_config_from(config)
+    n_frames = num_frames(stream.window_samples, config.features)
+    opset = DEFAULT_OPSET if args.opset is None else args.opset
+    tolerance = DEFAULT_PARITY_TOLERANCE if args.tolerance is None else args.tolerance
+
+    clock = time.perf_counter()
+    output = export_onnx(
+        checkpoint, args.checkpoint, n_frames=n_frames, output=args.output, opset=opset
+    )
+    inputs = parity_inputs(
+        config.features,
+        config.data.sample_rate,
+        stream.window_samples,
+        seed=DEFAULT_PARITY_SEED,
+    )
+    parity = check_parity(checkpoint.model, output, inputs, tolerance=tolerance)
+    duration = time.perf_counter() - clock
+
+    print(f"wrote {output}")
+    print(
+        f"parity over {parity.windows} input(s): max abs diff {parity.max_abs_diff:.3g} "
+        f"(tolerance {parity.tolerance:.3g})"
+    )
+    if not parity.passed:
+        print(
+            f"error: {output} disagrees with {args.checkpoint} by "
+            f"{parity.max_abs_diff:.3g}, over tolerance {parity.tolerance:.3g}. This "
+            "is a finding, not something to loosen the tolerance around.",
+            file=sys.stderr,
+        )
+        return 1
+
+    record = results.ResultRecord(
+        kind=results.KIND_EXPORT_PARITY.name,
+        task=reporting.TASK_EXPORT_PARITY,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=results.hash_mapping(
+                {"n_frames": n_frames, "windows": parity.windows, "seed": DEFAULT_PARITY_SEED}
+            ),
+            device=_device_info("onnxruntime-cpu"),
+            seeds=(checkpoint.seed,),
+            backend_package="onnxruntime",
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics={"max_abs_diff": parity.max_abs_diff, "windows": parity.windows},
+        notes=args.notes
+        or f"opset {opset}, tolerance {tolerance:.3g}, checkpoint {args.checkpoint}",
+    )
+    _write(record, Path(args.results_dir), args.overwrite)
+    return 0
+
+
+# --- sentinel latency ------------------------------------------------------------
+
+
+def _cmd_latency(args: argparse.Namespace) -> int:
+    """Replay synthetic noise through a runtime and record per-window latency.
+
+    Feature extraction and the trigger's decision on it are both inside the timed
+    region, via `replay.replay_waveform` -- never `model.forward` alone, which
+    would miss the cost the live callback actually pays on every window.
+    """
+    import numpy as np
+
+    from sentinel_kws import export
+    from sentinel_kws.replay import percentile_ms, replay_waveform, stream_config_from
+    from sentinel_kws.train.checkpoint import load_checkpoint
+
+    if args.runtime == "onnxruntime" and args.onnx is None:
+        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+        return 2
+
+    checkpoint = load_checkpoint(args.checkpoint)
+    config = checkpoint.config
+    stream = stream_config_from(config)
+
+    if args.runtime == "pytorch":
+        import torch
+
+        torch.set_num_threads(args.threads)
+        runtime = export.PyTorchRuntime(checkpoint.model)
+        backend, backend_package = "pytorch-cpu", "torch"
+        task = reporting.TASK_LATENCY_PYTORCH
+    else:
+        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+        task = reporting.TASK_LATENCY_ONNX
+
+    rng = np.random.default_rng(args.seed)
+    samples = int(round(args.seconds * config.data.sample_rate))
+    waveform = (0.1 * rng.standard_normal(samples)).astype(np.float32)
+
+    clock = time.perf_counter()
+    replayed = replay_waveform(
+        waveform, config.data.sample_rate, config.features, stream, runtime
+    )
+    duration = time.perf_counter() - clock
+
+    if not replayed.window_seconds:
+        print(
+            f"error: {args.seconds}s of synthetic audio is shorter than one "
+            f"{stream.window_seconds}s window",
+            file=sys.stderr,
+        )
+        return 2
+
+    metrics = {
+        "p50_ms": percentile_ms(replayed.window_seconds, 50),
+        "p95_ms": percentile_ms(replayed.window_seconds, 95),
+        "p99_ms": percentile_ms(replayed.window_seconds, 99),
+        "windows": replayed.window_count,
+    }
+    device = results.DeviceInfo(
+        description=results.describe_cpu(), backend=backend, threads=args.threads
+    )
+    record = results.ResultRecord(
+        kind=results.KIND_LATENCY.name,
+        task=task,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=results.hash_mapping(
+                {
+                    "kind": "synthetic-noise",
+                    "seconds": args.seconds,
+                    "sample_rate": config.data.sample_rate,
+                    "seed": args.seed,
+                }
+            ),
+            device=device,
+            seeds=(checkpoint.seed,),
+            backend_package=backend_package,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes,
+    )
+    _write(record, Path(args.results_dir), args.overwrite)
+    print(
+        f"p50 {metrics['p50_ms']:.2f} ms  p95 {metrics['p95_ms']:.2f} ms  "
+        f"over {metrics['windows']} windows"
+    )
+    return 0
+
+
 # --- sentinel checksum --------------------------------------------------------
 
 
@@ -503,6 +674,70 @@ def build_parser() -> argparse.ArgumentParser:
         "disagrees with the config",
     )
     evaluate.set_defaults(handler=_cmd_eval)
+
+    export_cmd = subparsers.add_parser(
+        "export", help="export a checkpoint to ONNX and check it against PyTorch"
+    )
+    export_cmd.add_argument("--checkpoint", type=Path, required=True, help="a .pt to export")
+    export_cmd.add_argument(
+        "--output", type=Path, required=True, help="where to write the .onnx file"
+    )
+    export_cmd.add_argument(
+        "--opset", type=int, default=None, help="ONNX opset (default: export.DEFAULT_OPSET)"
+    )
+    export_cmd.add_argument(
+        "--tolerance",
+        type=float,
+        default=None,
+        help="max abs diff on logits (default: export.DEFAULT_PARITY_TOLERANCE)",
+    )
+    export_cmd.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    export_cmd.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    export_cmd.add_argument("--notes", default="", help="free text stored in the record")
+    export_cmd.set_defaults(handler=_cmd_export)
+
+    latency = subparsers.add_parser(
+        "latency",
+        help="replay synthetic audio through a checkpoint or its ONNX export and "
+        "record the per-window latency",
+    )
+    latency.add_argument(
+        "--checkpoint",
+        type=Path,
+        required=True,
+        help="a .pt naming the model, features and window to measure",
+    )
+    latency.add_argument(
+        "--runtime", choices=("pytorch", "onnxruntime"), default="pytorch"
+    )
+    latency.add_argument(
+        "--onnx", type=Path, default=None, help="the .onnx export; required with "
+        "--runtime onnxruntime"
+    )
+    latency.add_argument(
+        "--threads",
+        type=int,
+        required=True,
+        help="thread count to run with; CLAUDE.md requires it named, not auto-detected",
+    )
+    latency.add_argument(
+        "--seconds", type=float, default=60.0, help="synthetic audio duration"
+    )
+    latency.add_argument(
+        "--seed", type=int, default=0, help="seed for the synthetic audio generator"
+    )
+    latency.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    latency.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    latency.add_argument("--notes", default="", help="free text stored in the record")
+    latency.set_defaults(handler=_cmd_latency)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"

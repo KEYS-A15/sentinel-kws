@@ -163,6 +163,7 @@ _PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
     "@seed": lambda r: r.provenance.seed,
     "@input_hash": lambda r: r.provenance.input_hash[:12],
     "@config_hash": lambda r: r.provenance.config_hash[:12],
+    "@notes": lambda r: r.notes or None,
 }
 
 #: Derived values by name. A key may carry an argument after its first dot --
@@ -441,6 +442,7 @@ TASK_SNR_SWEEP = "snr-sweep"
 TASK_LATENCY_PYTORCH = "latency-pytorch"
 TASK_LATENCY_ONNX = "latency-onnx"
 TASK_FALSE_ACTIVATION = "false-activation"
+TASK_EXPORT_PARITY = "export-parity"
 
 ACCURACY_COLUMNS: tuple[Column, ...] = (
     Column(header="Params", key="parameters", aggregate="unique"),
@@ -483,6 +485,17 @@ FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = (
 FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
     Row(label="Non-command audio", task=TASK_FALSE_ACTIVATION),
 )
+
+EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
+    Column(header="Checkpoint seed", key="@seed", aggregate="unique"),
+    Column(header="Max abs diff", key="max_abs_diff", precision=6, aggregate="unique"),
+    Column(header="Windows", key="windows", aggregate="unique"),
+    Column(header="Notes", key="@notes", aggregate="unique"),
+    Column(header="Commit", key="@commit", aggregate="unique"),
+    Column(header="Source", key="@source", aggregate="unique"),
+)
+
+EXPORT_PARITY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_EXPORT_PARITY),)
 
 
 def snr_sweep_columns(
@@ -648,6 +661,9 @@ def readme_tables(
             FALSE_ACTIVATION_ROWS,
             materialised,
             label_header="Measurement",
+        ),
+        "export_parity": markdown_table(
+            EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"
         ),
     }
 

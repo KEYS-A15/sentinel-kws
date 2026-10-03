@@ -486,6 +486,7 @@ def test_readme_tables_render_all_pending_with_no_records():
         "snr_sweep_floor",
         "latency",
         "false_activation",
+        "export_parity",
     }
     for name, table in tables.items():
         if not table.startswith("|"):

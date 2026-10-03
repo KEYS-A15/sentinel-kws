@@ -24,7 +24,7 @@ jobs:
         run: uv python install ${{ matrix.python-version }}
 
       - name: Sync dev dependencies
-        run: uv sync --extra dev --extra train
+        run: uv sync --extra dev --extra train --extra onnx
         env:
           UV_PYTHON: ${{ matrix.python-version }}
 
