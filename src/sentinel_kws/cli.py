@@ -534,20 +534,21 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     record = results.ResultRecord(
         kind=results.KIND_REPRODUCTION.name,
         task=reporting.TASK_ACCURACY_REPRODUCTION,
-        provenance=results.build_provenance(
-            config=dict(candidate.provenance.config),
-            input_hash=results.hash_mapping(
-                {"reference": reference.filename, "candidate": candidate.filename}
-            ),
-            device=results.DeviceInfo(
-                description=results.describe_cpu(), backend="comparison"
-            ),
-            seeds=(candidate_seed,),
-            results_dir=args.results_dir,
-        ),
+        # The candidate's own provenance, not a fresh one for "whenever this
+        # comparison happened to run": every field here -- commit, config,
+        # timestamp -- describes the run this record reports on, and a provenance
+        # built from today's HEAD while naming the candidate's accuracy would
+        # describe two different things under one label.
+        provenance=candidate.provenance,
         duration_seconds=duration,
         metrics={
             "reference_source": reference.filename,
+            # The candidate's own file is not committed -- named anyway, because a
+            # record naming an artifact it does not also carry the content of
+            # identifies nothing once that file is gone.
+            "candidate_source": candidate.filename,
+            "test_accuracy": candidate.metrics["test_accuracy"],
+            "val_accuracy": candidate.metrics["val_accuracy"],
             "test_accuracy_delta": test_delta,
             "val_accuracy_delta": val_delta,
         },

@@ -356,6 +356,13 @@ def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
     an unseeded measurement, like a false-activation pass over a named audio
     source, may legitimately have several.
 
+    A kind marked `RecordKind.repeatable_per_seed` is exempt, not merely tolerated:
+    `reproduction` is reproduced on purpose, possibly several times, and none of
+    that is a numeric aggregate anywhere -- `reproduction_note` renders one
+    sentence per record instead. The check and the renderer have to agree on which
+    of these a kind is; letting a kind declare it, rather than naming a task here,
+    is what keeps them from drifting apart again.
+
     Raising here, in the one function every table and `iter_pending` call groups
     through, catches it regardless of which column or table renders the pooled
     task first.
@@ -364,7 +371,7 @@ def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
     seen_seeds: dict[str, dict[int, ResultRecord]] = {}
     for record in records:
         seed = record.provenance.seed
-        if seed is not None:
+        if seed is not None and not record.record_kind.repeatable_per_seed:
             by_seed = seen_seeds.setdefault(record.task, {})
             earlier = by_seed.get(seed)
             if earlier is not None:
@@ -372,8 +379,8 @@ def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
                     f"task {record.task!r} has two records for seed {seed}: "
                     f"{earlier.filename} and {record.filename}. Pooling both would "
                     "silently bias the mean toward the repeated seed; if the second "
-                    "run is a genuine reproduction of the first, it belongs under "
-                    "its own task, not this one."
+                    "run is a genuine reproduction of the first, its kind should "
+                    "declare repeatable_per_seed, not share this task's aggregation."
                 )
             by_seed[seed] = record
         grouped.setdefault(record.task, []).append(record)

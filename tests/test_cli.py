@@ -435,6 +435,7 @@ def _accuracy_record(
     val_accuracy: float,
     timestamp: str,
     config: dict | None = None,
+    commit: str = _REPRODUCE_COMMIT,
 ) -> results.ResultRecord:
     """A minimal, invented accuracy record for `sentinel reproduce` tests."""
     config = _REPRODUCE_CONFIG if config is None else config
@@ -442,7 +443,7 @@ def _accuracy_record(
         kind=results.KIND_ACCURACY.name,
         task=reporting.TASK_ACCURACY,
         provenance=results.Provenance(
-            git_commit=_REPRODUCE_COMMIT,
+            git_commit=commit,
             git_dirty=False,
             config=config,
             config_hash=results.hash_mapping(config),
@@ -479,6 +480,9 @@ def _reproduction_record(timestamp: str) -> results.ResultRecord:
         duration_seconds=0.0,
         metrics={
             "reference_source": "x",
+            "candidate_source": "y",
+            "test_accuracy": 0.9,
+            "val_accuracy": 0.9,
             "test_accuracy_delta": 0.0,
             "val_accuracy_delta": 0.0,
         },
@@ -490,7 +494,11 @@ def test_reproduce_writes_a_reproduction_record_on_exact_agreement(tmp_path):
         0, 0.9439363817097416, 0.9420258149201488, "2026-09-13T10:00:00+00:00"
     )
     candidate = _accuracy_record(
-        0, 0.9439363817097416, 0.9420258149201488, "2026-10-03T10:00:00+00:00"
+        0,
+        0.9439363817097416,
+        0.9420258149201488,
+        "2026-10-03T10:00:00+00:00",
+        commit="f" + _REPRODUCE_COMMIT[1:],
     )
     originals = tmp_path / "originals"
     ref_path = results.write_record(reference, originals)
@@ -517,10 +525,17 @@ def test_reproduce_writes_a_reproduction_record_on_exact_agreement(tmp_path):
     assert record.task == reporting.TASK_ACCURACY_REPRODUCTION
     assert record.metrics == {
         "reference_source": reference.filename,
+        "candidate_source": candidate.filename,
+        "test_accuracy": 0.9439363817097416,
+        "val_accuracy": 0.9420258149201488,
         "test_accuracy_delta": 0.0,
         "val_accuracy_delta": 0.0,
     }
     assert record.provenance.seeds == (0,)
+    # The candidate's own provenance, not a fresh one for today: the record
+    # reports on the candidate run, so it carries that run's commit and date.
+    assert record.provenance.git_commit == candidate.provenance.git_commit
+    assert record.provenance.timestamp == candidate.provenance.timestamp
 
 
 def test_reproduce_refuses_a_nonzero_delta_and_writes_nothing(tmp_path):

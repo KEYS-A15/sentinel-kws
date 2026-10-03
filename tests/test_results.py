@@ -50,6 +50,9 @@ KIND_METRICS: dict[str, dict] = {
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
     "reproduction": {
         "reference_source": "accuracy_pytorch-cpu_invented_seed0_20260913.json",
+        "candidate_source": "accuracy_pytorch-cpu_invented_seed0_20261003.json",
+        "test_accuracy": 0.9439363817097416,
+        "val_accuracy": 0.9420258149201488,
         "test_accuracy_delta": 0.0,
         "val_accuracy_delta": 0.0,
     },
@@ -158,6 +161,13 @@ def test_each_kind_raises_naming_a_missing_required_provenance_field(kind):
             )
         with pytest.raises(ValueError, match=path):
             _record(kind, provenance=stripped)
+
+
+def test_repeatable_per_seed_defaults_to_false_and_only_reproduction_sets_it():
+    """A kind opts into repeating a seed; the default is the aggregation-safe one."""
+    assert {name for name, kind in KINDS.items() if kind.repeatable_per_seed} == {
+        "reproduction"
+    }
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))

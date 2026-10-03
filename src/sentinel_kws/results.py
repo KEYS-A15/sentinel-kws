@@ -344,6 +344,17 @@ class RecordKind:
     carry identical condition keys. Without the rule a record could hold a rate at
     5 dB and no count at 5 dB: it would pass here and fail only at render time, one
     condition later and far from the run that wrote it.
+
+    `repeatable_per_seed` marks a kind whose records are never pooled into a
+    numeric aggregate -- rendered individually instead, one sentence or row per
+    record, the way :func:`~sentinel_kws.reporting.reproduction_note` renders
+    `reproduction`. `reporting._by_task`'s one-record-per-(task, seed) check exists
+    only to catch the failure mode this kind does not have: a second record at a
+    seed a `mean`/`interval`/`n` column has already seen, silently counted as
+    another independent sample. A kind that is reproduced on purpose, possibly
+    several times, is not that failure -- it is the evidence the pipeline
+    reproduces, and a check that refused the second confirmation would be refusing
+    the thing this kind exists to record.
     """
 
     name: str
@@ -352,6 +363,7 @@ class RecordKind:
     required_provenance: tuple[str, ...] = ()
     variable_key_check: Callable[[str], bool] | None = None
     condition_groups: tuple[frozenset[str], ...] = ()
+    repeatable_per_seed: bool = False
 
     def __post_init__(self) -> None:
         for group in self.condition_groups:
@@ -480,13 +492,28 @@ KIND_EXPORT_PARITY = RecordKind(
 
 KIND_REPRODUCTION = RecordKind(
     name="reproduction",
-    # This kind does not re-store test_accuracy/val_accuracy -- that would hand a
-    # reader two near-identical blobs to diff by eye. The metrics ARE the
-    # comparison: which record this one reproduces, and the delta against it.
-    # `sentinel reproduce` computes the delta and refuses to write this record at
-    # all unless it is exactly zero; see its docstring for why a tolerance would
+    # test_accuracy/val_accuracy are the candidate's own measured values, carried
+    # here rather than left to exist only in the uncommitted file that produced
+    # them -- a record naming an artifact by filename (candidate_source) without
+    # also carrying what that artifact said identifies no verifiable artifact,
+    # once the file itself is gone. The deltas are the comparison itself:
+    # `sentinel reproduce` computes them and refuses to write this record at all
+    # unless both are exactly zero; see its docstring for why a tolerance would
     # weaken the claim rather than widen it.
-    metrics=frozenset({"reference_source", "test_accuracy_delta", "val_accuracy_delta"}),
+    metrics=frozenset(
+        {
+            "reference_source",
+            "candidate_source",
+            "test_accuracy",
+            "val_accuracy",
+            "test_accuracy_delta",
+            "val_accuracy_delta",
+        }
+    ),
+    # Reproducing a seed on purpose, more than once, is the evidence this kind
+    # exists to record -- not a second independent sample of the same
+    # measurement. See RecordKind.repeatable_per_seed.
+    repeatable_per_seed=True,
 )
 
 #: Every kind, by name. A record naming an unknown kind raises: a kind that

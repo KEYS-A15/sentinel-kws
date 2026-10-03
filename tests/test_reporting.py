@@ -50,7 +50,10 @@ KIND_METRICS: dict[str, dict] = {
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
     "reproduction": {
-        "reference_source": "invented.json",
+        "reference_source": "invented_reference.json",
+        "candidate_source": "invented_candidate.json",
+        "test_accuracy": 0.9,
+        "val_accuracy": 0.9,
         "test_accuracy_delta": 0.0,
         "val_accuracy_delta": 0.0,
     },
@@ -829,6 +832,9 @@ def _reproduction_of(
         ),
         metrics={
             "reference_source": reference.filename,
+            "candidate_source": "invented_candidate.json",
+            "test_accuracy": 0.9,
+            "val_accuracy": 0.9,
             "test_accuracy_delta": 0.0,
             "val_accuracy_delta": 0.0,
         },
@@ -872,6 +878,25 @@ def test_reproduction_note_covers_several_reproductions():
     assert "seed 0" in note
     assert "seed 1" in note
     assert note.count(";") == 1
+
+
+def test_two_reproductions_of_one_seed_do_not_collide():
+    """Reproducing a seed on purpose, twice, is the evidence this kind records --
+    not the silent-averaging failure the one-record-per-seed check exists to catch."""
+    reference = _accuracy_at(0, 0.9)
+    first = _reproduction_of(reference, seed=0, timestamp="2026-10-01T00:00:00+00:00")
+    second = _reproduction_of(reference, seed=0, timestamp="2026-11-01T00:00:00+00:00")
+    note = reporting.reproduction_note([reference, first, second])
+    assert note.count("seed 0") == 2
+
+
+def test_two_reproductions_of_one_seed_still_both_render():
+    reference = _accuracy_at(0, 0.9)
+    first = _reproduction_of(reference, seed=0, timestamp="2026-10-01T00:00:00+00:00")
+    second = _reproduction_of(reference, seed=0, timestamp="2026-11-01T00:00:00+00:00")
+    columns = (Column(header="Delta", key="test_accuracy_delta"),)
+    rows = (Row(label="reproductions", task=reporting.TASK_ACCURACY_REPRODUCTION),)
+    reporting.markdown_table(columns, rows, [reference, first, second])  # must not raise
 
 
 def test_reproduction_note_appears_in_readme_tables():
