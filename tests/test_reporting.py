@@ -272,6 +272,45 @@ def test_agreeing_records_render_the_value_once():
     assert "| DS-CNN | 1234 |" in reporting.markdown_table(columns, rows, records)
 
 
+def test_two_records_for_one_seed_under_one_task_raise_rather_than_average():
+    """A rerun of a seed must not be silently pooled in as a fourth seed."""
+    records = [_accuracy_at(0, 0.90), _accuracy_at(0, 0.90)]
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    with pytest.raises(ValueError, match="two records for seed 0"):
+        reporting.markdown_table(columns, rows, records)
+
+
+def test_the_seed_collision_check_names_both_filenames():
+    first = _accuracy_at(0, 0.90)
+    second = _accuracy_at(0, 0.90)
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    with pytest.raises(ValueError) as excinfo:
+        reporting.markdown_table(columns, rows, [first, second])
+    assert first.filename in str(excinfo.value)
+    assert second.filename in str(excinfo.value)
+
+
+def test_a_seed_collision_in_a_different_task_does_not_raise():
+    """Two tasks each seeing seed 0 once is not a collision within either one."""
+    records = [_accuracy_at(0, 0.90), _record("accuracy", task="dirty")]
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="clean", task="accuracy"), Row(label="dirty", task="dirty"))
+    reporting.markdown_table(columns, rows, records)  # must not raise
+
+
+def test_unseeded_records_may_repeat_without_colliding():
+    """A false-activation measurement with no seed may have several, by design."""
+    records = [
+        _record("false-activation", provenance=_provenance("false-activation", seeds=()))
+        for _ in range(3)
+    ]
+    columns = (Column(header="Count", key="count"),)
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    reporting.markdown_table(columns, rows, records)  # must not raise
+
+
 def test_a_derived_rate_is_computed_from_count_and_duration():
     """The stored rate is gone: a reader checks the published rate against its inputs."""
     columns = (

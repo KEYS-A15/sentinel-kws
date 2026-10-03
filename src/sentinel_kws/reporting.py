@@ -346,8 +346,35 @@ def _combine(values: Sequence[Any], column: Column) -> str:
 
 
 def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
+    """Records grouped by task, refusing a task that pools two records for one seed.
+
+    Every column's `mean`/`interval`/`n` aggregate treats one record as one
+    independent observation; a second record at a seed a task has already seen
+    would be silently averaged in as a fourth seed, biasing the mean toward
+    whichever seed got rerun. A record with no seed (`None`) is not checked here --
+    an unseeded measurement, like a false-activation pass over a named audio
+    source, may legitimately have several.
+
+    Raising here, in the one function every table and `iter_pending` call groups
+    through, catches it regardless of which column or table renders the pooled
+    task first.
+    """
     grouped: dict[str, list[ResultRecord]] = {}
+    seen_seeds: dict[str, dict[int, ResultRecord]] = {}
     for record in records:
+        seed = record.provenance.seed
+        if seed is not None:
+            by_seed = seen_seeds.setdefault(record.task, {})
+            earlier = by_seed.get(seed)
+            if earlier is not None:
+                raise ValueError(
+                    f"task {record.task!r} has two records for seed {seed}: "
+                    f"{earlier.filename} and {record.filename}. Pooling both would "
+                    "silently bias the mean toward the repeated seed; if the second "
+                    "run is a genuine reproduction of the first, it belongs under "
+                    "its own task, not this one."
+                )
+            by_seed[seed] = record
         grouped.setdefault(record.task, []).append(record)
     return grouped
 
