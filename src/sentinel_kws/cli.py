@@ -456,6 +456,107 @@ def _cmd_latency(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel reproduce ---------------------------------------------------------
+
+
+def _cmd_reproduce(args: argparse.Namespace) -> int:
+    """Compare two committed accuracy records for the same seed and record the delta.
+
+    Needs no training stack: this reads two already-written JSON files and does
+    arithmetic on them, so it runs on a machine with only the base install.
+
+    The delta must be exactly zero, not merely small. A nonzero tolerance would let
+    a drifting run pass as a reproduction and call the claim "approximately
+    reproduces" -- weaker than what was actually observed. A nonzero delta is
+    reported and nothing is written: that is a determinism finding to investigate,
+    not a threshold to raise until it passes.
+    """
+    reference = results.load_record(args.reference)
+    candidate = results.load_record(args.candidate)
+
+    for record, label in ((reference, "--reference"), (candidate, "--candidate")):
+        if record.kind != results.KIND_ACCURACY.name:
+            print(
+                f"error: {label} {record.filename} is a {record.kind!r} record; "
+                f"reproduction compares two {results.KIND_ACCURACY.name!r} records",
+                file=sys.stderr,
+            )
+            return 2
+
+    reference_seed = reference.provenance.seed
+    candidate_seed = candidate.provenance.seed
+    if reference_seed is None or reference_seed != candidate_seed:
+        print(
+            f"error: --reference is seed {reference_seed} and --candidate is seed "
+            f"{candidate_seed}; a reproduction check compares one seed against itself",
+            file=sys.stderr,
+        )
+        return 2
+
+    if reference.provenance.config_hash != candidate.provenance.config_hash:
+        print(
+            "error: --reference and --candidate were run under different configs "
+            f"({reference.provenance.config_hash[:12]} vs "
+            f"{candidate.provenance.config_hash[:12]}); a different config is a "
+            "different experiment, not a reproduction of this one",
+            file=sys.stderr,
+        )
+        return 2
+    if reference.provenance.input_hash != candidate.provenance.input_hash:
+        print(
+            "error: --reference and --candidate measured different input data "
+            f"({reference.provenance.input_hash[:12]} vs "
+            f"{candidate.provenance.input_hash[:12]})",
+            file=sys.stderr,
+        )
+        return 2
+
+    clock = time.perf_counter()
+    test_delta = float(candidate.metrics["test_accuracy"]) - float(
+        reference.metrics["test_accuracy"]
+    )
+    val_delta = float(candidate.metrics["val_accuracy"]) - float(
+        reference.metrics["val_accuracy"]
+    )
+    duration = time.perf_counter() - clock
+
+    print(f"test_accuracy delta {test_delta:.3g}, val_accuracy delta {val_delta:.3g}")
+    if test_delta != 0.0 or val_delta != 0.0:
+        print(
+            f"error: {candidate.filename} does not bit-for-bit reproduce "
+            f"{reference.filename}. This is a determinism finding to investigate -- "
+            "a changed dependency, a nondeterministic kernel, a different thread "
+            "count -- not a tolerance to raise.",
+            file=sys.stderr,
+        )
+        return 1
+
+    record = results.ResultRecord(
+        kind=results.KIND_REPRODUCTION.name,
+        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        provenance=results.build_provenance(
+            config=dict(candidate.provenance.config),
+            input_hash=results.hash_mapping(
+                {"reference": reference.filename, "candidate": candidate.filename}
+            ),
+            device=results.DeviceInfo(
+                description=results.describe_cpu(), backend="comparison"
+            ),
+            seeds=(candidate_seed,),
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics={
+            "reference_source": reference.filename,
+            "test_accuracy_delta": test_delta,
+            "val_accuracy_delta": val_delta,
+        },
+        notes=args.notes,
+    )
+    _write(record, Path(args.results_dir), args.overwrite)
+    return 0
+
+
 # --- sentinel checksum --------------------------------------------------------
 
 
@@ -738,6 +839,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     latency.add_argument("--notes", default="", help="free text stored in the record")
     latency.set_defaults(handler=_cmd_latency)
+
+    reproduce = subparsers.add_parser(
+        "reproduce",
+        help="compare two committed accuracy records for one seed and record the delta",
+    )
+    reproduce.add_argument(
+        "--reference", type=Path, required=True, help="the earlier accuracy record"
+    )
+    reproduce.add_argument(
+        "--candidate", type=Path, required=True, help="the rerun's accuracy record"
+    )
+    reproduce.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    reproduce.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    reproduce.add_argument("--notes", default="", help="free text stored in the record")
+    reproduce.set_defaults(handler=_cmd_reproduce)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"

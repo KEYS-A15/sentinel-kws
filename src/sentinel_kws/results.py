@@ -478,6 +478,17 @@ KIND_EXPORT_PARITY = RecordKind(
     required_provenance=("runtime.torch", "runtime.backend_version"),
 )
 
+KIND_REPRODUCTION = RecordKind(
+    name="reproduction",
+    # This kind does not re-store test_accuracy/val_accuracy -- that would hand a
+    # reader two near-identical blobs to diff by eye. The metrics ARE the
+    # comparison: which record this one reproduces, and the delta against it.
+    # `sentinel reproduce` computes the delta and refuses to write this record at
+    # all unless it is exactly zero; see its docstring for why a tolerance would
+    # weaken the claim rather than widen it.
+    metrics=frozenset({"reference_source", "test_accuracy_delta", "val_accuracy_delta"}),
+)
+
 #: Every kind, by name. A record naming an unknown kind raises: a kind that
 #: validates nothing is a record that promises nothing.
 KINDS: dict[str, RecordKind] = {
@@ -488,6 +499,7 @@ KINDS: dict[str, RecordKind] = {
         KIND_LATENCY,
         KIND_FALSE_ACTIVATION,
         KIND_EXPORT_PARITY,
+        KIND_REPRODUCTION,
     )
 }
 

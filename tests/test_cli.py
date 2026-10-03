@@ -418,6 +418,210 @@ def test_latency_requires_onnx_path_for_the_onnxruntime_runtime(trained, tmp_pat
     assert code == 2
 
 
+def test_reproduce_is_wired():
+    args = cli.build_parser().parse_args(
+        ["reproduce", "--reference", "a.json", "--candidate", "b.json"]
+    )
+    assert args.handler is not None
+
+
+_REPRODUCE_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+_REPRODUCE_CONFIG = {"model": {"name": "dscnn", "width": 64}}
+
+
+def _accuracy_record(
+    seed: int,
+    test_accuracy: float,
+    val_accuracy: float,
+    timestamp: str,
+    config: dict | None = None,
+) -> results.ResultRecord:
+    """A minimal, invented accuracy record for `sentinel reproduce` tests."""
+    config = _REPRODUCE_CONFIG if config is None else config
+    return results.ResultRecord(
+        kind=results.KIND_ACCURACY.name,
+        task=reporting.TASK_ACCURACY,
+        provenance=results.Provenance(
+            git_commit=_REPRODUCE_COMMIT,
+            git_dirty=False,
+            config=config,
+            config_hash=results.hash_mapping(config),
+            input_hash="a" * 64,
+            seeds=(seed,),
+            runtime=results.RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1"),
+            device=results.DeviceInfo(description="test-cpu", backend="pytorch-cpu"),
+            timestamp=timestamp,
+        ),
+        duration_seconds=1.0,
+        metrics={
+            "test_accuracy": test_accuracy,
+            "val_accuracy": val_accuracy,
+            "parameters": 1234,
+        },
+    )
+
+
+def _reproduction_record(timestamp: str) -> results.ResultRecord:
+    return results.ResultRecord(
+        kind=results.KIND_REPRODUCTION.name,
+        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        provenance=results.Provenance(
+            git_commit=_REPRODUCE_COMMIT,
+            git_dirty=False,
+            config=_REPRODUCE_CONFIG,
+            config_hash=results.hash_mapping(_REPRODUCE_CONFIG),
+            input_hash="a" * 64,
+            seeds=(0,),
+            runtime=results.RuntimeVersions(python="3.11.9", numpy="1.26.4"),
+            device=results.DeviceInfo(description="test-cpu", backend="comparison"),
+            timestamp=timestamp,
+        ),
+        duration_seconds=0.0,
+        metrics={
+            "reference_source": "x",
+            "test_accuracy_delta": 0.0,
+            "val_accuracy_delta": 0.0,
+        },
+    )
+
+
+def test_reproduce_writes_a_reproduction_record_on_exact_agreement(tmp_path):
+    reference = _accuracy_record(
+        0, 0.9439363817097416, 0.9420258149201488, "2026-09-13T10:00:00+00:00"
+    )
+    candidate = _accuracy_record(
+        0, 0.9439363817097416, 0.9420258149201488, "2026-10-03T10:00:00+00:00"
+    )
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 0
+
+    written = list(out.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_REPRODUCTION.name
+    assert record.task == reporting.TASK_ACCURACY_REPRODUCTION
+    assert record.metrics == {
+        "reference_source": reference.filename,
+        "test_accuracy_delta": 0.0,
+        "val_accuracy_delta": 0.0,
+    }
+    assert record.provenance.seeds == (0,)
+
+
+def test_reproduce_refuses_a_nonzero_delta_and_writes_nothing(tmp_path):
+    """A rerun that drifts is a determinism finding, not something to average past."""
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(0, 0.9440, 0.9420, "2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 1
+    assert not out.exists()
+
+
+def test_reproduce_refuses_two_different_seeds(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(1, 0.9439, 0.9420, "2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
+def test_reproduce_refuses_two_different_configs(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(
+        0,
+        0.9439,
+        0.9420,
+        "2026-10-03T10:00:00+00:00",
+        config={"model": {"name": "dscnn", "width": 128}},
+    )
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
+def test_reproduce_refuses_a_candidate_that_is_not_an_accuracy_record(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _reproduction_record("2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
 def test_data_cache_verify_warns_on_an_unbound_cache_and_passes(
     smoke_config_path, smoke_cache_dir, capsys
 ):
