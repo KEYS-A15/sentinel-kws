@@ -53,7 +53,7 @@ render time. The Seeds and Runs columns name the records that went in.
 Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
 
 <!-- sentinel:report accuracy_reproduction begin -->
-Reproduction across a rerun is PENDING: no committed record compares two accuracy runs of the same seed.
+Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5).
 <!-- sentinel:report accuracy_reproduction end -->
 
 ### Noise robustness (SNR sweep, held-out background recordings)

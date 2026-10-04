@@ -1,0 +1,111 @@
+{
+  "duration_seconds": 1.00000761449337e-06,
+  "kind": "reproduction",
+  "metrics": {
+    "candidate_source": "accuracy_pytorch-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261003.json",
+    "reference_source": "accuracy_pytorch-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20260913.json",
+    "test_accuracy": 0.9439363817097416,
+    "test_accuracy_delta": 0.0,
+    "val_accuracy": 0.9420258149201488,
+    "val_accuracy_delta": 0.0
+  },
+  "notes": "",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "34d3fb7b4688771c415fc36ea72d77abfd97ecfead9f1375fae7e95bc26a8d3e",
+    "device": {
+      "backend": "pytorch-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "347c1d5fa1d060bc8bd408f9873ea74fa079fe9b",
+    "git_dirty": true,
+    "input_hash": "fa9cda44ccbb9f0d928b4363f0d416e8193e619178342c6d50ef0957bb82e9be",
+    "runtime": {
+      "backend_version": "2.14.0+cpu",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      0
+    ],
+    "timestamp": "2026-10-03T10:19:01+00:00"
+  },
+  "schema_version": 3,
+  "task": "accuracy-reproduction"
+}
