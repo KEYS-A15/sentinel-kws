@@ -101,7 +101,7 @@ failing parity check is a finding, not something the tolerance is loosened aroun
 <!-- sentinel:report export_parity begin -->
 | Model | Checkpoint seed | Max abs diff | Windows | Notes | Commit | Source |
 | --- | --- | --- | --- | --- | --- | --- |
-| DS-CNN | 0 | 0.000002 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0.pt | e1bbe79 | export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261004.json |
+| DS-CNN | 0 | 0.000002 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0.pt | 7bcb8af | export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
 <!-- sentinel:report export_parity end -->
 
 ### End-to-end streaming latency
@@ -112,8 +112,8 @@ never `model.forward` in isolation.
 <!-- sentinel:report latency begin -->
 | Runtime | Device | Threads | Runtime version | p50 (ms) | p95 (ms) | p99 (ms) | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| PyTorch | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 2.14.0+cpu | 1.60 | 2.21 | 2.47 | latency-pytorch_pytorch-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261004.json |
-| ONNX Runtime | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 1.30.0 | 0.76 | 0.99 | 1.08 | latency-onnx_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261004.json |
+| PyTorch | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 2.14.0+cpu | 1.68 | 2.14 | 2.50 | latency-pytorch_pytorch-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
+| ONNX Runtime | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 1.30.0 | 0.57 | 0.79 | 0.96 | latency-onnx_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
 <!-- sentinel:report latency end -->
 
 GPU is not assumed faster. At batch 1 with a model this small, kernel launch

@@ -1,11 +1,13 @@
 {
-  "duration_seconds": 0.5643850999767892,
-  "kind": "export-parity",
+  "duration_seconds": 31.136598200013395,
+  "kind": "latency",
   "metrics": {
-    "max_abs_diff": 1.6689300537109375e-06,
-    "windows": 11
+    "p50_ms": 1.6810999950394034,
+    "p95_ms": 2.140600001439452,
+    "p99_ms": 2.4955700268037604,
+    "windows": 17991
   },
-  "notes": "opset 17, tolerance 0.001, checkpoint checkpoints\\best_seed0.pt",
+  "notes": "",
   "provenance": {
     "config": {
       "augment": {
@@ -84,15 +86,15 @@
     },
     "config_hash": "34d3fb7b4688771c415fc36ea72d77abfd97ecfead9f1375fae7e95bc26a8d3e",
     "device": {
-      "backend": "onnxruntime-cpu",
+      "backend": "pytorch-cpu",
       "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
       "threads": 16
     },
-    "git_commit": "e1bbe79a74b97ed79cce0957ad9086638d41fb9c",
+    "git_commit": "7bcb8afe27857a8ae131337c1c69c90eec7c1128",
     "git_dirty": false,
-    "input_hash": "04444d48e3fb278511e9780ed8b62a58186ec8d70ecc1ba43f286b23f525d31f",
+    "input_hash": "14f011058f5555cbf5173d49fa62a4f2c33084fa58361555d6c3dbd2a1fc159c",
     "runtime": {
-      "backend_version": "1.30.0",
+      "backend_version": "2.14.0+cpu",
       "numpy": "2.4.6",
       "python": "3.11.9",
       "torch": "2.14.0+cpu"
@@ -100,8 +102,8 @@
     "seeds": [
       0
     ],
-    "timestamp": "2026-10-04T07:05:42+00:00"
+    "timestamp": "2026-10-05T04:34:47+00:00"
   },
   "schema_version": 3,
-  "task": "export-parity"
+  "task": "latency-pytorch"
 }
