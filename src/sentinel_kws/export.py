@@ -254,6 +254,14 @@ class OnnxRuntime:
     Runtime to choose one. `CLAUDE.md` requires a latency number to name the thread
     count it ran with, and a count the runtime picked for itself is not one this
     code can report with confidence.
+
+    Checks the input shape itself, against the dims `export_onnx` fixed into the
+    graph, before calling `session.run`. `DSCNN.forward`'s own n_mels guard is
+    traced into a constant (see the TracerWarning at `dscnn.py`), so it carries no
+    equivalent check -- without this, a wrong-shaped window would be caught only by
+    ONNX Runtime's own input binding, as a bare `InvalidArgument` naming neither
+    n_mels nor the usual cause, and only for as long as `export_onnx` keeps n_mels
+    and n_frames out of `dynamic_axes`.
     """
 
     def __init__(self, path: Path | str, threads: int) -> None:
@@ -267,8 +275,15 @@ class OnnxRuntime:
             str(path), sess_options=options, providers=["CPUExecutionProvider"]
         )
         self._input_name = self._session.get_inputs()[0].name
+        _, self._n_mels, self._n_frames = self._session.get_inputs()[0].shape
 
     def predict_posteriors(self, features: np.ndarray) -> np.ndarray:
+        if features.shape != (self._n_mels, self._n_frames):
+            raise ValueError(
+                f"expected shape (n_mels={self._n_mels}, n_frames={self._n_frames}), "
+                f"got {tuple(features.shape)}. A transposed spectrogram, "
+                "(n_frames, n_mels), is the usual cause."
+            )
         batch = np.asarray(features, dtype=np.float32)[None, :, :]
         (logits,) = self._session.run(None, {self._input_name: batch})
         shifted = logits[0] - np.max(logits[0])

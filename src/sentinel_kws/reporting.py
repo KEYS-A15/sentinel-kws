@@ -542,6 +542,7 @@ LATENCY_COLUMNS: tuple[Column, ...] = (
     Column(header="Runtime version", key="@backend_version", aggregate="unique"),
     Column(header="p50 (ms)", key="p50_ms", precision=2, aggregate="mean"),
     Column(header="p95 (ms)", key="p95_ms", precision=2, aggregate="mean"),
+    Column(header="p99 (ms)", key="p99_ms", precision=2, aggregate="mean"),
     Column(header="Source", key="@source", aggregate="unique"),
 )
 

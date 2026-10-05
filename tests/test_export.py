@@ -166,6 +166,30 @@ def test_parity_inputs_match_the_export_window(smoke_config, n_frames):
         assert features.shape == (smoke_config.features.n_mels, n_frames)
 
 
+def test_a_wrong_n_mels_is_rejected_by_both_runtimes_with_a_comparable_message(
+    exported, smoke_config, n_frames
+):
+    """`DSCNN.forward`'s n_mels guard is traced into a constant (see the
+    TracerWarning at import time): the exported graph carries no node for it.
+    `OnnxRuntime.predict_posteriors` checks the shape itself, against the dims
+    `export_onnx` fixed into the graph, before calling `session.run` -- so both
+    runtimes now raise `ValueError`, naming n_mels and the usual cause, instead of
+    the PyTorch message on one side and a bare ONNX Runtime `InvalidArgument` (which
+    names neither) on the other. `parity_inputs` only ever built well-formed
+    windows, so this asymmetry was invisible to the existing parity test.
+    """
+    import numpy as np
+
+    loaded, onnx_path = exported
+    wrong = np.zeros((smoke_config.features.n_mels + 1, n_frames), dtype=np.float32)
+
+    with pytest.raises(ValueError, match="n_mels"):
+        PyTorchRuntime(loaded.model).predict_posteriors(wrong)
+
+    with pytest.raises(ValueError, match="n_mels"):
+        OnnxRuntime(onnx_path, threads=1).predict_posteriors(wrong)
+
+
 # --- runtimes behind one interface -------------------------------------------------
 
 
