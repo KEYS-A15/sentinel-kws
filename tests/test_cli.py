@@ -197,7 +197,9 @@ def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
     """
     _, workspace = trained
     record = results.load_record(next((workspace / "eval-results").glob("*.json")))
-    rendered = reporting.readme_tables([record], smoke_config.eval.snr_db_sweep)["snr_sweep"]
+    rendered = reporting.readme_tables(
+        [record], smoke_config.eval.snr_db_sweep, smoke_config.eval.threshold_sweep
+    )["snr_sweep"]
     interval_row = next(line for line in rendered.splitlines() if "interval" in line)
     assert set(_cells(interval_row)) == {reporting.PENDING}
     table = "\n".join(line for line in rendered.splitlines() if line != interval_row)

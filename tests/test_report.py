@@ -23,8 +23,14 @@ from sentinel_kws.config import load_config
 from sentinel_kws.reporting import PENDING
 
 
+def _sweeps() -> tuple:
+    """The shipped SNR and threshold sweeps, the two the README tables are built from."""
+    config = load_config()
+    return config.eval.snr_db_sweep, config.eval.threshold_sweep
+
+
 def _tables() -> dict[str, str]:
-    return reporting.readme_tables([], load_config().eval.snr_db_sweep)
+    return reporting.readme_tables([], *_sweeps())
 
 
 @pytest.fixture(scope="module")

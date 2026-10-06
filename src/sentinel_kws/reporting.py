@@ -33,7 +33,13 @@ from typing import Any
 
 import numpy as np
 
-from sentinel_kws.results import ResultRecord, condition_label, record_filename
+from sentinel_kws.data.musan import SUBSETS as MUSAN_SUBSETS
+from sentinel_kws.results import (
+    ResultRecord,
+    condition_label,
+    record_filename,
+    threshold_label,
+)
 from sentinel_kws.streaming import false_activations_per_hour, poisson_rate_interval
 
 #: What an unmeasured cell says in the README, and nothing else. Never an estimate,
@@ -117,6 +123,14 @@ RATE_DENOMINATORS: dict[str, str] = {
     "unknown_false_positive_by_snr": "unknown_clips_by_snr",
 }
 
+#: Rates per unit time that may only be published beside the duration they are per,
+#: by the column holding it. One duration serves every threshold in a record, so
+#: this is checked per table rather than per condition.
+DURATION_DENOMINATORS: dict[str, str] = {
+    "#rate_per_scored_hour": "#scored_hours",
+    "#rate_interval": "#scored_hours",
+}
+
 
 def _unknown_fp_interval(record: ResultRecord, condition: str) -> tuple[float, float] | None:
     """Binomial interval on the `_unknown_` false-positive rate at one condition.
@@ -171,16 +185,53 @@ _PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
 #: `#unknown_fp_interval.5` calls the registered function with `"5"` -- so a
 #: per-condition value needs one entry here rather than one per configured condition,
 #: and a condition added to the config appears without touching this table.
+def _count_at(record: ResultRecord, threshold: str) -> int | None:
+    count = record.metrics.get("count_by_threshold", {}).get(threshold)
+    return None if count is None else int(count)
+
+
+def _rate_per_scored_hour(record: ResultRecord, threshold: str) -> float | None:
+    """Activations per hour of scored audio at one threshold; None if unmeasured there.
+
+    Over `scored_seconds`, never `audio_seconds`: the trigger cannot fire during the
+    first 1.4 s of a file, and dividing by time in which nothing could happen gives
+    a lower rate than the trigger has.
+    """
+    count = _count_at(record, threshold)
+    if count is None:
+        return None
+    return false_activations_per_hour(count, float(record.metrics["scored_seconds"]))
+
+
+def _rate_interval(record: ResultRecord, threshold: str) -> tuple[float, float] | None:
+    """Poisson interval on the per-scored-hour rate at one threshold."""
+    count = _count_at(record, threshold)
+    if count is None:
+        return None
+    return poisson_rate_interval(count, float(record.metrics["scored_seconds"]), CONFIDENCE)
+
+
+def _labels(record: ResultRecord, threshold: str) -> str | None:
+    """Which labels fired at one threshold, most frequent first: `on 31, go 12`.
+
+    `none` for a measured zero, so it does not read as PENDING. Ties break on the
+    label, so two renders of one record cannot differ.
+    """
+    by_label = record.metrics.get("labels_by_threshold", {}).get(threshold)
+    if by_label is None:
+        return None
+    ordered = sorted(by_label.items(), key=lambda item: (-int(item[1]), item[0]))
+    return ", ".join(f"{label} {int(n)}" for label, n in ordered if n) or "none"
+
+
 _DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
     "#audio_hours": lambda r: float(r.metrics["audio_seconds"]) / 3600.0,
-    "#rate_per_hour": lambda r: false_activations_per_hour(
-        int(r.metrics["count"]), float(r.metrics["audio_seconds"])
-    ),
-    "#rate_interval": lambda r: poisson_rate_interval(
-        int(r.metrics["count"]), float(r.metrics["audio_seconds"]), CONFIDENCE
-    ),
+    "#scored_hours": lambda r: float(r.metrics["scored_seconds"]) / 3600.0,
+    "#rate_per_scored_hour": _rate_per_scored_hour,
+    "#rate_interval": _rate_interval,
+    "#labels": _labels,
     "#unknown_fp_interval": _unknown_fp_interval,
 }
 
@@ -410,6 +461,12 @@ def _check_denominators(columns: Sequence[Column], rows: Sequence[Row]) -> None:
                 f"table renders {key!r} without {needed!r}: a rate published without "
                 "its denominator cannot be checked"
             )
+        duration = DURATION_DENOMINATORS.get(metric)
+        if duration is not None and duration not in keys:
+            raise ValueError(
+                f"table renders {key!r} without {duration!r}: a false-activation rate "
+                "without its measurement duration cannot be checked"
+            )
 
 
 def markdown_table(
@@ -476,7 +533,6 @@ TASK_ACCURACY = "accuracy"
 TASK_SNR_SWEEP = "snr-sweep"
 TASK_LATENCY_PYTORCH = "latency-pytorch"
 TASK_LATENCY_ONNX = "latency-onnx"
-TASK_FALSE_ACTIVATION = "false-activation"
 TASK_EXPORT_PARITY = "export-parity"
 TASK_ACCURACY_REPRODUCTION = "accuracy-reproduction"
 
@@ -551,21 +607,80 @@ LATENCY_ROWS: tuple[Row, ...] = (
     Row(label="ONNX Runtime", task=TASK_LATENCY_ONNX),
 )
 
-FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = (
-    Column(header="Audio source", key="audio_source", aggregate="unique"),
-    # Duration and interval are columns, not commentary. CLAUDE.md: a
-    # false-activation rate without its measurement duration is not reportable, and
-    # a table able to render the rate without them would let one through.
-    Column(header="Duration (h)", key="#audio_hours", precision=2, aggregate="unique"),
-    Column(header="Count", key="count", aggregate="unique"),
-    Column(header="Rate (/h)", key="#rate_per_hour", precision=2, aggregate="unique"),
-    Column(header="95% interval", key="#rate_interval", precision=2, aggregate="interval"),
-    Column(header="Threshold", key="threshold", precision=2, aggregate="unique"),
-    Column(header="Source", key="@source", aggregate="unique"),
+def false_activation_task(subset: str) -> str:
+    """The task a false-activation record for one MUSAN subset is filed under.
+
+    One task per subset, so each gets its own filename and its own rows: a pooled
+    "MUSAN rate" would be an average weighted by how many hours each subset happens
+    to hold, describing no audio anyone listens to.
+    """
+    if subset not in MUSAN_SUBSETS:
+        raise ValueError(f"unknown MUSAN subset {subset!r}; expected one of {MUSAN_SUBSETS}")
+    return f"false-activation-musan-{subset}"
+
+
+def _false_activation_columns(label: str) -> tuple[Column, ...]:
+    return (
+        Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+        Column(header="Count", key=f"count_by_threshold.{label}"),
+        Column(
+            header="Rate (per scored h)", key=f"#rate_per_scored_hour.{label}", precision=2
+        ),
+        Column(
+            header="95% interval",
+            key=f"#rate_interval.{label}",
+            precision=2,
+            aggregate="interval",
+        ),
+        Column(header="Fired as", key=f"#labels.{label}"),
+    )
+
+
+def false_activation_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
+    """One row per subset per threshold in `eval.threshold_sweep`.
+
+    Built from the config, like the SNR sweep's columns, so a threshold added there
+    gets a row instead of a measured count with nowhere to appear.
+
+    The duration column is on every row, not stated once above the table. CLAUDE.md:
+    a false-activation rate without its measurement duration is not reportable, and a
+    row quoted on its own must still carry it. It is the *scored* duration -- the
+    header says so -- because "per hour of audio" and "per hour of scored audio" are
+    different numbers and a reader will assume the first.
+    """
+    return tuple(
+        Row(
+            label=f"{subset} @ {threshold_label(threshold)}",
+            task=false_activation_task(subset),
+            columns=_false_activation_columns(threshold_label(threshold)),
+        )
+        for subset in MUSAN_SUBSETS
+        for threshold in thresholds
+    )
+
+
+#: Headers of the sweep table. Every row supplies its own keys, at its threshold.
+FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = _false_activation_columns("1")
+
+#: Where each subset's numbers came from: the audio, both durations, the runtime.
+FALSE_ACTIVATION_SOURCE_COLUMNS: tuple[Column, ...] = (
+    Column(header="Corpus", key="audio_corpus"),
+    Column(header="Version", key="audio_version"),
+    Column(header="Files", key="audio_files"),
+    Column(header="Audio (h)", key="#audio_hours", precision=2),
+    Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+    Column(header="Configured threshold", key="threshold"),
+    Column(header="Archive MD5 (publisher)", key="audio_archive_md5"),
+    Column(header="Archive SHA-256 (local)", key="audio_archive_sha256"),
+    Column(header="Runtime", key="@backend"),
+    Column(header="Runtime version", key="@backend_version"),
+    Column(header="Threads", key="@threads"),
+    Column(header="Commit", key="@commit"),
+    Column(header="Source", key="@source"),
 )
 
-FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
-    Row(label="Non-command audio", task=TASK_FALSE_ACTIVATION),
+FALSE_ACTIVATION_SOURCE_ROWS: tuple[Row, ...] = tuple(
+    Row(label=subset, task=false_activation_task(subset)) for subset in MUSAN_SUBSETS
 )
 
 EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
@@ -714,6 +829,7 @@ def _plural(count: int, noun: str) -> str:
 def readme_tables(
     records: Iterable[ResultRecord],
     snr_sweep: Sequence[float | None],
+    threshold_sweep: Sequence[float],
 ) -> dict[str, str]:
     """Every README results section, rendered from the records that exist.
 
@@ -740,9 +856,15 @@ def readme_tables(
         ),
         "false_activation": markdown_table(
             FALSE_ACTIVATION_COLUMNS,
-            FALSE_ACTIVATION_ROWS,
+            false_activation_rows(threshold_sweep),
             materialised,
-            label_header="Measurement",
+            label_header="Subset @ threshold",
+        ),
+        "false_activation_source": markdown_table(
+            FALSE_ACTIVATION_SOURCE_COLUMNS,
+            FALSE_ACTIVATION_SOURCE_ROWS,
+            materialised,
+            label_header="Subset",
         ),
         "export_parity": markdown_table(
             EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"

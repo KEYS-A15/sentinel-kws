@@ -647,7 +647,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     config = load_config(args.config)
     records = results.load_records(results_dir)
-    tables = reporting.readme_tables(records, config.eval.snr_db_sweep)
+    tables = reporting.readme_tables(
+        records, config.eval.snr_db_sweep, config.eval.threshold_sweep
+    )
 
     readme = Path(args.readme)
     current, newline = _read_text_keeping_newlines(readme)

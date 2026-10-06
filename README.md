@@ -35,7 +35,8 @@ its measurement duration and a confidence interval.
 | ONNX export and parity check | Implemented, tested |
 | Offline replay (latency harness, same trigger state machine) | Implemented, tested |
 | Streaming daemon | Not started |
-| False-activation measurement | Not started |
+| False-activation measurement (MUSAN, threshold sweep) | Implemented, tested; run PENDING |
+| Detection rate on command audio, per threshold | Not started |
 
 ## Results
 
@@ -131,11 +132,72 @@ CPU beating CUDA is a normal outcome here.
 
 ### False activations on continuous non-command audio
 
+Measured on MUSAN (OpenSLR SLR17), one record per subset. Speech, music and noise are
+reported separately and never pooled: their rates say different things about the
+trigger. Every threshold in `eval.threshold_sweep` comes from the same inference
+pass: the posteriors are computed once and replayed through the trigger at each one.
+
+**Rates are per hour of scored audio, not per hour of recording.** The trigger
+cannot fire until its smoothing buffer is full, which is the first 1.4 s of every
+file, so that time is left out of the denominator (`streaming.scored_seconds`).
+Dividing by total recording time would give a lower rate than the trigger has. Both
+durations are in the source table below. A count of zero is reported as an upper
+bound, never as a rate of zero.
+
+**The speech subset contains the command words.** By the corpus paper's figures
+about five sixths of it is running English: government hearings, and the English
+half of its LibriVox audiobooks. The rest is LibriVox in eleven other languages (see
+`DATASET.md`). A firing there may be the model correctly hearing "on" or "go" in a
+sentence that was not addressed to it. That still counts, because a system that acts
+on it has activated falsely, but it is a different failure from mistaking a cough
+for a command. "Fired as" breaks each count down by the label that fired, so the
+table shows which of the two it is.
+
+**What a threshold costs is not in this table yet.** A threshold of 1.0 almost never
+fires and would look perfect here. The other half is the detection rate on command
+audio at each threshold, which needs its own record and its own run: a lone
+one-second clip never fills the five-window smoothing buffer, so isolated test clips
+would report no detections at any threshold. Until that lands, a low rate at a high
+threshold says nothing about whether the trigger still fires on commands.
+
 <!-- sentinel:report false_activation begin -->
-| Measurement | Audio source | Duration (h) | Count | Rate (/h) | 95% interval | Threshold | Source |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Non-command audio | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |
+| --- | --- | --- | --- | --- | --- |
+| speech @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
 <!-- sentinel:report false_activation end -->
+
+Where each subset's rows came from:
+
+<!-- sentinel:report false_activation_source begin -->
+| Subset | Corpus | Version | Files | Audio (h) | Scored audio (h) | Configured threshold | Archive MD5 (publisher) | Archive SHA-256 (local) | Runtime | Runtime version | Threads | Commit | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| speech | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report false_activation_source end -->
 
 ## Install
 

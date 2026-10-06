@@ -43,10 +43,17 @@ KIND_METRICS: dict[str, dict] = {
     },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
-        "audio_source": "invented",
-        "audio_seconds": 3600.0,
-        "count": 2,
+        "audio_corpus": "MUSAN",
+        "audio_subset": "noise",
+        "audio_version": "openslr-17",
+        "audio_archive_md5": "b" * 32,
+        "audio_archive_sha256": "c" * 64,
+        "audio_files": 3,
+        "audio_seconds": 4000.0,
+        "scored_seconds": 3600.0,
         "threshold": 0.85,
+        "count_by_threshold": {"0.5": 5, "0.85": 2},
+        "labels_by_threshold": {"0.5": {"on": 4, "go": 1}, "0.85": {"on": 2}},
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
     "reproduction": {
@@ -75,6 +82,16 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
+
+
+#: The duration a false-activation rate column may not be rendered without.
+SCORED = Column(header="Scored (h)", key="#scored_hours", precision=2)
+
+
+def _sweeps() -> tuple:
+    """The shipped SNR and threshold sweeps, the two the README tables are built from."""
+    config = load_config()
+    return config.eval.snr_db_sweep, config.eval.threshold_sweep
 
 
 def results_poisson(count: int, seconds: float = 3600.0) -> tuple[float, float]:
@@ -315,27 +332,32 @@ def test_unseeded_records_may_repeat_without_colliding():
         _record("false-activation", provenance=_provenance("false-activation", seeds=()))
         for _ in range(3)
     ]
-    columns = (Column(header="Count", key="count"),)
+    columns = (Column(header="Count", key="count_by_threshold.0.85"),)
     rows = (Row(label="Non-command audio", task="false-activation"),)
     reporting.markdown_table(columns, rows, records)  # must not raise
 
 
-def test_a_derived_rate_is_computed_from_count_and_duration():
-    """The stored rate is gone: a reader checks the published rate against its inputs."""
+def test_a_derived_rate_is_computed_from_count_and_scored_duration():
+    """No stored rate: a reader checks the published one against its two inputs."""
     columns = (
-        Column(header="Rate (/h)", key="#rate_per_hour", precision=2),
-        Column(header="Duration (h)", key="#audio_hours", precision=2),
+        Column(header="Rate", key="#rate_per_scored_hour.0.85", precision=2),
+        Column(header="Scored (h)", key="#scored_hours", precision=2),
         Column(
-            header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+            header="95% interval",
+            key="#rate_interval.0.85",
+            precision=2,
+            aggregate="interval",
         ),
     )
     rows = (Row(label="Non-command audio", task="false-activation"),)
     table = reporting.markdown_table(columns, rows, [_record("false-activation")])
     line = table.splitlines()[2]
-    # 2 activations in 3600 s of invented audio is 2.00 per hour, by arithmetic.
+    # 2 activations in 3600 scored seconds of invented audio: 2.00 per scored hour.
     assert "| 2.00 |" in line
     assert "| 1.00 |" in line
     assert "[" in line
+    # Over the 4000 s of total audio it would be 1.80, the understated rate.
+    assert "1.80" not in line
 
 
 def test_several_ready_made_intervals_are_all_rendered():
@@ -350,19 +372,18 @@ def test_several_ready_made_intervals_are_all_rendered():
             "false-activation",
             provenance=_provenance("false-activation", seeds=(seed,)),
             metrics={
-                "audio_source": "invented",
-                "audio_seconds": 3600.0,
-                "count": count,
-                "threshold": 0.85,
+                **KIND_METRICS["false-activation"],
+                "count_by_threshold": {"0.85": count},
+                "labels_by_threshold": {"0.85": {"on": count}},
             },
         )
         for seed, count in enumerate((2, 7, 19))
     ]
     column = Column(
-        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+        header="95% interval", key="#rate_interval.0.85", precision=2, aggregate="interval"
     )
     rows = (Row(label="Non-command audio", task="false-activation"),)
-    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+    cell = reporting.markdown_table((SCORED, column), rows, records).splitlines()[2]
 
     assert cell.count("[") == 3, cell
     # Each record's own bound, computed from its own count.
@@ -380,16 +401,16 @@ def test_identical_intervals_across_records_collapse_to_one():
         for seed in (0, 1, 2)
     ]
     column = Column(
-        header="95% interval", key="#rate_interval", precision=2, aggregate="interval"
+        header="95% interval", key="#rate_interval.0.85", precision=2, aggregate="interval"
     )
     rows = (Row(label="Non-command audio", task="false-activation"),)
-    cell = reporting.markdown_table((column,), rows, records).splitlines()[2]
+    cell = reporting.markdown_table((SCORED, column), rows, records).splitlines()[2]
     assert cell.count("[") == 1
 
 
 def test_a_ready_made_interval_cannot_be_pooled_with_a_point_value():
     """Mixing the two shapes has no meaning, so it raises rather than picking one."""
-    column = Column(header="i", key="#rate_interval", aggregate="interval")
+    column = Column(header="i", key="#rate_interval.0.85", aggregate="interval")
     with pytest.raises(ValueError, match="mixes ready-made intervals"):
         reporting._combine([(1.0, 2.0), 3.0], column)
 
@@ -527,13 +548,14 @@ def test_readme_tables_render_all_pending_with_no_records():
     If this fails because a cell is populated, a record was committed -- which is the
     only way a number is allowed to reach the README.
     """
-    tables = reporting.readme_tables([], load_config().eval.snr_db_sweep)
+    tables = reporting.readme_tables([], *_sweeps())
     assert set(tables) == {
         "accuracy",
         "snr_sweep",
         "snr_sweep_floor",
         "latency",
         "false_activation",
+        "false_activation_source",
         "export_parity",
         "accuracy_reproduction",
     }
@@ -576,11 +598,82 @@ def test_the_sweep_columns_match_the_keys_the_sweep_kind_accepts():
         assert set(record.metrics[metric]) == conditions
 
 
-def test_the_false_activation_table_cannot_omit_its_duration():
-    """CLAUDE.md: a rate without its measurement duration is not reportable."""
-    headers = [c.header for c in reporting.FALSE_ACTIVATION_COLUMNS]
-    assert "Duration (h)" in headers
-    assert "95% interval" in headers
+def test_every_false_activation_row_carries_its_scored_duration():
+    """CLAUDE.md: a rate without its measurement duration is not reportable -- and
+    the header says which duration, since per hour of audio and per hour of scored
+    audio are different numbers."""
+    for row in reporting.false_activation_rows(load_config().eval.threshold_sweep):
+        keys = {c.key for c in row.columns}
+        assert "#scored_hours" in keys, row.label
+        headers = [c.header for c in row.columns]
+        assert "Scored audio (h)" in headers
+        assert "Rate (per scored h)" in headers
+        assert "95% interval" in headers
+
+
+def test_a_table_rendering_a_rate_without_its_duration_is_refused():
+    columns = (Column(header="Rate", key="#rate_per_scored_hour.0.85", precision=2),)
+    rows = (Row(label="noise", task="false-activation"),)
+    with pytest.raises(ValueError, match="#scored_hours"):
+        reporting.markdown_table(columns, rows, [_record("false-activation")])
+
+
+def test_the_false_activation_table_has_a_row_per_subset_per_configured_threshold():
+    """A threshold added to the config must not leave a measured count homeless."""
+    sweep = load_config().eval.threshold_sweep
+    rows = reporting.false_activation_rows(sweep)
+    assert len(rows) == 3 * len(sweep)
+    assert [r.label for r in rows[: len(sweep)]] == [f"speech @ {t:g}" for t in sweep]
+    assert {r.task for r in rows} == {
+        "false-activation-musan-speech",
+        "false-activation-musan-music",
+        "false-activation-musan-noise",
+    }
+
+
+def test_an_unknown_subset_has_no_task():
+    with pytest.raises(ValueError, match="subset"):
+        reporting.false_activation_task("podcasts")
+
+
+def _musan(subset: str, counts: dict, labels: dict) -> ResultRecord:
+    """A per-subset false-activation record. Invented test data."""
+    return _record(
+        "false-activation",
+        task=reporting.false_activation_task(subset),
+        metrics={
+            **KIND_METRICS["false-activation"],
+            "audio_subset": subset,
+            "count_by_threshold": counts,
+            "labels_by_threshold": labels,
+        },
+    )
+
+
+def test_a_subset_record_fills_its_own_rows_and_no_others():
+    record = _musan("speech", {"0.85": 3}, {"0.85": {"go": 1, "on": 2}})
+    table = reporting.markdown_table(
+        reporting.FALSE_ACTIVATION_COLUMNS, reporting.false_activation_rows([0.85]), [record]
+    )
+    speech = next(line for line in table.splitlines() if line.startswith("| speech @ 0.85"))
+    music = next(line for line in table.splitlines() if line.startswith("| music @ 0.85"))
+    assert PENDING not in speech
+    assert "on 2, go 1" in speech, "labels most frequent first"
+    assert set(music.strip("| ").split(" | ")[1:]) == {PENDING}
+
+
+def test_a_measured_zero_reads_as_none_and_an_unmeasured_threshold_as_pending():
+    record = _musan("noise", {"0.5": 1, "0.85": 0}, {"0.5": {"up": 1}, "0.85": {}})
+    table = reporting.markdown_table(
+        reporting.FALSE_ACTIVATION_COLUMNS,
+        reporting.false_activation_rows([0.5, 0.85, 0.9]),
+        [record],
+    )
+    at = {line.split(" | ")[0].strip("| "): line for line in table.splitlines()[2:]}
+    assert "| 0 |" in at["noise @ 0.85"] and "| none |" in at["noise @ 0.85"]
+    assert "0.00" in at["noise @ 0.85"], "zero events is a rate of zero with a bound"
+    # The record exists, so its duration renders; nothing was measured at 0.9.
+    assert at["noise @ 0.9"].strip("| ").split(" | ")[1:] == ["1.00"] + [PENDING] * 4
 
 
 def test_the_latency_table_names_device_threads_and_runtime_version():
@@ -597,7 +690,7 @@ def test_the_accuracy_table_reports_an_interval_not_a_stored_std():
 
 def test_records_fill_the_row_their_task_names():
     records = [_accuracy_at(seed, 0.9 + seed / 100) for seed in (0, 1, 2)]
-    tables = reporting.readme_tables(records, load_config().eval.snr_db_sweep)
+    tables = reporting.readme_tables(records, *_sweeps())
     assert PENDING not in tables["accuracy"].splitlines()[2]
     # Other sections stay PENDING: one measurement does not populate four tables.
     assert PENDING in tables["latency"]
@@ -619,7 +712,7 @@ def test_the_readme_carries_the_rendered_tables_verbatim():
 
     text = readme.read_text(encoding="utf-8")
     committed = results.load_records(readme.parent / "results")
-    tables = reporting.readme_tables(committed, load_config().eval.snr_db_sweep)
+    tables = reporting.readme_tables(committed, *_sweeps())
     # Equality after splicing, not containment: a stale copy of a table left beside
     # the generated one would pass a containment check.
     assert reporting.splice_tables(text, tables) == text, (
@@ -715,7 +808,7 @@ def test_the_count_row_surfaces_seeds_that_disagree_on_the_denominator():
             "unknown_clips_by_snr": {"clean": 44},
         },
     )
-    table = reporting.readme_tables([first, second], [None])["snr_sweep"]
+    table = reporting.readme_tables([first, second], [None], [0.85])["snr_sweep"]
     count_row = next(line for line in table.splitlines() if "clips" in line)
     assert "40 / 44" in count_row
 
@@ -723,7 +816,7 @@ def test_the_count_row_surfaces_seeds_that_disagree_on_the_denominator():
 def test_an_interval_is_refused_for_a_rate_that_is_not_a_count_over_its_denominator():
     record = _sweep_record(["clean"], 0.3, 7)
     with pytest.raises(ValueError, match="whole number"):
-        reporting.readme_tables([record], [None])
+        reporting.readme_tables([record], [None], [0.85])
 
 
 # --- the rate's interval is a spread across seeds ------------------------------
@@ -750,7 +843,7 @@ def test_the_rate_interval_is_a_student_t_interval_across_the_seeds():
     """
     rates = [0.10, 0.12, 0.14]
     records = [_sweep_at(seed, rate) for seed, rate in enumerate(rates)]
-    table = reporting.readme_tables(records, [None])["snr_sweep"]
+    table = reporting.readme_tables(records, [None], [0.85])["snr_sweep"]
     interval_row = next(line for line in table.splitlines() if "interval" in line)
     expected = reporting._format_interval(reporting.confidence_interval(rates), 4)
     assert expected in interval_row
@@ -763,7 +856,7 @@ def test_the_rate_interval_is_a_student_t_interval_across_the_seeds():
 def test_the_seeds_are_never_pooled_into_one_binomial():
     rates = [0.10, 0.12, 0.14]
     records = [_sweep_at(seed, rate) for seed, rate in enumerate(rates)]
-    table = reporting.readme_tables(records, [None])["snr_sweep"]
+    table = reporting.readme_tables(records, [None], [0.85])["snr_sweep"]
     interval_row = next(line for line in table.splitlines() if "interval" in line)
     pooled = reporting._format_interval(reporting.binomial_interval(48, 1200), 4)
     assert pooled not in interval_row
@@ -902,9 +995,7 @@ def test_two_reproductions_of_one_seed_still_both_render():
 def test_reproduction_note_appears_in_readme_tables():
     reference = _accuracy_at(0, 0.9)
     reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
-    tables = reporting.readme_tables(
-        [reference, reproduction], load_config().eval.snr_db_sweep
-    )
+    tables = reporting.readme_tables([reference, reproduction], *_sweeps())
     assert PENDING not in tables["accuracy_reproduction"]
     assert "seed 0" in tables["accuracy_reproduction"]
 

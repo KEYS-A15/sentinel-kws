@@ -68,6 +68,8 @@ from typing import Any
 
 import numpy as np
 
+from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES
+
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
 #: it understands from one it does not.
 SCHEMA_VERSION = 3
@@ -327,6 +329,111 @@ def _snr_condition(label: str) -> bool:
     return True
 
 
+def threshold_label(threshold: float) -> str:
+    """The name one trigger threshold goes by, in a metric key and in a table row.
+
+    `%g`, so 0.85 is `0.85` and 1.0 is `1`. One function for the writer and the
+    renderer, for the reason :func:`condition_label` is one function.
+    """
+    return f"{float(threshold):g}"
+
+
+def _threshold_condition(label: str) -> bool:
+    """Whether a key names a threshold in (0, 1], spelled as `threshold_label` spells it.
+
+    The spelling is checked as well as the value: `0.850` is the same threshold as
+    `0.85`, and a record keyed by the first renders PENDING in a row keyed by the
+    second.
+    """
+    try:
+        value = float(label)
+    except ValueError:
+        return False
+    return 0.0 < value <= 1.0 and threshold_label(value) == label
+
+
+#: Labels a detection can carry. Everything except the classes that never fire.
+_FIRING_LABELS = frozenset(
+    label for index, label in enumerate(LABELS) if index not in NON_COMMAND_INDICES
+)
+
+_MD5_HEX = re.compile(r"[0-9a-f]{32}")
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool) and value >= 0
+
+
+def _check_false_activation(metrics: Mapping[str, Any]) -> None:
+    """Refuse a false-activation record that cannot be read as a rate.
+
+    The key set alone does not do it: a record whose duration is zero, whose audio
+    source is an empty string, or whose per-label breakdown does not add up to its
+    count has every key and still states nothing a reader could check.
+    """
+    for key in ("audio_corpus", "audio_subset", "audio_version"):
+        if not isinstance(metrics[key], str) or not metrics[key].strip():
+            raise ValueError(
+                f"false-activation metric {key!r} must name the audio source, got "
+                f"{metrics[key]!r}: a rate on unnamed audio cannot be compared to anything"
+            )
+    if not _MD5_HEX.fullmatch(str(metrics["audio_archive_md5"])):
+        raise ValueError(
+            f"audio_archive_md5 {metrics['audio_archive_md5']!r} is not an MD5 hex digest"
+        )
+    if not _SHA256_HEX.fullmatch(str(metrics["audio_archive_sha256"])):
+        raise ValueError(
+            f"audio_archive_sha256 {metrics['audio_archive_sha256']!r} is not a SHA-256 "
+            "hex digest"
+        )
+    if not _is_count(metrics["audio_files"]) or metrics["audio_files"] < 1:
+        raise ValueError(
+            f"audio_files must be a positive count, got {metrics['audio_files']!r}"
+        )
+    audio, scored = float(metrics["audio_seconds"]), float(metrics["scored_seconds"])
+    if not 0.0 < scored <= audio:
+        raise ValueError(
+            f"scored_seconds ({scored}) must be positive and no more than audio_seconds "
+            f"({audio}): a rate needs a duration, and the trigger cannot have scored "
+            "more audio than there was"
+        )
+
+    counts = metrics["count_by_threshold"]
+    labels = metrics["labels_by_threshold"]
+    configured = threshold_label(metrics["threshold"])
+    if configured not in counts:
+        raise ValueError(
+            f"the configured threshold {configured} is not among the measured "
+            f"thresholds {sorted(counts)}"
+        )
+    previous = None
+    for key in sorted(counts, key=float):
+        count, by_label = counts[key], labels[key]
+        if not _is_count(count):
+            raise ValueError(f"count at threshold {key} must be a count, got {count!r}")
+        if not isinstance(by_label, Mapping):
+            raise ValueError(f"labels at threshold {key} must map label to count")
+        # _unknown_ and _silence_ never fire (CLAUDE.md); a record saying otherwise
+        # was not produced by this trigger.
+        stray = sorted(set(by_label) - _FIRING_LABELS)
+        if stray:
+            raise ValueError(f"labels at threshold {key} include {stray}, which cannot fire")
+        if not all(_is_count(n) for n in by_label.values()) or sum(by_label.values()) != count:
+            raise ValueError(
+                f"labels at threshold {key} sum to {sum(by_label.values())}, not to the "
+                f"count {count}"
+            )
+        # Guaranteed by the trigger (see replay.activations_by_threshold); a record
+        # that breaks it was not written by that trigger.
+        if previous is not None and count > previous:
+            raise ValueError(
+                f"count rises from {previous} to {count} at threshold {key}: a higher "
+                "threshold cannot fire more often on the same posteriors"
+            )
+        previous = count
+
+
 @dataclass(frozen=True)
 class RecordKind:
     """What one class of measurement must carry and must produce.
@@ -344,6 +451,10 @@ class RecordKind:
     carry identical condition keys. Without the rule a record could hold a rate at
     5 dB and no count at 5 dB: it would pass here and fail only at render time, one
     condition later and far from the run that wrote it.
+
+    `check` validates values once the keys are known to be right -- for a kind whose
+    metrics constrain each other, like a count that must equal the sum of its
+    per-label breakdown.
 
     `repeatable_per_seed` marks a kind whose records are never pooled into a
     numeric aggregate -- rendered individually instead, one sentence or row per
@@ -364,6 +475,7 @@ class RecordKind:
     variable_key_check: Callable[[str], bool] | None = None
     condition_groups: tuple[frozenset[str], ...] = ()
     repeatable_per_seed: bool = False
+    check: Callable[[Mapping[str, Any]], None] | None = None
 
     def __post_init__(self) -> None:
         for group in self.condition_groups:
@@ -420,6 +532,8 @@ class RecordKind:
                     f"metrics {sorted(group)} of kind {self.name!r} are measured "
                     f"together and must share condition keys, got {shown}"
                 )
+        if self.check is not None:
+            self.check(metrics)
 
     def validate_provenance(self, provenance: Provenance) -> None:
         """Refuse provenance missing a field this kind depends on."""
@@ -477,11 +591,41 @@ KIND_LATENCY = RecordKind(
 
 KIND_FALSE_ACTIVATION = RecordKind(
     name="false-activation",
-    # The count and the audio duration are stored; the rate and its interval are
-    # derived at render time, so a reader can check the published rate against the
-    # two numbers it comes from.
-    metrics=frozenset({"audio_source", "audio_seconds", "count", "threshold"}),
+    # One record per audio subset, every threshold of the sweep inside it: the
+    # posteriors behind each count are the same, so the counts belong in one record
+    # rather than in records that could come from different runs.
+    #
+    # Counts and durations are stored; the rate and its interval are derived at
+    # render time, so a reader can check a published rate against the two numbers
+    # it comes from. The denominator is `scored_seconds` -- the audio the trigger
+    # could have fired in, see `streaming.scored_seconds` -- and `audio_seconds` is
+    # stored beside it so the difference is visible rather than implied.
+    #
+    # The audio source is five fields, not one string: DATASET.md requires a
+    # headline number on external audio to name the corpus and its version, and a
+    # free-text "MUSAN" names no particular download. The MD5 is the publisher's;
+    # the SHA-256 is computed locally on the archive the run read.
+    metrics=frozenset(
+        {
+            "audio_corpus",
+            "audio_subset",
+            "audio_version",
+            "audio_archive_md5",
+            "audio_archive_sha256",
+            "audio_files",
+            "audio_seconds",
+            "scored_seconds",
+            "threshold",
+        }
+    ),
+    # Per label as well as in total: on speech, a firing may be the model correctly
+    # hearing "on" or "go" in a sentence not addressed to it. That still counts as
+    # a false activation, and the breakdown is what shows whether it is the story.
+    variable_metrics=frozenset({"count_by_threshold", "labels_by_threshold"}),
     required_provenance=("device.threads", "runtime.backend_version"),
+    variable_key_check=_threshold_condition,
+    condition_groups=(frozenset({"count_by_threshold", "labels_by_threshold"}),),
+    check=_check_false_activation,
 )
 
 KIND_EXPORT_PARITY = RecordKind(
