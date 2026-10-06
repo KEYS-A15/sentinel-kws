@@ -233,6 +233,8 @@ uv run sentinel export --checkpoint best_seed0.pt --output model.onnx
                                     # export to ONNX, check it against PyTorch, record the parity
 uv run sentinel latency --checkpoint best_seed0.pt --runtime pytorch --threads 1
                                     # replay synthetic audio and record per-window latency
+uv run sentinel false-activation --checkpoint best_seed0.pt --runtime onnxruntime     --onnx model.onnx --threads 16  # replay MUSAN at every eval.threshold_sweep value;
+                                    # one record per subset (see DATASET.md for the download)
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

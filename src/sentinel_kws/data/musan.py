@@ -116,9 +116,13 @@ class MusanArchive:
     def __init__(
         self,
         path: Path | str,
-        expected_md5: str = PUBLISHED_MD5,
-        expected_bytes: int = ARCHIVE_BYTES,
+        expected_md5: str | None = None,
+        expected_bytes: int | None = None,
     ) -> None:
+        # Read at call time, not bound as defaults, so the module's published values
+        # are the single place a test or a future re-publication changes them.
+        expected_md5 = PUBLISHED_MD5 if expected_md5 is None else expected_md5
+        expected_bytes = ARCHIVE_BYTES if expected_bytes is None else expected_bytes
         self.path = Path(path)
         if not self.path.is_file():
             raise FileNotFoundError(

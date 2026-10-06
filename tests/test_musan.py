@@ -8,36 +8,19 @@ archive is refused before a caller could write anything.
 from __future__ import annotations
 
 import hashlib
-import io
-import tarfile
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from helpers import SAMPLE_RATE, tone, write_wav
+from helpers import MUSAN_MEMBERS, SAMPLE_RATE, build_musan_tarball, tone
 from sentinel_kws.data import musan
 
-MEMBERS = {
-    "musan/speech/librivox/speech-librivox-0000.wav": ("speech", 1),
-    "musan/music/fma/music-fma-0000.wav": ("music", 2),
-    "musan/noise/free-sound/noise-free-sound-0000.wav": ("noise", 3),
-}
+MEMBERS = MUSAN_MEMBERS
 
 
 def _tarball(tmp_path: Path, members: dict[str, tuple[str, int]], rate: int = SAMPLE_RATE):
-    source = tmp_path / "tree"
-    for name, (_, seed) in members.items():
-        write_wav(source / name, tone(seed, 2 * SAMPLE_RATE), sample_rate=rate)
-    archive = tmp_path / "musan.tar.gz"
-    with tarfile.open(archive, "w:gz") as tar:
-        tar.add(source / "musan", arcname="musan")
-        # Non-audio members exist in the real archive and must be passed over.
-        readme = b"MUSAN README\n"
-        info = tarfile.TarInfo("musan/README")
-        info.size = len(readme)
-        tar.addfile(info, io.BytesIO(readme))
-    return archive
+    return build_musan_tarball(tmp_path, members, rate=rate, seconds=2.0)
 
 
 def _open(archive: Path) -> musan.MusanArchive:

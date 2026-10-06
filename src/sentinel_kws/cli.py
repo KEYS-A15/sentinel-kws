@@ -456,6 +456,185 @@ def _cmd_latency(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel false-activation ----------------------------------------------------
+
+
+def _cmd_false_activation(args: argparse.Namespace) -> int:
+    """Replay MUSAN through a runtime at every configured threshold, per subset.
+
+    Inference runs once per recording (`replay.window_posteriors`); the trigger is
+    then replayed at each threshold of `eval.threshold_sweep`
+    (`replay.activations_by_threshold`). One record per subset, all written only
+    after the archive's MD5 has matched the publisher's -- which is known only once
+    the last recording has been read.
+
+    The model comes from the checkpoint; the stream settings and the sweep come from
+    `--config`, like `sentinel eval`. A checkpoint trained under different data,
+    features or model sections is refused: its numbers would describe a model that
+    was never trained.
+    """
+    from collections import Counter
+
+    from sentinel_kws import export, streaming
+    from sentinel_kws.data import musan
+    from sentinel_kws.data.wavio import int16_to_float32
+    from sentinel_kws.replay import (
+        activations_by_threshold,
+        stream_config_from,
+        window_posteriors,
+    )
+    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
+
+    if args.runtime == "onnxruntime" and args.onnx is None:
+        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+        return 2
+
+    config = load_config(args.config)
+    checkpoint = load_checkpoint(args.checkpoint)
+    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
+    if drifted and not args.allow_config_drift:
+        print(
+            f"error: {args.checkpoint} was trained under a different {drifted} section "
+            f"than {config.source}; pass --allow-config-drift if you know why",
+            file=sys.stderr,
+        )
+        return 2
+
+    archive = musan.MusanArchive(args.archive)
+
+    if args.runtime == "pytorch":
+        import torch
+
+        torch.set_num_threads(args.threads)
+        runtime: Any = export.PyTorchRuntime(checkpoint.model)
+        backend, backend_package = "pytorch-cpu", "torch"
+    else:
+        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+
+    stream = stream_config_from(config)
+    thresholds = [float(t) for t in config.eval.threshold_sweep]
+    labels = [results.threshold_label(t) for t in thresholds]
+    tally = {
+        subset: {
+            "files": 0,
+            "samples": 0,
+            "scored": 0.0,
+            "seconds": 0.0,
+            "counts": dict.fromkeys(labels, 0),
+            "fired": {label: Counter() for label in labels},
+        }
+        for subset in musan.SUBSETS
+    }
+    windows = 0
+    inference_seconds = trigger_seconds = 0.0
+
+    for done, recording in enumerate(archive.recordings(config.data.sample_rate), 1):
+        start = time.perf_counter()
+        times, posteriors = window_posteriors(
+            int16_to_float32(recording.samples),
+            config.data.sample_rate,
+            config.features,
+            stream,
+            runtime,
+        )
+        inferred = time.perf_counter()
+        swept = activations_by_threshold(times, posteriors, stream, thresholds)
+        finished = time.perf_counter()
+
+        windows += len(times)
+        inference_seconds += inferred - start
+        trigger_seconds += finished - inferred
+        entry = tally[recording.subset]
+        entry["files"] += 1
+        entry["samples"] += recording.samples.size
+        entry["scored"] += streaming.scored_seconds(recording.samples.size, stream)
+        entry["seconds"] += finished - start
+        for threshold, label in zip(thresholds, labels, strict=True):
+            entry["counts"][label] += len(swept[threshold])
+            entry["fired"][label].update(d.label for d in swept[threshold])
+        if done % 50 == 0:
+            print(f"{done} recordings, {windows} windows", flush=True)
+
+    # Reached only if the MD5 matched: the generator raises after its last
+    # recording otherwise, and nothing below has run.
+    empty = [subset for subset, entry in tally.items() if entry["scored"] <= 0]
+    if empty:
+        print(
+            f"error: no scored audio in subset(s) {empty}; this archive is not MUSAN "
+            "as published, and a rate over no audio is not a rate",
+            file=sys.stderr,
+        )
+        return 1
+
+    device = results.DeviceInfo(
+        description=results.describe_cpu(), backend=backend, threads=args.threads
+    )
+    records = []
+    for subset, entry in tally.items():
+        records.append(
+            results.ResultRecord(
+                kind=results.KIND_FALSE_ACTIVATION.name,
+                task=reporting.false_activation_task(subset),
+                provenance=results.build_provenance(
+                    config=to_mapping(config),
+                    input_hash=results.hash_mapping(
+                        {
+                            "corpus": musan.CORPUS,
+                            "version": musan.VERSION,
+                            "archive_sha256": archive.sha256,
+                            "subset": subset,
+                        }
+                    ),
+                    device=device,
+                    seeds=(checkpoint.seed,),
+                    backend_package=backend_package,
+                    results_dir=args.results_dir,
+                ),
+                duration_seconds=entry["seconds"],
+                metrics={
+                    "audio_corpus": musan.CORPUS,
+                    "audio_subset": subset,
+                    "audio_version": musan.VERSION,
+                    "audio_archive_md5": archive.md5,
+                    "audio_archive_sha256": archive.sha256,
+                    "audio_files": entry["files"],
+                    "audio_seconds": entry["samples"] / config.data.sample_rate,
+                    "scored_seconds": entry["scored"],
+                    "threshold": stream.threshold,
+                    "count_by_threshold": entry["counts"],
+                    "labels_by_threshold": {
+                        label: dict(fired) for label, fired in entry["fired"].items()
+                    },
+                },
+                notes=args.notes or f"checkpoint {args.checkpoint}",
+            )
+        )
+
+    # All three or none: a subset missing from a run that measured the other two
+    # reads as unmeasured, when it was measured and then lost to a filename clash.
+    clashes = [
+        r.filename for r in records if (Path(args.results_dir) / r.filename).exists()
+    ]
+    if clashes and not args.overwrite:
+        print(
+            f"error: {clashes} already exist in {args.results_dir}; pass --overwrite "
+            "to replace them. Nothing was written.",
+            file=sys.stderr,
+        )
+        return 1
+    for record in records:
+        _write(record, Path(args.results_dir), args.overwrite)
+
+    per_window_us = 1e6 * trigger_seconds / max(1, windows * len(thresholds))
+    print(
+        f"{windows} windows: inference {inference_seconds:.1f} s, trigger "
+        f"{trigger_seconds:.1f} s over {len(thresholds)} thresholds "
+        f"({per_window_us:.1f} us per window per threshold)"
+    )
+    return 0
+
+
 # --- sentinel reproduce ---------------------------------------------------------
 
 
@@ -842,6 +1021,53 @@ def build_parser() -> argparse.ArgumentParser:
     )
     latency.add_argument("--notes", default="", help="free text stored in the record")
     latency.set_defaults(handler=_cmd_latency)
+
+    false_activation = subparsers.add_parser(
+        "false-activation",
+        help="replay MUSAN through a checkpoint at every threshold in "
+        "eval.threshold_sweep and record false activations, one record per subset",
+    )
+    false_activation.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    false_activation.add_argument(
+        "--checkpoint", type=Path, required=True, help="the .pt whose model is measured"
+    )
+    false_activation.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted (see DATASET.md)",
+    )
+    false_activation.add_argument(
+        "--runtime", choices=("pytorch", "onnxruntime"), default="pytorch"
+    )
+    false_activation.add_argument(
+        "--onnx", type=Path, default=None, help="the .onnx export; required with "
+        "--runtime onnxruntime"
+    )
+    false_activation.add_argument(
+        "--threads",
+        type=int,
+        required=True,
+        help="thread count to run with; recorded, so named rather than auto-detected",
+    )
+    false_activation.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="run even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    false_activation.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the records go"
+    )
+    false_activation.add_argument(
+        "--overwrite", action="store_true", help="replace same-day records"
+    )
+    false_activation.add_argument(
+        "--notes", default="", help="free text stored in every record"
+    )
+    false_activation.set_defaults(handler=_cmd_false_activation)
 
     reproduce = subparsers.add_parser(
         "reproduce",
