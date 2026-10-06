@@ -3,7 +3,7 @@ name = "sentinel-kws"
 version = "0.1.0"
 description = "Streaming keyword spotting on Google Speech Commands v0.02 with a measured false-activation rate."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Shrey Gajjar", email = "shreydotgajjar@gmail.com" }]
 dependencies = [
