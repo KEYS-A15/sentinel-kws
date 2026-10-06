@@ -49,6 +49,14 @@ KIND_METRICS: dict[str, dict] = {
         "threshold": 0.85,
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
+    "reproduction": {
+        "reference_source": "invented_reference.json",
+        "candidate_source": "invented_candidate.json",
+        "test_accuracy": 0.9,
+        "val_accuracy": 0.9,
+        "test_accuracy_delta": 0.0,
+        "val_accuracy_delta": 0.0,
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -63,6 +71,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "latency": _WITH_BACKEND,
     "false-activation": _WITH_BACKEND,
     "export-parity": _WITH_BACKEND,
+    "reproduction": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
@@ -270,6 +279,45 @@ def test_agreeing_records_render_the_value_once():
     columns = (Column(header="Params", key="parameters"),)
     rows = (Row(label="DS-CNN", task="accuracy"),)
     assert "| DS-CNN | 1234 |" in reporting.markdown_table(columns, rows, records)
+
+
+def test_two_records_for_one_seed_under_one_task_raise_rather_than_average():
+    """A rerun of a seed must not be silently pooled in as a fourth seed."""
+    records = [_accuracy_at(0, 0.90), _accuracy_at(0, 0.90)]
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    with pytest.raises(ValueError, match="two records for seed 0"):
+        reporting.markdown_table(columns, rows, records)
+
+
+def test_the_seed_collision_check_names_both_filenames():
+    first = _accuracy_at(0, 0.90)
+    second = _accuracy_at(0, 0.90)
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    with pytest.raises(ValueError) as excinfo:
+        reporting.markdown_table(columns, rows, [first, second])
+    assert first.filename in str(excinfo.value)
+    assert second.filename in str(excinfo.value)
+
+
+def test_a_seed_collision_in_a_different_task_does_not_raise():
+    """Two tasks each seeing seed 0 once is not a collision within either one."""
+    records = [_accuracy_at(0, 0.90), _record("accuracy", task="dirty")]
+    columns = (Column(header="Test accuracy", key="test_accuracy", precision=2),)
+    rows = (Row(label="clean", task="accuracy"), Row(label="dirty", task="dirty"))
+    reporting.markdown_table(columns, rows, records)  # must not raise
+
+
+def test_unseeded_records_may_repeat_without_colliding():
+    """A false-activation measurement with no seed may have several, by design."""
+    records = [
+        _record("false-activation", provenance=_provenance("false-activation", seeds=()))
+        for _ in range(3)
+    ]
+    columns = (Column(header="Count", key="count"),)
+    rows = (Row(label="Non-command audio", task="false-activation"),)
+    reporting.markdown_table(columns, rows, records)  # must not raise
 
 
 def test_a_derived_rate_is_computed_from_count_and_duration():
@@ -486,6 +534,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "snr_sweep_floor",
         "latency",
         "false_activation",
+        "export_parity",
+        "accuracy_reproduction",
     }
     for name, table in tables.items():
         if not table.startswith("|"):
@@ -764,6 +814,99 @@ def test_the_floor_note_agrees_with_the_seed_count(seeds, expected):
     note = reporting.sampling_floor_note(records)
     assert expected in note
     assert "seed(s)" not in note
+
+
+# --- the reproduction note, rendered from both records -------------------------
+
+COMMIT2 = "f" + COMMIT[1:]
+
+
+def _reproduction_of(
+    reference: ResultRecord, seed: int, timestamp: str, commit: str = COMMIT2
+) -> ResultRecord:
+    return _record(
+        "reproduction",
+        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        provenance=_provenance(
+            "reproduction", seeds=(seed,), timestamp=timestamp, git_commit=commit
+        ),
+        metrics={
+            "reference_source": reference.filename,
+            "candidate_source": "invented_candidate.json",
+            "test_accuracy": 0.9,
+            "val_accuracy": 0.9,
+            "test_accuracy_delta": 0.0,
+            "val_accuracy_delta": 0.0,
+        },
+    )
+
+
+def test_reproduction_note_says_pending_with_no_records():
+    assert PENDING in reporting.reproduction_note([])
+
+
+def test_reproduction_note_is_derived_from_both_records():
+    reference = _accuracy_at(0, 0.9)  # TIMESTAMP is 2026-09-12, commit is COMMIT
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+
+    note = reporting.reproduction_note([reference, reproduction])
+    assert "seed 0" in note
+    assert "2026-09-12" in note
+    assert "2026-10-03" in note
+    assert COMMIT[:7] in note
+    assert COMMIT2[:7] in note
+
+
+def test_reproduction_note_raises_if_the_reference_is_not_among_the_records():
+    """A note that quoted a date it could not find would be typed, not rendered."""
+    reference = _accuracy_at(0, 0.9)
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+    with pytest.raises(ValueError, match="reference_source"):
+        reporting.reproduction_note([reproduction])  # reference omitted
+
+
+def test_reproduction_note_covers_several_reproductions():
+    first_reference = _accuracy_at(0, 0.9)
+    second_reference = _accuracy_at(1, 0.9)
+    records = [
+        first_reference,
+        second_reference,
+        _reproduction_of(first_reference, seed=0, timestamp="2026-10-01T00:00:00+00:00"),
+        _reproduction_of(second_reference, seed=1, timestamp="2026-10-02T00:00:00+00:00"),
+    ]
+    note = reporting.reproduction_note(records)
+    assert "seed 0" in note
+    assert "seed 1" in note
+    assert note.count(";") == 1
+
+
+def test_two_reproductions_of_one_seed_do_not_collide():
+    """Reproducing a seed on purpose, twice, is the evidence this kind records --
+    not the silent-averaging failure the one-record-per-seed check exists to catch."""
+    reference = _accuracy_at(0, 0.9)
+    first = _reproduction_of(reference, seed=0, timestamp="2026-10-01T00:00:00+00:00")
+    second = _reproduction_of(reference, seed=0, timestamp="2026-11-01T00:00:00+00:00")
+    note = reporting.reproduction_note([reference, first, second])
+    assert note.count("seed 0") == 2
+
+
+def test_two_reproductions_of_one_seed_still_both_render():
+    reference = _accuracy_at(0, 0.9)
+    first = _reproduction_of(reference, seed=0, timestamp="2026-10-01T00:00:00+00:00")
+    second = _reproduction_of(reference, seed=0, timestamp="2026-11-01T00:00:00+00:00")
+    columns = (Column(header="Delta", key="test_accuracy_delta"),)
+    rows = (Row(label="reproductions", task=reporting.TASK_ACCURACY_REPRODUCTION),)
+    reporting.markdown_table(columns, rows, [reference, first, second])  # must not raise
+
+
+def test_reproduction_note_appears_in_readme_tables():
+    reference = _accuracy_at(0, 0.9)
+    reproduction = _reproduction_of(reference, seed=0, timestamp="2026-10-03T09:00:00+00:00")
+    tables = reporting.readme_tables(
+        [reference, reproduction], load_config().eval.snr_db_sweep
+    )
+    assert PENDING not in tables["accuracy_reproduction"]
+    assert "seed 0" in tables["accuracy_reproduction"]
 
 
 def test_the_floor_note_agrees_with_the_condition_count():

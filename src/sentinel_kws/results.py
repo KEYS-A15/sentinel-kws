@@ -61,7 +61,7 @@ import re
 import subprocess
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -344,6 +344,17 @@ class RecordKind:
     carry identical condition keys. Without the rule a record could hold a rate at
     5 dB and no count at 5 dB: it would pass here and fail only at render time, one
     condition later and far from the run that wrote it.
+
+    `repeatable_per_seed` marks a kind whose records are never pooled into a
+    numeric aggregate -- rendered individually instead, one sentence or row per
+    record, the way :func:`~sentinel_kws.reporting.reproduction_note` renders
+    `reproduction`. `reporting._by_task`'s one-record-per-(task, seed) check exists
+    only to catch the failure mode this kind does not have: a second record at a
+    seed a `mean`/`interval`/`n` column has already seen, silently counted as
+    another independent sample. A kind that is reproduced on purpose, possibly
+    several times, is not that failure -- it is the evidence the pipeline
+    reproduces, and a check that refused the second confirmation would be refusing
+    the thing this kind exists to record.
     """
 
     name: str
@@ -352,6 +363,7 @@ class RecordKind:
     required_provenance: tuple[str, ...] = ()
     variable_key_check: Callable[[str], bool] | None = None
     condition_groups: tuple[frozenset[str], ...] = ()
+    repeatable_per_seed: bool = False
 
     def __post_init__(self) -> None:
         for group in self.condition_groups:
@@ -478,6 +490,32 @@ KIND_EXPORT_PARITY = RecordKind(
     required_provenance=("runtime.torch", "runtime.backend_version"),
 )
 
+KIND_REPRODUCTION = RecordKind(
+    name="reproduction",
+    # test_accuracy/val_accuracy are the candidate's own measured values, carried
+    # here rather than left to exist only in the uncommitted file that produced
+    # them -- a record naming an artifact by filename (candidate_source) without
+    # also carrying what that artifact said identifies no verifiable artifact,
+    # once the file itself is gone. The deltas are the comparison itself:
+    # `sentinel reproduce` computes them and refuses to write this record at all
+    # unless both are exactly zero; see its docstring for why a tolerance would
+    # weaken the claim rather than widen it.
+    metrics=frozenset(
+        {
+            "reference_source",
+            "candidate_source",
+            "test_accuracy",
+            "val_accuracy",
+            "test_accuracy_delta",
+            "val_accuracy_delta",
+        }
+    ),
+    # Reproducing a seed on purpose, more than once, is the evidence this kind
+    # exists to record -- not a second independent sample of the same
+    # measurement. See RecordKind.repeatable_per_seed.
+    repeatable_per_seed=True,
+)
+
 #: Every kind, by name. A record naming an unknown kind raises: a kind that
 #: validates nothing is a record that promises nothing.
 KINDS: dict[str, RecordKind] = {
@@ -488,6 +526,7 @@ KINDS: dict[str, RecordKind] = {
         KIND_LATENCY,
         KIND_FALSE_ACTIVATION,
         KIND_EXPORT_PARITY,
+        KIND_REPRODUCTION,
     )
 }
 
@@ -726,7 +765,7 @@ def utc_timestamp() -> str:
     UTC rather than local time: two records written on two machines have to be
     orderable, and a table sorted by a mix of timezones is sorted by nothing.
     """
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def build_provenance(

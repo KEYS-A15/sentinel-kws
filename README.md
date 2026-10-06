@@ -32,7 +32,8 @@ its measurement duration and a confidence interval.
 | Reporting (render-time aggregation, README tables) | Implemented, tested |
 | Training (multi-seed, checkpointing, record emission) | Implemented, tested |
 | Evaluation (SNR sweep, held-out noise, whole-pool rejection pass) | Implemented, tested |
-| ONNX export and parity check | Not started |
+| ONNX export and parity check | Implemented, tested |
+| Offline replay (latency harness, same trigger state machine) | Implemented, tested |
 | Streaming daemon | Not started |
 | False-activation measurement | Not started |
 
@@ -50,6 +51,10 @@ render time. The Seeds and Runs columns name the records that went in.
 <!-- sentinel:report accuracy end -->
 
 Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
+
+<!-- sentinel:report accuracy_reproduction begin -->
+Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5).
+<!-- sentinel:report accuracy_reproduction end -->
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
@@ -84,17 +89,41 @@ spread contradicts.
 | _unknown_ clips | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 | 6931 |
 <!-- sentinel:report snr_sweep end -->
 
+### ONNX export parity
+
+PyTorch logits against ONNX Runtime logits for the same checkpoint, over a fixed set
+of log-mel inputs shaped like real ones (digital silence, full scale, leading and
+trailing silence, and seeded random speech-like clips) -- the same style of edge
+case `tests/test_mel_parity.py` checks the front end against. Established for the
+checkpoint tested, not for every checkpoint `sentinel export` might ever be given; a
+failing parity check is a finding, not something the tolerance is loosened around.
+
+<!-- sentinel:report export_parity begin -->
+| Model | Checkpoint seed | Max abs diff | Windows | Notes | Commit | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| DS-CNN | 0 | 0.000002 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0.pt | 7bcb8af | export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
+<!-- sentinel:report export_parity end -->
+
 ### End-to-end streaming latency
 
 Measured from microphone callback to detection, feature extraction included —
 never `model.forward` in isolation.
 
 <!-- sentinel:report latency begin -->
-| Runtime | Device | Threads | Runtime version | p50 (ms) | p95 (ms) | Source |
-| --- | --- | --- | --- | --- | --- | --- |
-| PyTorch | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| ONNX Runtime | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| Runtime | Device | Threads | Runtime version | p50 (ms) | p95 (ms) | p99 (ms) | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| PyTorch | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 2.14.0+cpu | 1.68 | 2.14 | 2.50 | latency-pytorch_pytorch-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
+| ONNX Runtime | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 1.30.0 | 0.57 | 0.79 | 0.96 | latency-onnx_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
 <!-- sentinel:report latency end -->
+
+The hop is 0.1 s — a 100 ms budget per window — so divide a runtime's p99 above
+by it to read the real-time margin; a millisecond figure alone does not say
+whether the system keeps up.
+
+Each row is a single run, not an average over repeats. This repo holds accuracy
+reproduction to a bit-for-bit standard (see below); latency has no equivalent
+multi-run record yet, so two decimal places here is a formatting choice, not a
+claim that a rerun reproduces those digits.
 
 GPU is not assumed faster. At batch 1 with a model this small, kernel launch
 overhead and host-to-device copies routinely exceed the compute; ONNX Runtime on
@@ -138,6 +167,10 @@ uv run sentinel report --check     # exit 1, with a diff, if they are stale
 uv run sentinel checksum           # regenerate results/SHA256SUMS
 uv run sentinel checksum --check   # exit 1 if a record was edited, added or removed
 uv run sentinel data cache --verify  # re-read the cache against the digests in its index
+uv run sentinel export --checkpoint best_seed0.pt --output model.onnx
+                                    # export to ONNX, check it against PyTorch, record the parity
+uv run sentinel latency --checkpoint best_seed0.pt --runtime pytorch --threads 1
+                                    # replay synthetic audio and record per-window latency
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

@@ -249,6 +249,394 @@ def test_the_written_json_is_readable_without_this_package(trained):
     assert payload["provenance"]["config"]["model"]["name"] == "dscnn"
 
 
+def test_export_and_latency_are_wired():
+    parser = cli.build_parser()
+    for argv in (
+        ["export", "--checkpoint", "x.pt", "--output", "x.onnx"],
+        ["latency", "--checkpoint", "x.pt", "--threads", "1"],
+    ):
+        assert getattr(parser.parse_args(argv), "handler", None) is not None
+
+
+def test_latency_requires_threads():
+    """CLAUDE.md: a latency number without its thread count is uninterpretable."""
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["latency", "--checkpoint", "x.pt"])
+
+
+# --- sentinel export -----------------------------------------------------------
+
+
+@pytest.fixture
+def exported(trained, tmp_path):
+    """One `sentinel export` invocation over the CLI-trained smoke checkpoint."""
+    pytest.importorskip("onnx", reason="export needs the onnx extra installed")
+    pytest.importorskip("onnxruntime", reason="export needs the onnx extra installed")
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    output = tmp_path / "model.onnx"
+    results_dir = tmp_path / "export-results"
+    code = cli.main(
+        [
+            "export",
+            "--checkpoint",
+            str(checkpoint),
+            "--output",
+            str(output),
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    return code, output, results_dir
+
+
+def test_export_writes_a_loadable_onnx_file_and_one_parity_record(exported):
+    code, output, results_dir = exported
+    assert code == 0
+    assert output.is_file()
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_EXPORT_PARITY.name
+    assert record.task == reporting.TASK_EXPORT_PARITY
+    assert set(record.metrics) == results.KIND_EXPORT_PARITY.metrics
+    assert record.metrics["max_abs_diff"] >= 0.0
+
+
+def test_export_stops_and_writes_nothing_on_a_parity_failure(trained, tmp_path):
+    """A failing export is a finding: the CLI reports it and refuses to write a
+    record claiming the export was checked and passed."""
+    pytest.importorskip("onnx", reason="export needs the onnx extra installed")
+    pytest.importorskip("onnxruntime", reason="export needs the onnx extra installed")
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "results"
+    code = cli.main(
+        [
+            "export",
+            "--checkpoint",
+            str(checkpoint),
+            "--output",
+            str(tmp_path / "model.onnx"),
+            "--results-dir",
+            str(results_dir),
+            "--tolerance",
+            "0.0",  # float32 cross-runtime agreement is never exactly bit-identical
+        ]
+    )
+    assert code == 1
+    assert not results_dir.exists()
+
+
+# --- sentinel latency -----------------------------------------------------------
+
+
+def test_latency_writes_a_pytorch_record(trained, tmp_path):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "results"
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "pytorch",
+            "--threads",
+            "1",
+            "--seconds",
+            "2",
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    assert code == 0
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_LATENCY.name
+    assert record.task == reporting.TASK_LATENCY_PYTORCH
+    assert set(record.metrics) == results.KIND_LATENCY.metrics
+    assert record.provenance.device.threads == 1
+    assert record.provenance.runtime.backend_version == torch.__version__
+
+
+def test_latency_writes_an_onnxruntime_record(trained, exported, tmp_path):
+    code, onnx_path, _ = exported
+    assert code == 0
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "onnx-latency-results"
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "onnxruntime",
+            "--onnx",
+            str(onnx_path),
+            "--threads",
+            "1",
+            "--seconds",
+            "2",
+            "--results-dir",
+            str(results_dir),
+        ]
+    )
+    assert code == 0
+
+    written = list(results_dir.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_LATENCY.name
+    assert record.task == reporting.TASK_LATENCY_ONNX
+    assert record.provenance.device.threads == 1
+
+
+def test_latency_requires_onnx_path_for_the_onnxruntime_runtime(trained, tmp_path):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    code = cli.main(
+        [
+            "latency",
+            "--checkpoint",
+            str(checkpoint),
+            "--runtime",
+            "onnxruntime",
+            "--threads",
+            "1",
+            "--results-dir",
+            str(tmp_path / "results"),
+        ]
+    )
+    assert code == 2
+
+
+def test_reproduce_is_wired():
+    args = cli.build_parser().parse_args(
+        ["reproduce", "--reference", "a.json", "--candidate", "b.json"]
+    )
+    assert args.handler is not None
+
+
+_REPRODUCE_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+_REPRODUCE_CONFIG = {"model": {"name": "dscnn", "width": 64}}
+
+
+def _accuracy_record(
+    seed: int,
+    test_accuracy: float,
+    val_accuracy: float,
+    timestamp: str,
+    config: dict | None = None,
+    commit: str = _REPRODUCE_COMMIT,
+) -> results.ResultRecord:
+    """A minimal, invented accuracy record for `sentinel reproduce` tests."""
+    config = _REPRODUCE_CONFIG if config is None else config
+    return results.ResultRecord(
+        kind=results.KIND_ACCURACY.name,
+        task=reporting.TASK_ACCURACY,
+        provenance=results.Provenance(
+            git_commit=commit,
+            git_dirty=False,
+            config=config,
+            config_hash=results.hash_mapping(config),
+            input_hash="a" * 64,
+            seeds=(seed,),
+            runtime=results.RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1"),
+            device=results.DeviceInfo(description="test-cpu", backend="pytorch-cpu"),
+            timestamp=timestamp,
+        ),
+        duration_seconds=1.0,
+        metrics={
+            "test_accuracy": test_accuracy,
+            "val_accuracy": val_accuracy,
+            "parameters": 1234,
+        },
+    )
+
+
+def _reproduction_record(timestamp: str) -> results.ResultRecord:
+    return results.ResultRecord(
+        kind=results.KIND_REPRODUCTION.name,
+        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        provenance=results.Provenance(
+            git_commit=_REPRODUCE_COMMIT,
+            git_dirty=False,
+            config=_REPRODUCE_CONFIG,
+            config_hash=results.hash_mapping(_REPRODUCE_CONFIG),
+            input_hash="a" * 64,
+            seeds=(0,),
+            runtime=results.RuntimeVersions(python="3.11.9", numpy="1.26.4"),
+            device=results.DeviceInfo(description="test-cpu", backend="comparison"),
+            timestamp=timestamp,
+        ),
+        duration_seconds=0.0,
+        metrics={
+            "reference_source": "x",
+            "candidate_source": "y",
+            "test_accuracy": 0.9,
+            "val_accuracy": 0.9,
+            "test_accuracy_delta": 0.0,
+            "val_accuracy_delta": 0.0,
+        },
+    )
+
+
+def test_reproduce_writes_a_reproduction_record_on_exact_agreement(tmp_path):
+    reference = _accuracy_record(
+        0, 0.9439363817097416, 0.9420258149201488, "2026-09-13T10:00:00+00:00"
+    )
+    candidate = _accuracy_record(
+        0,
+        0.9439363817097416,
+        0.9420258149201488,
+        "2026-10-03T10:00:00+00:00",
+        commit="f" + _REPRODUCE_COMMIT[1:],
+    )
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 0
+
+    written = list(out.glob("*.json"))
+    assert len(written) == 1
+    record = results.load_record(written[0])
+    assert record.kind == results.KIND_REPRODUCTION.name
+    assert record.task == reporting.TASK_ACCURACY_REPRODUCTION
+    assert record.metrics == {
+        "reference_source": reference.filename,
+        "candidate_source": candidate.filename,
+        "test_accuracy": 0.9439363817097416,
+        "val_accuracy": 0.9420258149201488,
+        "test_accuracy_delta": 0.0,
+        "val_accuracy_delta": 0.0,
+    }
+    assert record.provenance.seeds == (0,)
+    # The candidate's own provenance, not a fresh one for today: the record
+    # reports on the candidate run, so it carries that run's commit and date.
+    assert record.provenance.git_commit == candidate.provenance.git_commit
+    assert record.provenance.timestamp == candidate.provenance.timestamp
+
+
+def test_reproduce_refuses_a_nonzero_delta_and_writes_nothing(tmp_path):
+    """A rerun that drifts is a determinism finding, not something to average past."""
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(0, 0.9440, 0.9420, "2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 1
+    assert not out.exists()
+
+
+def test_reproduce_refuses_two_different_seeds(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(1, 0.9439, 0.9420, "2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
+def test_reproduce_refuses_two_different_configs(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _accuracy_record(
+        0,
+        0.9439,
+        0.9420,
+        "2026-10-03T10:00:00+00:00",
+        config={"model": {"name": "dscnn", "width": 128}},
+    )
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
+def test_reproduce_refuses_a_candidate_that_is_not_an_accuracy_record(tmp_path):
+    reference = _accuracy_record(0, 0.9439, 0.9420, "2026-09-13T10:00:00+00:00")
+    candidate = _reproduction_record("2026-10-03T10:00:00+00:00")
+    originals = tmp_path / "originals"
+    ref_path = results.write_record(reference, originals)
+    cand_path = results.write_record(candidate, originals)
+
+    out = tmp_path / "results"
+    code = cli.main(
+        [
+            "reproduce",
+            "--reference",
+            str(ref_path),
+            "--candidate",
+            str(cand_path),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 2
+    assert not out.exists()
+
+
 def test_data_cache_verify_warns_on_an_unbound_cache_and_passes(
     smoke_config_path, smoke_cache_dir, capsys
 ):

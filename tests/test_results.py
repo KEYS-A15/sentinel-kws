@@ -48,6 +48,14 @@ KIND_METRICS: dict[str, dict] = {
         "threshold": 0.85,
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
+    "reproduction": {
+        "reference_source": "accuracy_pytorch-cpu_invented_seed0_20260913.json",
+        "candidate_source": "accuracy_pytorch-cpu_invented_seed0_20261003.json",
+        "test_accuracy": 0.9439363817097416,
+        "val_accuracy": 0.9420258149201488,
+        "test_accuracy_delta": 0.0,
+        "val_accuracy_delta": 0.0,
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -62,6 +70,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "latency": _WITH_BACKEND,
     "false-activation": _WITH_BACKEND,
     "export-parity": _WITH_BACKEND,
+    "reproduction": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
@@ -124,11 +133,15 @@ def test_each_kind_accepts_its_required_fields_and_round_trips(kind, tmp_path):
     assert results.load_record(path) == record
 
 
-@pytest.mark.parametrize("kind", sorted(KINDS))
+@pytest.mark.parametrize("kind", sorted(k for k in KINDS if KINDS[k].required_provenance))
 def test_each_kind_raises_naming_a_missing_required_provenance_field(kind):
-    """Named, not merely refused: "invalid record" sends a reader to the wrong place."""
+    """Named, not merely refused: "invalid record" sends a reader to the wrong place.
+
+    Parametrized only over kinds that declare extra provenance -- `reproduction`
+    deliberately declares none, being pure arithmetic over two already-committed
+    records, and a field required where it means nothing gets filled with junk.
+    """
     required = KINDS[kind].required_provenance
-    assert required, f"kind {kind} declares no required provenance beyond the core"
     for path in required:
         section, attribute = path.split(".")
         if section == "device":
@@ -148,6 +161,13 @@ def test_each_kind_raises_naming_a_missing_required_provenance_field(kind):
             )
         with pytest.raises(ValueError, match=path):
             _record(kind, provenance=stripped)
+
+
+def test_repeatable_per_seed_defaults_to_false_and_only_reproduction_sets_it():
+    """A kind opts into repeating a seed; the default is the aggregation-safe one."""
+    assert {name for name, kind in KINDS.items() if kind.repeatable_per_seed} == {
+        "reproduction"
+    }
 
 
 @pytest.mark.parametrize("kind", sorted(KINDS))

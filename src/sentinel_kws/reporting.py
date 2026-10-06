@@ -25,6 +25,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from statistics import NormalDist
 from statistics import mean as _mean
 from statistics import stdev as _stdev
@@ -163,6 +164,7 @@ _PROVENANCE: dict[str, Callable[[ResultRecord], Any]] = {
     "@seed": lambda r: r.provenance.seed,
     "@input_hash": lambda r: r.provenance.input_hash[:12],
     "@config_hash": lambda r: r.provenance.config_hash[:12],
+    "@notes": lambda r: r.notes or None,
 }
 
 #: Derived values by name. A key may carry an argument after its first dot --
@@ -345,8 +347,42 @@ def _combine(values: Sequence[Any], column: Column) -> str:
 
 
 def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
+    """Records grouped by task, refusing a task that pools two records for one seed.
+
+    Every column's `mean`/`interval`/`n` aggregate treats one record as one
+    independent observation; a second record at a seed a task has already seen
+    would be silently averaged in as a fourth seed, biasing the mean toward
+    whichever seed got rerun. A record with no seed (`None`) is not checked here --
+    an unseeded measurement, like a false-activation pass over a named audio
+    source, may legitimately have several.
+
+    A kind marked `RecordKind.repeatable_per_seed` is exempt, not merely tolerated:
+    `reproduction` is reproduced on purpose, possibly several times, and none of
+    that is a numeric aggregate anywhere -- `reproduction_note` renders one
+    sentence per record instead. The check and the renderer have to agree on which
+    of these a kind is; letting a kind declare it, rather than naming a task here,
+    is what keeps them from drifting apart again.
+
+    Raising here, in the one function every table and `iter_pending` call groups
+    through, catches it regardless of which column or table renders the pooled
+    task first.
+    """
     grouped: dict[str, list[ResultRecord]] = {}
+    seen_seeds: dict[str, dict[int, ResultRecord]] = {}
     for record in records:
+        seed = record.provenance.seed
+        if seed is not None and not record.record_kind.repeatable_per_seed:
+            by_seed = seen_seeds.setdefault(record.task, {})
+            earlier = by_seed.get(seed)
+            if earlier is not None:
+                raise ValueError(
+                    f"task {record.task!r} has two records for seed {seed}: "
+                    f"{earlier.filename} and {record.filename}. Pooling both would "
+                    "silently bias the mean toward the repeated seed; if the second "
+                    "run is a genuine reproduction of the first, its kind should "
+                    "declare repeatable_per_seed, not share this task's aggregation."
+                )
+            by_seed[seed] = record
         grouped.setdefault(record.task, []).append(record)
     return grouped
 
@@ -441,6 +477,8 @@ TASK_SNR_SWEEP = "snr-sweep"
 TASK_LATENCY_PYTORCH = "latency-pytorch"
 TASK_LATENCY_ONNX = "latency-onnx"
 TASK_FALSE_ACTIVATION = "false-activation"
+TASK_EXPORT_PARITY = "export-parity"
+TASK_ACCURACY_REPRODUCTION = "accuracy-reproduction"
 
 ACCURACY_COLUMNS: tuple[Column, ...] = (
     Column(header="Params", key="parameters", aggregate="unique"),
@@ -453,12 +491,58 @@ ACCURACY_COLUMNS: tuple[Column, ...] = (
 
 ACCURACY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_ACCURACY),)
 
+
+def _date_only(timestamp: str) -> str:
+    """`YYYY-MM-DD` from an ISO 8601 timestamp, parsed rather than sliced."""
+    return datetime.fromisoformat(timestamp).date().isoformat()
+
+
+def reproduction_note(records: Iterable[ResultRecord]) -> str:
+    """Whether the pipeline reproduces from a seed, as a sentence derived from a
+    `reproduction`-task record and the accuracy record its `reference_source`
+    names.
+
+    Rendered, not typed, from both records' own provenance: the dates and the
+    commits come from the records being rendered, so the sentence cannot claim a
+    reproduction the two records do not back, or name a date neither carries.
+    `KIND_REPRODUCTION` only ever reaches `results/` when `sentinel reproduce`
+    found both deltas exactly zero -- there is nothing left for this function to
+    check beyond locating the record it names.
+    """
+    materialised = tuple(records)
+    by_filename = {record.filename: record for record in materialised}
+    reproductions = [r for r in materialised if r.task == TASK_ACCURACY_REPRODUCTION]
+    if not reproductions:
+        return (
+            f"Reproduction across a rerun is {PENDING}: no committed record compares "
+            "two accuracy runs of the same seed."
+        )
+
+    sentences = []
+    for reproduction in sorted(reproductions, key=lambda r: r.provenance.timestamp):
+        reference_name = reproduction.metrics["reference_source"]
+        reference = by_filename.get(reference_name)
+        if reference is None:
+            raise ValueError(
+                f"{reproduction.filename} names reference_source {reference_name!r}, "
+                "which is not among the records being rendered"
+            )
+        sentences.append(
+            f"seed {reproduction.provenance.seed} reproduced bit-for-bit between "
+            f"{_date_only(reference.provenance.timestamp)} "
+            f"(commit {reference.provenance.git_commit[:7]}) and "
+            f"{_date_only(reproduction.provenance.timestamp)} "
+            f"(commit {reproduction.provenance.git_commit[:7]})"
+        )
+    return "Reproduction: " + "; ".join(sentences) + "."
+
 LATENCY_COLUMNS: tuple[Column, ...] = (
     Column(header="Device", key="@device", aggregate="unique"),
     Column(header="Threads", key="@threads", aggregate="unique"),
     Column(header="Runtime version", key="@backend_version", aggregate="unique"),
     Column(header="p50 (ms)", key="p50_ms", precision=2, aggregate="mean"),
     Column(header="p95 (ms)", key="p95_ms", precision=2, aggregate="mean"),
+    Column(header="p99 (ms)", key="p99_ms", precision=2, aggregate="mean"),
     Column(header="Source", key="@source", aggregate="unique"),
 )
 
@@ -483,6 +567,17 @@ FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = (
 FALSE_ACTIVATION_ROWS: tuple[Row, ...] = (
     Row(label="Non-command audio", task=TASK_FALSE_ACTIVATION),
 )
+
+EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
+    Column(header="Checkpoint seed", key="@seed", aggregate="unique"),
+    Column(header="Max abs diff", key="max_abs_diff", precision=6, aggregate="unique"),
+    Column(header="Windows", key="windows", aggregate="unique"),
+    Column(header="Notes", key="@notes", aggregate="unique"),
+    Column(header="Commit", key="@commit", aggregate="unique"),
+    Column(header="Source", key="@source", aggregate="unique"),
+)
+
+EXPORT_PARITY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_EXPORT_PARITY),)
 
 
 def snr_sweep_columns(
@@ -649,6 +744,10 @@ def readme_tables(
             materialised,
             label_header="Measurement",
         ),
+        "export_parity": markdown_table(
+            EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"
+        ),
+        "accuracy_reproduction": reproduction_note(materialised),
     }
 
 
