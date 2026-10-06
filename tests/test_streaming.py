@@ -10,6 +10,7 @@ from sentinel_kws.streaming import (
     TriggerPolicy,
     false_activations_per_hour,
     poisson_rate_interval,
+    scored_seconds,
     window_offsets,
     window_times,
 )
@@ -370,3 +371,30 @@ def test_measurement_marks_a_zero_count_as_an_upper_bound():
     assert payload["rate_per_hour"] == 0.0
     assert payload["is_upper_bound_only"] is True
     assert payload["interval_per_hour"][1] == pytest.approx(3.0 / 8.0, abs=0.01)
+
+
+# --- scored_seconds: the denominator of a false-activation rate -----------------
+
+
+def test_scored_seconds_excludes_the_warm_up_at_the_shipped_settings():
+    """10 s of audio: 91 windows, the first four make no decision, 87 hops of 0.1 s."""
+    config = StreamConfig()
+    assert scored_seconds(10 * config.sample_rate, config) == pytest.approx(8.7)
+
+
+def test_scored_seconds_counts_exactly_the_decisions_the_policy_makes():
+    """Cross-checked against the policy itself, not against the formula restated."""
+    config = StreamConfig(smoothing_windows=3, hop_seconds=0.25)
+    samples = int(7.3 * config.sample_rate)
+    policy = TriggerPolicy(config)
+    warm = 0
+    for t in window_times(samples, config):
+        policy.update(posterior(SILENCE_INDEX), t)
+        warm += policy.is_warm
+    assert scored_seconds(samples, config) == pytest.approx(warm * config.hop_seconds)
+
+
+@pytest.mark.parametrize("seconds", [0.0, 0.5, 1.0, 1.3])
+def test_a_recording_too_short_to_warm_the_policy_scores_nothing(seconds):
+    config = StreamConfig()
+    assert scored_seconds(int(seconds * config.sample_rate), config) == 0.0

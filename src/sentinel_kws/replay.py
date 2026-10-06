@@ -17,6 +17,7 @@ quantized model be compared on this harness rather than on accuracy alone.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ import numpy as np
 from sentinel_kws import streaming
 from sentinel_kws.config import Config, FeatureConfig
 from sentinel_kws.features import mel_numpy
+from sentinel_kws.labels import NUM_CLASSES
 
 
 class InferenceRuntime(Protocol):
@@ -74,6 +76,24 @@ def stream_config_from(config: Config) -> streaming.StreamConfig:
         threshold=section.threshold,
         cooldown_seconds=section.cooldown_seconds,
     )
+
+
+def _check_waveform(
+    waveform: np.ndarray, sample_rate: int, stream: streaming.StreamConfig
+) -> None:
+    """`replay_waveform`'s input checks, for `window_posteriors`.
+
+    Duplicated rather than shared: `replay_waveform` is the latency harness and is
+    left byte-for-byte as it was measured.
+    """
+    if waveform.ndim != 1:
+        raise ValueError(f"expected a 1-D waveform, got shape {waveform.shape}")
+    if sample_rate != stream.sample_rate:
+        raise ValueError(
+            f"waveform sample_rate ({sample_rate}) does not match "
+            f"stream.sample_rate ({stream.sample_rate}): replaying at the wrong "
+            "rate changes the window size the daemon would actually use"
+        )
 
 
 def replay_waveform(
@@ -124,6 +144,87 @@ def replay_waveform(
         if detection is not None:
             detections.append(detection)
     return ReplayResult(detections=tuple(detections), window_seconds=tuple(elapsed))
+
+
+def window_posteriors(
+    waveform: np.ndarray,
+    sample_rate: int,
+    features: FeatureConfig,
+    stream: streaming.StreamConfig,
+    runtime: InferenceRuntime,
+) -> tuple[np.ndarray, np.ndarray]:
+    """`(times, posteriors)` for every window of one recording: inference, no trigger.
+
+    The same windows, the same `mel_numpy` front end and the same runtime as
+    :func:`replay_waveform`, scheduled by the same `streaming` functions -- but the
+    posteriors are kept rather than fed to one policy and discarded. That is what
+    lets a threshold sweep run inference once: the trigger is a pure function of
+    posteriors and timestamps, so :func:`activations_by_threshold` can replay these
+    at any number of thresholds without touching the model again.
+
+    `replay_waveform` is deliberately not rebuilt on top of this. Its timed region
+    covers the trigger's decision on each window, which is what the live callback
+    pays; splitting inference from the trigger there would time something the daemon
+    never does.
+
+    `times` are seconds, each window's end, from `streaming.window_times`.
+    """
+    _check_waveform(waveform, sample_rate, stream)
+    bank = mel_numpy.mel_filterbank(features, sample_rate)
+    offsets = streaming.window_offsets(waveform.size, stream)
+    times = np.asarray(streaming.window_times(waveform.size, stream), dtype=np.float64)
+    vectors = []
+    for offset in offsets:
+        window = np.asarray(
+            waveform[offset : offset + stream.window_samples], dtype=np.float32
+        )
+        spectrogram = mel_numpy.log_mel_spectrogram(
+            window, features, sample_rate, filterbank=bank
+        )
+        vectors.append(runtime.predict_posteriors(spectrogram))
+    posteriors = (
+        np.stack([np.asarray(v, dtype=np.float64) for v in vectors])
+        if vectors
+        else np.zeros((0, NUM_CLASSES), dtype=np.float64)
+    )
+    return times, posteriors
+
+
+def activations_by_threshold(
+    times: np.ndarray,
+    posteriors: np.ndarray,
+    stream: streaming.StreamConfig,
+    thresholds: Sequence[float],
+) -> dict[float, tuple[streaming.Detection, ...]]:
+    """Every detection one recording's posteriors produce, at each threshold.
+
+    One fresh `streaming.TriggerPolicy` per threshold, differing from `stream` in the
+    threshold alone -- the identical state machine the daemon runs, not a vectorised
+    re-derivation of it, so the smoothing, the muted classes, the cooldown and the
+    seconds-not-indices timestamp check all apply exactly as they do live.
+
+    A higher threshold never yields more detections than a lower one on the same
+    posteriors, cooldown included. Smoothing does not depend on the threshold, so
+    the windows above a higher threshold are a subset of those above a lower one;
+    the cooldown picks earliest-first with a minimum spacing, which is the largest
+    such-spaced set; and the largest spaced set from a subset is never larger.
+    """
+    if len(times) != len(posteriors):
+        raise ValueError(
+            f"{len(times)} timestamps for {len(posteriors)} posterior vectors"
+        )
+    if not thresholds:
+        raise ValueError("no thresholds to replay at")
+    detections: dict[float, tuple[streaming.Detection, ...]] = {}
+    for threshold in thresholds:
+        at = dataclasses.replace(stream, threshold=float(threshold))
+        policy = streaming.TriggerPolicy(at)
+        fired = (
+            policy.update(vector, float(t))
+            for vector, t in zip(posteriors, times, strict=True)
+        )
+        detections[float(threshold)] = tuple(d for d in fired if d is not None)
+    return detections
 
 
 def percentile_ms(seconds: Sequence[float], percentile: float) -> float:

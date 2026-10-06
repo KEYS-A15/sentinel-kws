@@ -272,6 +272,24 @@ def window_times(num_samples: int, config: StreamConfig) -> tuple[float, ...]:
     )
 
 
+def scored_seconds(num_samples: int, config: StreamConfig) -> float:
+    """How much of a recording the trigger could have fired in, in seconds.
+
+    Every decision the warm policy makes stands for one hop of audio; the first
+    `smoothing_windows - 1` windows of a recording make none, because
+    :meth:`TriggerPolicy.update` waits for a full buffer and :meth:`TriggerPolicy.reset`
+    runs between recordings. At the shipped 1.0 s window, 0.1 s hop and five-window
+    smoothing that is the first 1.4 s of every file.
+
+    This, not the recording's length, is the denominator of a false-activation rate.
+    Over a corpus of short files -- MUSAN's noise subset averages under half a
+    minute -- the total duration includes seconds in which nothing could fire, and
+    the rate it gives is lower than the rate the trigger actually has.
+    """
+    decisions = len(window_offsets(num_samples, config)) - (config.smoothing_windows - 1)
+    return max(0, decisions) * config.hop_seconds
+
+
 def false_activations_per_hour(count: int, duration_seconds: float) -> float:
     """Activation rate, per hour.
 

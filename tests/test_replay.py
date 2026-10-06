@@ -5,6 +5,7 @@ false-activation measurement depends on, per CLAUDE.md.
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from unittest.mock import patch
 
@@ -14,7 +15,13 @@ import pytest
 from sentinel_kws import streaming
 from sentinel_kws.config import load_config
 from sentinel_kws.labels import NUM_CLASSES
-from sentinel_kws.replay import percentile_ms, replay_waveform, stream_config_from
+from sentinel_kws.replay import (
+    activations_by_threshold,
+    percentile_ms,
+    replay_waveform,
+    stream_config_from,
+    window_posteriors,
+)
 
 YES = 0
 SAMPLE_RATE = 16000
@@ -217,3 +224,149 @@ def test_percentile_ms_matches_numpy_percentile_in_milliseconds():
 def test_percentile_ms_rejects_an_empty_sequence():
     with pytest.raises(ValueError, match="no window timings"):
         percentile_ms([], 50)
+
+
+# --- the threshold sweep: one inference pass, the trigger replayed per threshold --
+
+
+class SequenceRuntime:
+    """Hands out a scripted posterior per window; counts the calls."""
+
+    def __init__(self, vectors: np.ndarray) -> None:
+        self._vectors = vectors
+        self.calls = 0
+
+    def predict_posteriors(self, features: np.ndarray) -> np.ndarray:
+        vector = self._vectors[self.calls % len(self._vectors)]
+        self.calls += 1
+        return vector
+
+
+def _random_posteriors(rng: np.random.Generator, count: int) -> np.ndarray:
+    """Peaky softmax rows, so a wide spread of thresholds sees some firing."""
+    logits = rng.normal(0.0, 4.0, size=(count, NUM_CLASSES))
+    exp = np.exp(logits - logits.max(axis=1, keepdims=True))
+    return exp / exp.sum(axis=1, keepdims=True)
+
+
+THRESHOLDS = (0.3, 0.5, 0.7, 0.85, 0.95)
+
+
+def test_n_thresholds_give_n_results_from_one_inference_pass(features_config, stream):
+    waveform = _waveform(6.0)
+    runtime = SequenceRuntime(_random_posteriors(np.random.default_rng(0), 7))
+
+    times, posteriors = window_posteriors(
+        waveform, SAMPLE_RATE, features_config, stream, runtime
+    )
+    calls_after_inference = runtime.calls
+    swept = activations_by_threshold(times, posteriors, stream, THRESHOLDS)
+
+    assert calls_after_inference == len(streaming.window_offsets(waveform.size, stream))
+    assert runtime.calls == calls_after_inference, "the sweep must not run the model again"
+    assert sorted(swept) == sorted(THRESHOLDS)
+
+
+def test_each_threshold_matches_replay_waveform_run_at_that_threshold(
+    features_config, stream
+):
+    """The sweep is the daemon's own path at each threshold, not an approximation."""
+    waveform = _waveform(6.0)
+    vectors = _random_posteriors(np.random.default_rng(1), 11)
+
+    times, posteriors = window_posteriors(
+        waveform, SAMPLE_RATE, features_config, stream, SequenceRuntime(vectors)
+    )
+    swept = activations_by_threshold(times, posteriors, stream, THRESHOLDS)
+
+    for threshold in THRESHOLDS:
+        at = dataclasses.replace(stream, threshold=threshold)
+        replayed = replay_waveform(
+            waveform, SAMPLE_RATE, features_config, at, SequenceRuntime(vectors)
+        )
+        assert [d.to_dict() for d in swept[threshold]] == [
+            d.to_dict() for d in replayed.detections
+        ]
+
+
+def test_the_sweep_runs_streamings_own_trigger_policy(stream):
+    times = np.asarray([1.0, 1.5, 2.0, 2.5])
+    posteriors = np.stack([_posterior(YES)] * 4)
+    with patch.object(streaming, "TriggerPolicy", wraps=streaming.TriggerPolicy) as spy:
+        activations_by_threshold(times, posteriors, stream, (0.5, 0.9))
+    assert [call.args[0].threshold for call in spy.call_args_list] == [0.5, 0.9]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_a_higher_threshold_never_fires_more_than_a_lower_one(seed):
+    """Holds with the cooldown, not merely without it; see activations_by_threshold."""
+    rng = np.random.default_rng(seed)
+    stream = streaming.StreamConfig(
+        sample_rate=SAMPLE_RATE,
+        window_seconds=1.0,
+        hop_seconds=0.1,
+        smoothing_windows=int(rng.integers(1, 4)),
+        threshold=0.85,
+        cooldown_seconds=float(rng.choice([0.0, 0.3, 1.0, 2.5])),
+    )
+    count = 400
+    times = 1.0 + 0.1 * np.arange(count)
+    posteriors = _random_posteriors(rng, count)
+    thresholds = sorted(float(t) for t in rng.uniform(0.05, 1.0, size=8))
+
+    swept = activations_by_threshold(times, posteriors, stream, thresholds)
+    counts = [len(swept[t]) for t in thresholds]
+
+    assert counts == sorted(counts, reverse=True), counts
+
+
+def test_a_cooldown_that_shifts_which_window_fires_still_cannot_add_one():
+    """The case that makes monotonicity non-obvious: the lower threshold fires early,
+    and its cooldown suppresses a window the higher threshold is free to fire on."""
+    stream = streaming.StreamConfig(
+        sample_rate=SAMPLE_RATE, smoothing_windows=1, threshold=0.85,
+        hop_seconds=0.1, cooldown_seconds=1.0,
+    )
+    scores = {1.0: 0.6, 1.5: 0.95, 2.0: 0.4, 2.4: 0.95, 2.6: 0.95}
+    times = 1.0 + 0.1 * np.arange(17)
+    posteriors = np.stack(
+        [_posterior(YES, scores.get(round(float(t), 1), 0.2)) for t in times]
+    )
+    swept = activations_by_threshold(times, posteriors, stream, (0.5, 0.9))
+    assert [d.timestamp for d in swept[0.5]] == [1.0, pytest.approx(2.4)]
+    assert [d.timestamp for d in swept[0.9]] == [1.5, pytest.approx(2.6)]
+
+
+def test_sweep_timestamps_are_window_end_seconds(features_config, stream):
+    waveform = _waveform(3.0)
+    times, _ = window_posteriors(
+        waveform, SAMPLE_RATE, features_config, stream, ConstantRuntime(_posterior(YES))
+    )
+    assert times.tolist() == list(streaming.window_times(waveform.size, stream))
+
+
+def test_the_sweep_refuses_window_indices_for_timestamps(stream):
+    """Indices would silently rescale the cooldown; the policy's own guard catches it."""
+    posteriors = np.stack([_posterior(YES)] * 5)
+    with pytest.raises(ValueError, match="seconds"):
+        activations_by_threshold(np.arange(5.0) * 10, posteriors, stream, (0.5,))
+
+
+def test_the_sweep_refuses_mismatched_times_and_posteriors(stream):
+    with pytest.raises(ValueError, match="timestamps for"):
+        activations_by_threshold(np.arange(3.0), np.zeros((2, NUM_CLASSES)), stream, (0.5,))
+
+
+def test_a_recording_shorter_than_a_window_has_no_posteriors(features_config, stream):
+    times, posteriors = window_posteriors(
+        _waveform(0.5), SAMPLE_RATE, features_config, stream, ConstantRuntime(_posterior(YES))
+    )
+    assert times.shape == (0,)
+    assert posteriors.shape == (0, NUM_CLASSES)
+
+
+def test_window_posteriors_rejects_a_sample_rate_disagreement(features_config, stream):
+    with pytest.raises(ValueError, match="sample_rate"):
+        window_posteriors(
+            _waveform(2.0), 8000, features_config, stream, ConstantRuntime(_posterior(YES))
+        )
