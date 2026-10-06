@@ -206,4 +206,116 @@ real room as a command.
 - **No conclusions about false activations from the test split.** The test split is
   one-second clips. A false-activation rate is a property of continuous audio and
   is measured separately, on long non-command recordings, reported with the
-  measurement duration and a confidence interval.
+  measurement duration and a confidence interval. Those recordings are MUSAN, below.
+
+# MUSAN: the continuous audio false activations are measured on
+
+## Citation
+
+> Snyder, D., Chen, G. and Povey, D. (2015). *MUSAN: A Music, Speech, and Noise
+> Corpus.* arXiv:1510.08484.
+
+Licensed **CC BY 4.0**, distributed by OpenSLR as resource **SLR17**. This
+repository ships none of it; the archive is downloaded by the user:
+
+```bash
+curl -L -o data/musan.tar.gz https://www.openslr.org/resources/17/musan.tar.gz
+```
+
+MUSAN has no version number. The OpenSLR resource id, `openslr-17`, is the only name
+it has, and the archive digests below are its identity.
+
+## Archive identity
+
+```
+musan.tar.gz
+11086114085 bytes
+md5     0c472d4fc0c5141eca47ad1ffeb2a7df   published by OpenSLR
+sha256  computed locally by every run       recorded in each results record
+```
+
+**The publisher gives an MD5 only.** It is listed in
+`https://www.openslr.org/resources/17/checksum.md5` on the distributor's own host,
+not a mirror, fetched 2026-10-06. There is no published SHA-256.
+
+The two digests establish different things:
+
+- **The MD5 is the publisher's.** A run refuses an archive whose MD5 is not this
+  one, so it establishes that your copy is the file OpenSLR distributes — not a
+  truncated download, not a corrupted one, not some other archive with the same
+  name. That is what this check is for. It does **not** resist a deliberate
+  forgery: MD5 collisions are practical to construct. Nobody is forging an 11 GB
+  audio corpus to move a portfolio project's false-activation rate, and the check
+  is not claimed to defend against it.
+- **The SHA-256 is local.** It is computed from the archive the run read and is
+  **not** quoted from the publisher. It establishes that two records were measured
+  on byte-identical audio — whatever that audio is — so a later run can be
+  compared with this one. It says nothing about where the file came from; the MD5
+  is what ties it to OpenSLR.
+
+The SHA-256 is not written into this file. It is in every false-activation record
+as `audio_archive_sha256`, computed from the bytes that run actually read, and a
+copy here could only drift from them.
+
+## How the archive is read
+
+There is no extraction and no cache. `data/musan.py` decodes each recording straight
+out of the tarball as it streams past, and takes both digests from that same stream.
+The Speech Commands cache has to check every extracted file against its archive
+member, because a correct tarball sitting beside an edited tree would otherwise be
+recorded as the source of the wrong clips; reading the tarball itself removes that
+failure rather than detecting it.
+
+An MD5 is only known once the stream ends, so the check runs after the last
+recording, and `sentinel false-activation` writes nothing until it has passed. The
+size is checked before the pass starts, so a truncated download is refused without
+an hour of inference spent on it first.
+
+Every recording goes through `wavio`'s checks. The paper says only that MUSAN is
+"16kHz WAV"; it does not state channel count or bit depth. A recording that is not
+mono 16-bit PCM at 16 kHz stops the run, naming the file, rather than being
+converted.
+
+A `.wav` outside `musan/speech/`, `musan/music/` or `musan/noise/` raises. The three
+subsets are separate measurements, and a file assigned to one by guesswork would
+move audio between them.
+
+## What the three subsets contain
+
+From the paper. These are its figures and its descriptions; none of them has been
+measured here.
+
+| Subset | Duration (paper) | Contents |
+| --- | --- | --- |
+| speech | about 60 h | 20 h 21 min of LibriVox read speech, one book chapter per file, **about half English and the rest in eleven other languages**; 40 h 01 min of US federal and state government hearings, committees and debates, **entirely English** |
+| music | 42 h 31 min | Western art music and popular genres; **some tracks have vocals** (annotated per file) |
+| noise | about 6 h, 929 files | technical (DTMF, dial tones, fax) and ambient (car idling, rain, footsteps, animals); no intelligible speech, though some crowd recordings carry indistinct voices |
+
+**The speech subset contains the command words.** By the paper's figures about five
+sixths of it is running English — all 40 h of hearings and roughly half of the 20 h
+of LibriVox — and "on", "go", "no", "up", "off", "right" and "stop" occur constantly
+in hearings and audiobooks. A firing there may be the model correctly hearing a
+command word in a sentence that was not addressed to it. For a system that acts on
+what it hears, that is still a false activation and it is counted as one — but a
+reader who assumes the speech subset holds no command words will misread the rate
+entirely. That is why each record breaks its count down by the label that fired.
+
+The rest of the speech subset is not English. Firings there are on speech in which
+the target words, as English words, do not occur — a different failure from the
+English part, pooled with it because the subset is what MUSAN defines. MUSAN's
+per-file language annotations would allow the two to be separated; that is not done
+here.
+
+Sung lyrics in the music subset can contain command words for the same reason.
+
+## What MUSAN cannot support
+
+- **No claim about any particular room.** These are broadcast-quality and studio
+  recordings, not a microphone on a kitchen counter. The rate is measured on this
+  audio and transfers to a deployment only as far as that audio resembles it.
+- **No rate per hour of recording.** Every rate is per hour of *scored* audio — the
+  time in which the trigger could have fired, which excludes the first 1.4 s of each
+  file (see `streaming.scored_seconds`). Each record carries both durations.
+- **No pooled "MUSAN rate".** Speech, music and noise are reported separately. Their
+  rates say different things about the trigger, and an average weighted by however
+  many hours each happens to contain describes no audio anyone listens to.

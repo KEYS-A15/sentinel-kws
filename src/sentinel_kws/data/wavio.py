@@ -13,8 +13,10 @@ and shows up only as an unexplained accuracy dent.
 
 from __future__ import annotations
 
+import io
 import wave
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 
@@ -36,7 +38,26 @@ def read_wav_int16(path: Path) -> tuple[np.ndarray, int]:
     """
     if not path.is_file():
         raise FileNotFoundError(f"audio file not found: {path}")
-    with wave.open(str(path), "rb") as handle:
+    return _decode(str(path), path)
+
+
+def read_wav_bytes_checked(data: bytes, name: str, sample_rate: int) -> np.ndarray:
+    """Decode an in-memory WAV -- a tar member -- with every check a file read gets.
+
+    MUSAN is read straight out of its tarball rather than from an extracted tree,
+    so its recordings arrive as bytes. `name` stands in for the path in every error.
+    """
+    samples, actual = _decode(io.BytesIO(data), name)
+    if actual != sample_rate:
+        raise ValueError(
+            f"{name} is sampled at {actual} Hz, expected {sample_rate} Hz. "
+            "Resampling is not performed: a wrong rate means a wrong dataset."
+        )
+    return samples
+
+
+def _decode(source: str | BinaryIO, path: object) -> tuple[np.ndarray, int]:
+    with wave.open(source, "rb") as handle:
         channels = handle.getnchannels()
         width = handle.getsampwidth()
         sample_rate = handle.getframerate()
