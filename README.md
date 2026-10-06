@@ -116,6 +116,15 @@ never `model.forward` in isolation.
 | ONNX Runtime | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 1.30.0 | 0.57 | 0.79 | 0.96 | latency-onnx_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
 <!-- sentinel:report latency end -->
 
+The hop is 0.1 s — a 100 ms budget per window — so divide a runtime's p99 above
+by it to read the real-time margin; a millisecond figure alone does not say
+whether the system keeps up.
+
+Each row is a single run, not an average over repeats. This repo holds accuracy
+reproduction to a bit-for-bit standard (see below); latency has no equivalent
+multi-run record yet, so two decimal places here is a formatting choice, not a
+claim that a rerun reproduces those digits.
+
 GPU is not assumed faster. At batch 1 with a model this small, kernel launch
 overhead and host-to-device copies routinely exceed the compute; ONNX Runtime on
 CPU beating CUDA is a normal outcome here.
