@@ -8,7 +8,9 @@ from sentinel_kws.config import (
     DataConfig,
     FeatureConfig,
     default_config_path,
+    from_mapping,
     load_config,
+    to_mapping,
 )
 
 
@@ -144,3 +146,56 @@ def test_augment_config_validates():
         AugmentConfig(time_shift_ms=100, noise_prob=1.5, snr_db_range=[0, 20])
     with pytest.raises(ValueError, match="time_shift_ms"):
         AugmentConfig(time_shift_ms=-1, noise_prob=0.8, snr_db_range=[0, 20])
+
+
+# --- eval.threshold_sweep -----------------------------------------------------
+
+
+def test_the_shipped_threshold_sweep_includes_the_configured_threshold():
+    config = load_config()
+    assert config.stream.threshold in config.eval.threshold_sweep
+
+
+def test_a_threshold_sweep_without_the_configured_threshold_raises(tmp_path, raw):
+    """A sweep that skips the deployed operating point measures everything but it."""
+    raw["eval"]["threshold_sweep"] = [0.5, 0.9]
+    with pytest.raises(ValueError, match="stream.threshold"):
+        load_config(_write(tmp_path, raw))
+
+
+def test_a_config_file_cannot_leave_the_threshold_sweep_null(tmp_path, raw):
+    raw["eval"]["threshold_sweep"] = None
+    with pytest.raises(KeyError, match="threshold_sweep"):
+        load_config(_write(tmp_path, raw))
+
+
+@pytest.mark.parametrize(
+    ("sweep", "message"),
+    [([], "empty"), ([0.0, 0.85], r"\(0, 1\]"), ([0.85, 1.5], r"\(0, 1\]"),
+     ([0.85, 0.85], "twice")],
+)
+def test_a_malformed_threshold_sweep_raises(tmp_path, raw, sweep, message):
+    raw["eval"]["threshold_sweep"] = sweep
+    with pytest.raises(ValueError, match=message):
+        load_config(_write(tmp_path, raw))
+
+
+def test_a_checkpoint_config_from_before_the_threshold_sweep_still_loads():
+    """Adding the key must not make the already-trained checkpoints unloadable.
+
+    The absent key comes back as None -- the training run had no such setting --
+    never as the shipped default, which would claim a setting the run did not have.
+    """
+    stored = to_mapping(load_config())
+    del stored["eval"]["threshold_sweep"]
+    rebuilt = from_mapping(stored)
+    assert rebuilt.eval.threshold_sweep is None
+    assert rebuilt.model == load_config().model
+
+
+def test_a_checkpoint_config_missing_any_other_key_still_raises():
+    """The allowance is for named, later, non-model keys only."""
+    stored = to_mapping(load_config())
+    del stored["features"]["n_mels"]
+    with pytest.raises(KeyError, match="n_mels"):
+        from_mapping(stored)
