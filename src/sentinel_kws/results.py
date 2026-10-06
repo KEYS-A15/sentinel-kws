@@ -61,7 +61,7 @@ import re
 import subprocess
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -765,7 +765,7 @@ def utc_timestamp() -> str:
     UTC rather than local time: two records written on two machines have to be
     orderable, and a table sorted by a mix of timezones is sorted by nothing.
     """
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def build_provenance(
