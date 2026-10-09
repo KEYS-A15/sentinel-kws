@@ -15,6 +15,7 @@ import pytest
 torch = pytest.importorskip("torch", reason="the CLI's measuring commands need torch")
 
 from sentinel_kws import cli, reporting, results  # noqa: E402
+from sentinel_kws.labels import TARGET_WORDS  # noqa: E402
 
 
 def test_no_arguments_prints_help_and_succeeds(capsys):
@@ -728,6 +729,11 @@ def test_false_activation_writes_one_record_per_subset(
             streaming.scored_seconds(3 * smoke_config.data.sample_rate, stream)
         )
         assert set(metrics["count_by_threshold"]) == expected_labels
+        # Every word at every threshold, zeros included, summing to the count.
+        for threshold, count in metrics["count_by_threshold"].items():
+            by_word = metrics["labels_by_threshold"][threshold]
+            assert set(by_word) == set(TARGET_WORDS)
+            assert sum(by_word.values()) == count
         assert record.provenance.device.threads == 1
 
 

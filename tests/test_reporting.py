@@ -18,6 +18,7 @@ import pytest
 
 from sentinel_kws import reporting, results
 from sentinel_kws.config import load_config
+from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.reporting import PENDING, Column, Row
 from sentinel_kws.results import (
     DeviceInfo,
@@ -555,6 +556,7 @@ def test_readme_tables_render_all_pending_with_no_records():
         "snr_sweep_floor",
         "latency",
         "false_activation",
+        "false_activation_labels",
         "false_activation_source",
         "export_parity",
         "accuracy_reproduction",
@@ -674,6 +676,48 @@ def test_a_measured_zero_reads_as_none_and_an_unmeasured_threshold_as_pending():
     assert "0.00" in at["noise @ 0.85"], "zero events is a rate of zero with a bound"
     # The record exists, so its duration renders; nothing was measured at 0.9.
     assert at["noise @ 0.9"].strip("| ").split(" | ")[1:] == ["1.00"] + [PENDING] * 4
+
+
+def _word_cells(table: str, row: str) -> dict[str, str]:
+    lines = table.splitlines()
+    headers = lines[0].strip("| ").split(" | ")
+    line = next(line for line in lines if line.startswith(f"| {row} |"))
+    return dict(zip(headers, line.strip("| ").split(" | "), strict=True))
+
+
+def test_every_command_word_has_a_column_and_one_that_never_fired_reads_zero():
+    """A sparse record (as written before the counts were stored densely) omits
+    the words that never fired; the table must still say 0 for each of them."""
+    record = _musan("noise", {"0.5": 3, "0.85": 0}, {"0.5": {"up": 2, "on": 1}, "0.85": {}})
+    table = reporting.markdown_table(
+        reporting.FALSE_ACTIVATION_LABEL_COLUMNS,
+        reporting.false_activation_label_rows([0.5, 0.85, 0.9]),
+        [record],
+    )
+    cells = _word_cells(table, "noise @ 0.5")
+    assert {w: cells[w] for w in TARGET_WORDS} == {
+        w: {"up": "2", "on": "1"}.get(w, "0") for w in TARGET_WORDS
+    }
+    assert all(_word_cells(table, "noise @ 0.85")[w] == "0" for w in TARGET_WORDS)
+    # Unmeasured threshold and unmeasured subset stay PENDING, not 0.
+    assert all(_word_cells(table, "noise @ 0.9")[w] == PENDING for w in TARGET_WORDS)
+    assert all(_word_cells(table, "music @ 0.5")[w] == PENDING for w in TARGET_WORDS)
+
+
+def test_the_word_columns_sum_to_the_count_on_every_row():
+    record = _musan(
+        "speech",
+        {"0.5": 7, "0.85": 3},
+        {"0.5": {"on": 4, "go": 2, "left": 1}, "0.85": {"on": 2, "go": 1}},
+    )
+    table = reporting.markdown_table(
+        reporting.FALSE_ACTIVATION_LABEL_COLUMNS,
+        reporting.false_activation_label_rows([0.5, 0.85]),
+        [record],
+    )
+    for row in ("speech @ 0.5", "speech @ 0.85"):
+        cells = _word_cells(table, row)
+        assert sum(int(cells[w]) for w in TARGET_WORDS) == int(cells["Count"]), row
 
 
 def test_the_latency_table_names_device_threads_and_runtime_version():

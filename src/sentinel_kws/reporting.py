@@ -34,6 +34,7 @@ from typing import Any
 import numpy as np
 
 from sentinel_kws.data.musan import SUBSETS as MUSAN_SUBSETS
+from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.results import (
     ResultRecord,
     condition_label,
@@ -224,6 +225,19 @@ def _labels(record: ResultRecord, threshold: str) -> str | None:
     return ", ".join(f"{label} {int(n)}" for label, n in ordered if n) or "none"
 
 
+def _fired(record: ResultRecord, argument: str) -> int | None:
+    """How often one word fired at one threshold; `argument` is `0.85:on`.
+
+    A word missing from a measured threshold is 0, not PENDING. Records written
+    before the counts were stored densely omit the words that never fired, and the
+    validator (labels within the command set, summing to the count) leaves zero as
+    the only thing an absence there can mean.
+    """
+    threshold, _, word = argument.rpartition(":")
+    by_label = record.metrics.get("labels_by_threshold", {}).get(threshold)
+    return None if by_label is None else int(by_label.get(word, 0))
+
+
 _DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
@@ -232,6 +246,7 @@ _DERIVED: dict[str, Callable[..., Any]] = {
     "#rate_per_scored_hour": _rate_per_scored_hour,
     "#rate_interval": _rate_interval,
     "#labels": _labels,
+    "#fired": _fired,
     "#unknown_fp_interval": _unknown_fp_interval,
 }
 
@@ -659,6 +674,33 @@ def false_activation_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
     )
 
 
+def _false_activation_label_columns(label: str) -> tuple[Column, ...]:
+    return (
+        Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+        Column(header="Count", key=f"count_by_threshold.{label}"),
+        *(Column(header=word, key=f"#fired.{label}:{word}") for word in TARGET_WORDS),
+    )
+
+
+def false_activation_label_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
+    """The sweep table's rows, broken down by command word, one column each.
+
+    Every word has a column, so one that never fired reads `0` rather than being
+    left out of a "Fired as" list, where never fired and not recorded look alike.
+    """
+    return tuple(
+        Row(
+            label=f"{subset} @ {threshold_label(threshold)}",
+            task=false_activation_task(subset),
+            columns=_false_activation_label_columns(threshold_label(threshold)),
+        )
+        for subset in MUSAN_SUBSETS
+        for threshold in thresholds
+    )
+
+
+FALSE_ACTIVATION_LABEL_COLUMNS: tuple[Column, ...] = _false_activation_label_columns("1")
+
 #: Headers of the sweep table. Every row supplies its own keys, at its threshold.
 FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = _false_activation_columns("1")
 
@@ -857,6 +899,12 @@ def readme_tables(
         "false_activation": markdown_table(
             FALSE_ACTIVATION_COLUMNS,
             false_activation_rows(threshold_sweep),
+            materialised,
+            label_header="Subset @ threshold",
+        ),
+        "false_activation_labels": markdown_table(
+            FALSE_ACTIVATION_LABEL_COLUMNS,
+            false_activation_label_rows(threshold_sweep),
             materialised,
             label_header="Subset @ threshold",
         ),

@@ -478,6 +478,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     from sentinel_kws import export, streaming
     from sentinel_kws.data import musan
     from sentinel_kws.data.wavio import int16_to_float32
+    from sentinel_kws.labels import TARGET_WORDS
     from sentinel_kws.replay import (
         activations_by_threshold,
         stream_config_from,
@@ -603,8 +604,11 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
                     "scored_seconds": entry["scored"],
                     "threshold": stream.threshold,
                     "count_by_threshold": entry["counts"],
+                    # Every command word, zeros included: an absent word would leave
+                    # "never fired" to be inferred from the validator's rules.
                     "labels_by_threshold": {
-                        label: dict(fired) for label, fired in entry["fired"].items()
+                        label: {word: fired[word] for word in TARGET_WORDS}
+                        for label, fired in entry["fired"].items()
                     },
                 },
                 notes=args.notes or f"checkpoint {args.checkpoint}",
