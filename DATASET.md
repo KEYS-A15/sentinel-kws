@@ -269,7 +269,9 @@ failure rather than detecting it.
 An MD5 is only known once the stream ends, so the check runs after the last
 recording, and `sentinel false-activation` writes nothing until it has passed. The
 size is checked before the pass starts, so a truncated download is refused without
-an hour of inference spent on it first.
+an hour of inference spent on it first. The MD5 is the second gate, and the one the
+size check cannot replace: it refuses a complete file of the right length that is
+not the right file.
 
 Every recording goes through `wavio`'s checks. The paper says only that MUSAN is
 "16kHz WAV"; it does not state channel count or bit depth. A recording that is not
