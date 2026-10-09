@@ -163,30 +163,30 @@ threshold says nothing about whether the trigger still fires on commands.
 <!-- sentinel:report false_activation begin -->
 | Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |
 | --- | --- | --- | --- | --- | --- |
-| speech @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| speech @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.5 | 60.29 | 14054 | 233.11 | [229.26, 236.96] | right 3328, yes 1650, left 1605, on 1600, stop 1469, up 1248, no 1198, go 832, down 714, off 410 |
+| speech @ 0.6 | 60.29 | 8610 | 142.81 | [139.79, 145.83] | right 2131, yes 1008, on 996, left 941, stop 893, up 762, no 761, go 469, down 399, off 250 |
+| speech @ 0.7 | 60.29 | 4905 | 81.36 | [79.08, 83.63] | right 1280, yes 583, on 519, left 503, stop 491, no 470, up 446, go 265, down 205, off 143 |
+| speech @ 0.8 | 60.29 | 2497 | 41.42 | [39.79, 43.04] | right 694, yes 298, stop 260, no 248, up 241, left 237, on 216, go 148, down 91, off 64 |
+| speech @ 0.85 | 60.29 | 1607 | 26.65 | [25.35, 27.96] | right 477, yes 201, stop 173, up 164, no 162, left 141, on 117, go 83, down 45, off 44 |
+| speech @ 0.9 | 60.29 | 909 | 15.08 | [14.10, 16.06] | right 286, yes 120, stop 102, up 93, no 87, left 78, on 51, go 48, down 22, off 22 |
+| speech @ 0.95 | 60.29 | 363 | 6.02 | [5.40, 6.64] | right 123, up 45, yes 42, stop 41, no 37, left 34, go 16, on 11, off 8, down 6 |
+| speech @ 0.99 | 60.29 | 42 | 0.70 | [0.49, 0.91] | right 16, up 10, no 4, yes 3, go 2, left 2, stop 2, down 1, off 1, on 1 |
+| music @ 0.5 | 42.37 | 31222 | 736.94 | [728.77, 745.12] | on 14958, down 5892, no 3560, go 3308, off 1088, stop 880, up 624, yes 460, right 353, left 99 |
+| music @ 0.6 | 42.37 | 18200 | 429.58 | [423.34, 435.82] | on 9055, down 3282, go 1978, no 1963, off 550, stop 492, up 361, yes 252, right 220, left 47 |
+| music @ 0.7 | 42.37 | 9509 | 224.44 | [219.93, 228.96] | on 4849, down 1706, go 1059, no 951, stop 261, off 236, up 200, yes 119, right 111, left 17 |
+| music @ 0.8 | 42.37 | 4132 | 97.53 | [94.56, 100.50] | on 2068, down 772, go 490, no 368, stop 138, up 104, off 92, right 51, yes 43, left 6 |
+| music @ 0.85 | 42.37 | 2299 | 54.26 | [52.05, 56.48] | on 1132, down 444, go 280, no 195, stop 87, up 66, off 43, right 30, yes 20, left 2 |
+| music @ 0.9 | 42.37 | 1108 | 26.15 | [24.61, 27.69] | on 505, down 222, go 159, no 81, stop 52, up 44, right 19, off 17, yes 9 |
+| music @ 0.95 | 42.37 | 319 | 7.53 | [6.70, 8.36] | on 104, down 81, go 65, stop 21, up 20, no 19, right 6, yes 2, off 1 |
+| music @ 0.99 | 42.37 | 23 | 0.54 | [0.32, 0.76] | down 8, go 6, stop 4, up 4, on 1 |
+| noise @ 0.5 | 5.89 | 1770 | 300.49 | [286.49, 314.49] | off 502, on 310, stop 302, up 226, go 110, no 104, yes 88, down 82, right 26, left 20 |
+| noise @ 0.6 | 5.89 | 1089 | 184.88 | [173.90, 195.86] | off 321, stop 192, on 181, up 161, go 75, no 50, yes 47, down 41, right 15, left 6 |
+| noise @ 0.7 | 5.89 | 603 | 102.37 | [94.20, 110.54] | off 146, stop 123, up 112, on 104, go 49, down 23, no 17, yes 17, right 10, left 2 |
+| noise @ 0.8 | 5.89 | 268 | 45.50 | [40.05, 50.94] | stop 76, up 73, on 46, off 34, go 25, yes 6, down 5, left 1, no 1, right 1 |
+| noise @ 0.85 | 5.89 | 188 | 31.92 | [27.35, 36.48] | up 62, stop 53, on 31, off 18, go 13, yes 5, down 4, left 1, right 1 |
+| noise @ 0.9 | 5.89 | 115 | 19.52 | [15.96, 23.09] | up 43, stop 31, on 19, off 9, go 6, yes 3, down 2, left 1, right 1 |
+| noise @ 0.95 | 5.89 | 60 | 10.19 | [7.61, 12.76] | up 31, stop 16, on 9, off 2, go 1, yes 1 |
+| noise @ 0.99 | 5.89 | 19 | 3.23 | [1.78, 4.68] | up 13, stop 3, on 2, yes 1 |
 <!-- sentinel:report false_activation end -->
 
 Where each subset's rows came from:
@@ -194,9 +194,9 @@ Where each subset's rows came from:
 <!-- sentinel:report false_activation_source begin -->
 | Subset | Corpus | Version | Files | Audio (h) | Scored audio (h) | Configured threshold | Archive MD5 (publisher) | Archive SHA-256 (local) | Runtime | Runtime version | Threads | Commit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| speech | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| music | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| noise | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
+| music | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
+| noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
 <!-- sentinel:report false_activation_source end -->
 
 ## Install
@@ -229,11 +229,12 @@ uv run sentinel report --check     # exit 1, with a diff, if they are stale
 uv run sentinel checksum           # regenerate results/SHA256SUMS
 uv run sentinel checksum --check   # exit 1 if a record was edited, added or removed
 uv run sentinel data cache --verify  # re-read the cache against the digests in its index
-uv run sentinel export --checkpoint best_seed0.pt --output model.onnx
+uv run sentinel export --checkpoint checkpoints/best_seed0.pt --output artifacts/dscnn_seed0.onnx
                                     # export to ONNX, check it against PyTorch, record the parity
-uv run sentinel latency --checkpoint best_seed0.pt --runtime pytorch --threads 1
+uv run sentinel latency --checkpoint checkpoints/best_seed0.pt --runtime pytorch --threads 1
                                     # replay synthetic audio and record per-window latency
-uv run sentinel false-activation --checkpoint best_seed0.pt --runtime onnxruntime     --onnx model.onnx --threads 16  # replay MUSAN at every eval.threshold_sweep value;
+uv run sentinel false-activation --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # replay MUSAN at every eval.threshold_sweep value;
                                     # one record per subset (see DATASET.md for the download)
 ```
 
