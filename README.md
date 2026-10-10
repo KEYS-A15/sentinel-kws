@@ -35,7 +35,7 @@ its measurement duration and a confidence interval.
 | ONNX export and parity check | Implemented, tested |
 | Offline replay (latency harness, same trigger state machine) | Implemented, tested |
 | Streaming daemon | Not started |
-| False-activation measurement (MUSAN, threshold sweep) | Implemented, tested; run PENDING |
+| False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured; music vocals split PENDING |
 | Detection rate on command audio, per threshold | Not started |
 
 ## Results
@@ -153,6 +153,14 @@ on it has activated falsely, but it is a different failure from mistaking a coug
 for a command. "Fired as" breaks each count down by the label that fired, so the
 table shows which of the two it is.
 
+**Music is also split by whether a track has vocals.** MUSAN annotates each music
+track `Y` or `N` for vocals; 15 of its 660 tracks carry no annotation and form a
+third group, so `music-vocals`, `music-instrumental` and `music-unannotated` add up
+to `music`, word by word. If a word fires about as often per scored hour on
+instrumental tracks as on sung ones, it is not a sung word being heard but a decision
+boundary something in the music crosses. Compare per-word counts across groups as
+rates, against each row's own scored hours: the groups are not the same size.
+
 **What a threshold costs is not in this table yet.** A threshold of 1.0 almost never
 fires and would look perfect here. The other half is the detection rate on command
 audio at each threshold, which needs its own record and its own run: a lone
@@ -179,6 +187,30 @@ threshold says nothing about whether the trigger still fires on commands.
 | music @ 0.9 | 42.37 | 1108 | 26.15 | [24.61, 27.69] | on 505, down 222, go 159, no 81, stop 52, up 44, right 19, off 17, yes 9 |
 | music @ 0.95 | 42.37 | 319 | 7.53 | [6.70, 8.36] | on 104, down 81, go 65, stop 21, up 20, no 19, right 6, yes 2, off 1 |
 | music @ 0.99 | 42.37 | 23 | 0.54 | [0.32, 0.76] | down 8, go 6, stop 4, up 4, on 1 |
+| music-vocals @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING |
 | noise @ 0.5 | 5.89 | 1770 | 300.49 | [286.49, 314.49] | off 502, on 310, stop 302, up 226, go 110, no 104, yes 88, down 82, right 26, left 20 |
 | noise @ 0.6 | 5.89 | 1089 | 184.88 | [173.90, 195.86] | off 321, stop 192, on 181, up 161, go 75, no 50, yes 47, down 41, right 15, left 6 |
 | noise @ 0.7 | 5.89 | 603 | 102.37 | [94.20, 110.54] | off 146, stop 123, up 112, on 104, go 49, down 23, no 17, yes 17, right 10, left 2 |
@@ -210,6 +242,30 @@ The same counts, one column per command word. A word that never fired reads `0`:
 | music @ 0.9 | 42.37 | 1108 | 9 | 81 | 44 | 222 | 0 | 19 | 505 | 17 | 52 | 159 |
 | music @ 0.95 | 42.37 | 319 | 2 | 19 | 20 | 81 | 0 | 6 | 104 | 1 | 21 | 65 |
 | music @ 0.99 | 42.37 | 23 | 0 | 0 | 4 | 8 | 0 | 0 | 1 | 0 | 4 | 6 |
+| music-vocals @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 | noise @ 0.5 | 5.89 | 1770 | 88 | 104 | 226 | 82 | 20 | 26 | 310 | 502 | 302 | 110 |
 | noise @ 0.6 | 5.89 | 1089 | 47 | 50 | 161 | 41 | 6 | 15 | 181 | 321 | 192 | 75 |
 | noise @ 0.7 | 5.89 | 603 | 17 | 17 | 112 | 23 | 2 | 10 | 104 | 146 | 123 | 49 |
@@ -227,6 +283,9 @@ Where each subset's rows came from:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | speech | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
 | music | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
+| music-vocals | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
 | noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | ec57ae3 | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json |
 <!-- sentinel:report false_activation_source end -->
 

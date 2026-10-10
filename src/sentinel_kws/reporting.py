@@ -33,7 +33,7 @@ from typing import Any
 
 import numpy as np
 
-from sentinel_kws.data.musan import SUBSETS as MUSAN_SUBSETS
+from sentinel_kws.data.musan import RECORDED_SUBSETS as MUSAN_SUBSETS
 from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.results import (
     ResultRecord,
@@ -627,7 +627,8 @@ def false_activation_task(subset: str) -> str:
 
     One task per subset, so each gets its own filename and its own rows: a pooled
     "MUSAN rate" would be an average weighted by how many hours each subset happens
-    to hold, describing no audio anyone listens to.
+    to hold, describing no audio anyone listens to. The music groups
+    (`music-vocals` and so on) are tasks of their own for the same reason.
     """
     if subset not in MUSAN_SUBSETS:
         raise ValueError(f"unknown MUSAN subset {subset!r}; expected one of {MUSAN_SUBSETS}")

@@ -19,8 +19,10 @@ from sentinel_kws.data import musan
 MEMBERS = MUSAN_MEMBERS
 
 
-def _tarball(tmp_path: Path, members: dict[str, tuple[str, int]], rate: int = SAMPLE_RATE):
-    return build_musan_tarball(tmp_path, members, rate=rate, seconds=2.0)
+def _tarball(
+    tmp_path: Path, members: dict[str, tuple[str, int]], rate: int = SAMPLE_RATE, **kwargs
+):
+    return build_musan_tarball(tmp_path, members, rate=rate, seconds=2.0, **kwargs)
 
 
 def _open(archive: Path) -> musan.MusanArchive:
@@ -97,3 +99,30 @@ def test_the_published_identity_is_the_distributors():
     assert len(musan.PUBLISHED_MD5) == 32
     assert int(musan.PUBLISHED_MD5, 16) >= 0
     assert musan.SUBSETS == ("speech", "music", "noise")
+
+
+def test_music_tracks_are_grouped_by_their_vocals_annotation_after_the_pass(tmp_path):
+    archive = _open(_tarball(tmp_path, MEMBERS))
+    with pytest.raises(RuntimeError, match="only after the pass"):
+        archive.music_group("musan/music/fma/music-fma-0000.wav")
+    list(archive.recordings(SAMPLE_RATE))
+
+    assert archive.music_group("musan/music/fma/music-fma-0000.wav") == "vocals"
+    assert archive.music_group("musan/music/fma/music-fma-0001.wav") == "instrumental"
+    assert archive.music_group("musan/music/fma/music-fma-0002.wav") == "unannotated"
+
+
+@pytest.mark.parametrize(
+    ("text", "match"),
+    [
+        ("music-fma-0000 pop maybe Someone\n", "no Y/N vocals field"),
+        ("music-fma-0000 pop Y A\nmusic-fma-0000 pop N A\n", "twice"),
+        ("music-fma-9999 pop Y Someone\n", "not music recordings"),
+    ],
+)
+def test_annotations_that_cannot_be_read_as_vocals_raise(tmp_path, text, match):
+    annotations = {"musan/music/fma/ANNOTATIONS": text}
+    archive = _open(_tarball(tmp_path, MEMBERS, annotations=annotations))
+    with pytest.raises(ValueError, match=match):
+        list(archive.recordings(SAMPLE_RATE))
+    assert archive.vocals is None

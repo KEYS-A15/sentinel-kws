@@ -54,6 +54,20 @@ VERSION = "openslr-17"
 #: The three measurements, in the order the README reports them.
 SUBSETS: tuple[str, ...] = ("speech", "music", "noise")
 
+#: How the music subset is split by its own per-track `ANNOTATIONS`: the third
+#: field is `Y` if the track has vocals. 15 of 660 tracks carry no annotation and are
+#: a group of their own, so the three groups partition the music record exactly.
+MUSIC_GROUPS: tuple[str, ...] = ("vocals", "instrumental", "unannotated")
+
+#: Every `audio_subset` a run records, in the order the README reports them: each
+#: music group directly under the music total it partitions.
+RECORDED_SUBSETS: tuple[str, ...] = (
+    "speech",
+    "music",
+    *(f"music-{group}" for group in MUSIC_GROUPS),
+    "noise",
+)
+
 #: From https://www.openslr.org/resources/17/checksum.md5, fetched 2026-10-06. MD5
 #: only: the publisher gives no SHA-256.
 PUBLISHED_MD5 = "0c472d4fc0c5141eca47ad1ffeb2a7df"
@@ -106,11 +120,32 @@ def _subset_of(member: str) -> str:
     return parts[1]
 
 
+def _parse_annotations(text: str, member: str) -> dict[str, bool]:
+    """`<id> <genres> <Y|N> <artist> [<composer>]` per line; id -> has vocals.
+
+    Anything else raises: a misread field would move tracks between the vocals and
+    instrumental groups, and the comparison between them is the point of the split.
+    """
+    vocals = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        fields = line.split()
+        if not fields:
+            continue
+        if len(fields) < 3 or fields[2] not in ("Y", "N"):
+            raise ValueError(f"{member} line {number} has no Y/N vocals field: {line!r}")
+        if fields[0] in vocals:
+            raise ValueError(f"{member} annotates {fields[0]} twice")
+        vocals[fields[0]] = fields[2] == "Y"
+    return vocals
+
+
 class MusanArchive:
     """The MUSAN tarball, checked against the publisher's size and MD5.
 
     `md5` and `sha256` are `None` until :meth:`recordings` has been read to the end
-    and the MD5 has matched; a caller that has them has a verified pass.
+    and the MD5 has matched; a caller that has them has a verified pass. Likewise
+    `vocals` (music track id -> has vocals) is filled only then: the archive streams
+    once, and its `ANNOTATIONS` members need not come before the tracks they describe.
     """
 
     def __init__(
@@ -138,6 +173,7 @@ class MusanArchive:
         self._expected_md5 = expected_md5
         self.md5: str | None = None
         self.sha256: str | None = None
+        self.vocals: dict[str, bool] | None = None
 
     def recordings(self, sample_rate: int) -> Iterator[Recording]:
         """Every `.wav` in archive order, decoded and checked; then the MD5.
@@ -145,16 +181,32 @@ class MusanArchive:
         Raises after the last recording if the archive's MD5 is not the publisher's.
         A caller writes nothing until this generator is exhausted.
         """
+        vocals: dict[str, bool] = {}
+        music: set[str] = set()
         with self.path.open("rb") as handle:
             reader = _HashingReader(handle)
             with tarfile.open(fileobj=reader, mode="r|gz") as tar:
                 for member in tar:
-                    if not member.isfile() or not member.name.endswith(".wav"):
+                    if not member.isfile():
+                        continue
+                    path = PurePosixPath(member.name)
+                    is_annotation = path.name == "ANNOTATIONS" and "music" in path.parts
+                    if not is_annotation and path.suffix != ".wav":
                         continue
                     subset = _subset_of(member.name)
                     extracted = tar.extractfile(member)
                     if extracted is None:
                         raise ValueError(f"{member.name} has no readable content")
+                    if is_annotation:
+                        parsed = _parse_annotations(
+                            extracted.read().decode("utf-8"), member.name
+                        )
+                        if twice := sorted(set(parsed) & set(vocals)):
+                            raise ValueError(f"{twice} annotated in more than one file")
+                        vocals.update(parsed)
+                        continue
+                    if subset == "music":
+                        music.add(path.stem)
                     samples = wavio.read_wav_bytes_checked(
                         extracted.read(), member.name, sample_rate
                     )
@@ -168,4 +220,21 @@ class MusanArchive:
                 "This is not the archive OpenSLR distributes, and nothing measured on "
                 "it may be recorded as MUSAN."
             )
+        if orphans := sorted(set(vocals) - music):
+            raise ValueError(
+                f"{orphans} are annotated but are not music recordings in the archive"
+            )
         self.md5, self.sha256 = md5, reader.sha256.hexdigest()
+        self.vocals = vocals
+
+    def music_group(self, name: str) -> str:
+        """Which of `MUSIC_GROUPS` a music recording's member name falls in.
+
+        Only after the pass, when every `ANNOTATIONS` member has been read.
+        """
+        if self.vocals is None:
+            raise RuntimeError("the vocals annotations are known only after the pass")
+        has_vocals = self.vocals.get(PurePosixPath(name).stem)
+        if has_vocals is None:
+            return "unannotated"
+        return "vocals" if has_vocals else "instrumental"

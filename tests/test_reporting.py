@@ -624,11 +624,14 @@ def test_the_false_activation_table_has_a_row_per_subset_per_configured_threshol
     """A threshold added to the config must not leave a measured count homeless."""
     sweep = load_config().eval.threshold_sweep
     rows = reporting.false_activation_rows(sweep)
-    assert len(rows) == 3 * len(sweep)
+    assert len(rows) == 6 * len(sweep)
     assert [r.label for r in rows[: len(sweep)]] == [f"speech @ {t:g}" for t in sweep]
     assert {r.task for r in rows} == {
         "false-activation-musan-speech",
         "false-activation-musan-music",
+        "false-activation-musan-music-vocals",
+        "false-activation-musan-music-instrumental",
+        "false-activation-musan-music-unannotated",
         "false-activation-musan-noise",
     }
 

@@ -702,6 +702,7 @@ def test_false_activation_writes_one_record_per_subset(
     import hashlib
 
     from sentinel_kws import streaming
+    from sentinel_kws.data import musan
     from sentinel_kws.replay import stream_config_from
 
     _, workspace = trained
@@ -714,7 +715,7 @@ def test_false_activation_writes_one_record_per_subset(
 
     records = {r.task: r for r in results.load_records(results_dir)}
     assert sorted(records) == sorted(
-        reporting.false_activation_task(s) for s in ("speech", "music", "noise")
+        reporting.false_activation_task(s) for s in musan.RECORDED_SUBSETS
     )
     payload = musan_archive.read_bytes()
     stream = stream_config_from(smoke_config)
@@ -723,10 +724,11 @@ def test_false_activation_writes_one_record_per_subset(
         metrics = record.metrics
         assert metrics["audio_archive_md5"] == hashlib.md5(payload).hexdigest()
         assert metrics["audio_archive_sha256"] == hashlib.sha256(payload).hexdigest()
-        assert metrics["audio_files"] == 1
-        assert metrics["audio_seconds"] == pytest.approx(3.0)
+        files = 3 if metrics["audio_subset"] == "music" else 1
+        assert metrics["audio_files"] == files
+        assert metrics["audio_seconds"] == pytest.approx(3.0 * files)
         assert metrics["scored_seconds"] == pytest.approx(
-            streaming.scored_seconds(3 * smoke_config.data.sample_rate, stream)
+            files * streaming.scored_seconds(3 * smoke_config.data.sample_rate, stream)
         )
         assert set(metrics["count_by_threshold"]) == expected_labels
         # Every word at every threshold, zeros included, summing to the count.
@@ -735,6 +737,16 @@ def test_false_activation_writes_one_record_per_subset(
             assert set(by_word) == set(TARGET_WORDS)
             assert sum(by_word.values()) == count
         assert record.provenance.device.threads == 1
+
+    # The three groups partition the music record, word by word.
+    music = records[reporting.false_activation_task("music")].metrics
+    groups = [
+        records[reporting.false_activation_task(f"music-{g}")].metrics
+        for g in musan.MUSIC_GROUPS
+    ]
+    for threshold, by_word in music["labels_by_threshold"].items():
+        for word, count in by_word.items():
+            assert sum(g["labels_by_threshold"][threshold][word] for g in groups) == count
 
 
 def test_false_activation_writes_nothing_on_an_md5_mismatch(

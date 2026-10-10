@@ -468,6 +468,12 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     after the archive's MD5 has matched the publisher's -- which is known only once
     the last recording has been read.
 
+    The music subset is also recorded split by its vocals annotation
+    (`musan.MUSIC_GROUPS`), each group with its own duration and per-word counts.
+    Whether a word fires as often on instrumental tracks as on sung ones is what
+    separates a word being heard from a decision boundary music walks through, and
+    a total cannot say which.
+
     The model comes from the checkpoint; the stream settings and the sweep come from
     `--config`, like `sentinel eval`. A checkpoint trained under different data,
     features or model sections is refused: its numbers would describe a model that
@@ -516,8 +522,9 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     stream = stream_config_from(config)
     thresholds = [float(t) for t in config.eval.threshold_sweep]
     labels = [results.threshold_label(t) for t in thresholds]
-    tally = {
-        subset: {
+
+    def blank() -> dict[str, Any]:
+        return {
             "files": 0,
             "samples": 0,
             "scored": 0.0,
@@ -525,8 +532,18 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
             "counts": dict.fromkeys(labels, 0),
             "fired": {label: Counter() for label in labels},
         }
-        for subset in musan.SUBSETS
-    }
+
+    def add(entry: dict[str, Any], part: dict[str, Any]) -> None:
+        for key in ("files", "samples", "scored", "seconds"):
+            entry[key] += part[key]
+        for label in labels:
+            entry["counts"][label] += part["counts"][label]
+            entry["fired"][label].update(part["fired"][label])
+
+    tally = {subset: blank() for subset in musan.SUBSETS}
+    # Per music track, grouped only after the pass: the ANNOTATIONS saying which
+    # tracks have vocals are read from the same stream, in archive order.
+    music_parts: list[tuple[str, dict[str, Any]]] = []
     windows = 0
     inference_seconds = trigger_seconds = 0.0
 
@@ -546,20 +563,26 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         windows += len(times)
         inference_seconds += inferred - start
         trigger_seconds += finished - inferred
-        entry = tally[recording.subset]
-        entry["files"] += 1
-        entry["samples"] += recording.samples.size
-        entry["scored"] += streaming.scored_seconds(recording.samples.size, stream)
-        entry["seconds"] += finished - start
+        part = blank()
+        part["files"] = 1
+        part["samples"] = recording.samples.size
+        part["scored"] = streaming.scored_seconds(recording.samples.size, stream)
+        part["seconds"] = finished - start
         for threshold, label in zip(thresholds, labels, strict=True):
-            entry["counts"][label] += len(swept[threshold])
-            entry["fired"][label].update(d.label for d in swept[threshold])
+            part["counts"][label] = len(swept[threshold])
+            part["fired"][label].update(d.label for d in swept[threshold])
+        add(tally[recording.subset], part)
+        if recording.subset == "music":
+            music_parts.append((recording.name, part))
         if done % 50 == 0:
             print(f"{done} recordings, {windows} windows", flush=True)
 
     # Reached only if the MD5 matched: the generator raises after its last
     # recording otherwise, and nothing below has run.
-    empty = [subset for subset, entry in tally.items() if entry["scored"] <= 0]
+    for name, part in music_parts:
+        group = f"music-{archive.music_group(name)}"
+        add(tally.setdefault(group, blank()), part)
+    empty = [s for s in musan.RECORDED_SUBSETS if s not in tally or tally[s]["scored"] <= 0]
     if empty:
         print(
             f"error: no scored audio in subset(s) {empty}; this archive is not MUSAN "
@@ -572,7 +595,8 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         description=results.describe_cpu(), backend=backend, threads=args.threads
     )
     records = []
-    for subset, entry in tally.items():
+    for subset in musan.RECORDED_SUBSETS:
+        entry = tally[subset]
         records.append(
             results.ResultRecord(
                 kind=results.KIND_FALSE_ACTIVATION.name,
@@ -615,7 +639,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
             )
         )
 
-    # All three or none: a subset missing from a run that measured the other two
+    # All or none: a subset missing from a run that measured the other two
     # reads as unmeasured, when it was measured and then lost to a filename clash.
     clashes = [
         r.filename for r in records if (Path(args.results_dir) / r.filename).exists()
