@@ -220,6 +220,7 @@ def train_one_seed(
     workers: int = 0,
     deterministic: bool = True,
     on_epoch: Callable[[EpochStats], None] | None = None,
+    on_step: Callable[[int, int], None] | None = None,
 ) -> TrainingResult:
     """Train one seed to completion and return its result. Writes no results file.
 
@@ -231,6 +232,8 @@ def train_one_seed(
 
     `on_epoch` receives each :class:`EpochStats` as it lands. A thirty-epoch run that
     prints nothing until it finishes is a run people kill at epoch four.
+    `on_step` receives `(steps done, total steps)` after every optimizer step, for a
+    progress display; nothing it does can reach the model or the stats.
     """
     started = time.perf_counter()
     seed_everything(seed, deterministic=deterministic)
@@ -323,6 +326,9 @@ def train_one_seed(
             running_loss += float(loss.detach()) * batch
             correct += int((logits.detach().argmax(dim=1) == targets).sum())
             seen += batch
+            if on_step is not None:
+                # The scheduler steps once per batch, so its count is the global step.
+                on_step(scheduler.last_epoch, total_steps)
 
         evaluation = evaluate_plan(
             model,

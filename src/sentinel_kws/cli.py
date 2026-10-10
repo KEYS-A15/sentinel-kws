@@ -91,20 +91,34 @@ def _write(
 # --- sentinel data cache ------------------------------------------------------
 
 
+#: Units for the cache's long phases; the archive is read in bytes.
+_CACHE_PHASE_UNITS = {
+    "hashing archive": ("GB", 1e9),
+    "reading archive members": ("GB", 1e9),
+    "decoding clips": ("clips", 1.0),
+    "hashing stored clips": ("clips", 1.0),
+}
+
+
 def _cmd_data_cache(args: argparse.Namespace) -> int:
     from sentinel_kws.data.cache import build_cache, verify_cache
+    from sentinel_kws.progress import Phases
 
     config = load_config(args.config)
     splits = _splits_for(config)
+    phases = Phases(_CACHE_PHASE_UNITS)
 
     if args.verify:
         # Deliberate and off the hot path: this reads every stored byte, which is
         # why no `train` or `eval` run pays for it.
         from sentinel_kws.data.cache import default_archive_path
 
-        problems, warnings = verify_cache(
-            args.cache_dir, archive=default_archive_path(splits)
-        )
+        try:
+            problems, warnings = verify_cache(
+                args.cache_dir, archive=default_archive_path(splits), progress=phases
+            )
+        finally:
+            phases.close()
         for warning in warnings:
             print(f"warning: {warning}", file=sys.stderr)
         for problem in problems:
@@ -119,23 +133,18 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
     for name, summary in summarize(splits).items():
         print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")
 
-    last = [-1]
-
-    def progress(done: int, total: int) -> None:
-        percent = done * 100 // total
-        if percent != last[0]:
-            last[0] = percent
-            print(f"\rdecoding {done}/{total} ({percent}%)", end="", flush=True)
-
-    index = build_cache(
-        splits,
-        args.cache_dir,
-        sample_rate=config.data.sample_rate,
-        clip_samples=config.data.clip_samples,
-        force=args.force,
-        progress=progress,
-    )
-    print(f"\n{index}")
+    try:
+        index = build_cache(
+            splits,
+            args.cache_dir,
+            sample_rate=config.data.sample_rate,
+            clip_samples=config.data.clip_samples,
+            force=args.force,
+            progress=phases,
+        )
+    finally:
+        phases.close()
+    print(index)
     return 0
 
 
@@ -144,6 +153,7 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
 
 def _cmd_train(args: argparse.Namespace) -> int:
     from sentinel_kws.data.cache import WaveformCache
+    from sentinel_kws.progress import Progress
     from sentinel_kws.train.loop import train_one_seed
 
     config = load_config(args.config)
@@ -154,27 +164,39 @@ def _cmd_train(args: argparse.Namespace) -> int:
     seed = config.train.seeds[0] if args.seed is None else args.seed
     print(f"seed {seed}: {config.train.epochs} epochs over {len(splits.clips['train'])} clips")
 
+    # One bar over the whole run's optimizer steps, pinned below the epoch lines:
+    # the ETA that matters is the run's, and each epoch's metrics stay in the
+    # scrollback as a line of their own, which the bar never overwrites.
+    bar = Progress("train", total=0, unit="steps")
+
+    def on_step(step: int, total: int) -> None:
+        bar.total = total
+        bar.update(step)
+
     def on_epoch(stats: Any) -> None:
         mark = " *" if stats.improved else ""
-        print(
+        bar.write(
             f"epoch {stats.epoch:>3}  lr {stats.learning_rate:.2e}  "
             f"train loss {stats.train_loss:.4f} acc {stats.train_accuracy:.4f}  "
             f"val loss {stats.val_loss:.4f} acc {stats.val_accuracy:.4f}  "
-            f"{stats.seconds:.1f}s{mark}",
-            flush=True,
+            f"{stats.seconds:.1f}s{mark}"
         )
 
-    result = train_one_seed(
-        config,
-        splits,
-        cache,
-        seed=seed,
-        checkpoint_dir=None if args.no_checkpoint else args.checkpoint_dir,
-        device=args.device,
-        workers=args.workers,
-        deterministic=not args.no_deterministic,
-        on_epoch=on_epoch,
-    )
+    try:
+        result = train_one_seed(
+            config,
+            splits,
+            cache,
+            seed=seed,
+            checkpoint_dir=None if args.no_checkpoint else args.checkpoint_dir,
+            device=args.device,
+            workers=args.workers,
+            deterministic=not args.no_deterministic,
+            on_epoch=on_epoch,
+            on_step=on_step,
+        )
+    finally:
+        bar.close()
     print(f"best epoch {result.best_epoch}, checkpoint {result.checkpoint_path}")
 
     record = results.ResultRecord(

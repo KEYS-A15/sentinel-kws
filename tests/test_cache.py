@@ -170,7 +170,7 @@ def test_build_reports_progress(tmp_path, built_splits, data_config):
         tmp_path / "progress",
         data_config.sample_rate,
         data_config.clip_samples,
-        progress=lambda done, total: seen.append((done, total)),
+        progress=lambda phase, done, total: seen.append((done, total)),
     )
     assert seen[0][0] == 1
     assert seen[-1][0] == seen[-1][1] == len(built_splits.all_entries())

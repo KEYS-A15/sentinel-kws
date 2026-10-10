@@ -192,16 +192,33 @@ class CacheIndex:
         )
 
 
-def file_sha256(path: Path | str, chunk_bytes: int = 8 << 20) -> str:
+#: `(done, total)` for one phase of a long read; display only.
+Ticker = Callable[[int, int], None]
+
+
+def _phase(progress: Callable[[str, int, int], None] | None, name: str) -> Ticker | None:
+    if progress is None:
+        return None
+    return lambda done, total: progress(name, done, total)
+
+
+def file_sha256(
+    path: Path | str, chunk_bytes: int = 8 << 20, progress: Ticker | None = None
+) -> str:
     """SHA-256 of a file, read in chunks. For the archive, which is gigabytes."""
     digest = hashlib.sha256()
+    size = Path(path).stat().st_size
+    done = 0
     with Path(path).open("rb") as handle:
         for chunk in iter(lambda: handle.read(chunk_bytes), b""):
             digest.update(chunk)
+            done += len(chunk)
+            if progress is not None:
+                progress(done, size)
     return digest.hexdigest()
 
 
-def stored_bytes_sha256(cache_dir: Path | str) -> str:
+def stored_bytes_sha256(cache_dir: Path | str, progress: Ticker | None = None) -> str:
     """SHA-256 of the stored clips, in index order.
 
     Corruption detection and nothing more: it attests that the bytes are the bytes
@@ -213,6 +230,8 @@ def stored_bytes_sha256(cache_dir: Path | str) -> str:
     for start in range(0, len(array), _DIGEST_CHUNK_ROWS):
         chunk = array[start : start + _DIGEST_CHUNK_ROWS]
         digest.update(np.ascontiguousarray(chunk).tobytes())
+        if progress is not None:
+            progress(min(start + _DIGEST_CHUNK_ROWS, len(array)), len(array))
     return digest.hexdigest()
 
 
@@ -228,7 +247,7 @@ def _member_key(name: str) -> str:
     return PurePosixPath(*parts).as_posix()
 
 
-def _member_digests(archive: Path) -> dict[str, str]:
+def _member_digests(archive: Path, progress: Ticker | None = None) -> dict[str, str]:
     """`{member path: sha256}` for every wav in the tarball.
 
     The archive digest alone binds nothing: the build decodes the *extracted tree*,
@@ -237,17 +256,22 @@ def _member_digests(archive: Path) -> dict[str, str]:
     decodes against the archive it claims to come from.
     """
     members: dict[str, str] = {}
-    with tarfile.open(archive, mode="r|gz") as tar:
+    size = archive.stat().st_size
+    with archive.open("rb") as raw, tarfile.open(fileobj=raw, mode="r|gz") as tar:
         for member in tar:
             extracted = tar.extractfile(member) if member.isfile() else None
             if extracted is not None and member.name.endswith(".wav"):
                 members[_member_key(member.name)] = hashlib.sha256(
                     extracted.read()
                 ).hexdigest()
+            if progress is not None:
+                progress(raw.tell(), size)
     return members
 
 
-def _archive_identity(archive: Path | None) -> tuple[str | None, str, dict[str, str] | None]:
+def _archive_identity(
+    archive: Path | None, progress: Callable[[str, int, int], None] | None = None
+) -> tuple[str | None, str, dict[str, str] | None]:
     """`(digest, origin, member digests)` for a build's archive, refusing a wrong one.
 
     A mismatch raises rather than being recorded: every number this project reports
@@ -261,7 +285,7 @@ def _archive_identity(archive: Path | None) -> tuple[str | None, str, dict[str, 
     # Hashed as a file first, then read again as a tar: two passes over 2.3 GB once
     # per build, so that a wrong archive is refused by its digest before anything
     # tries to parse it.
-    digest = file_sha256(archive)
+    digest = file_sha256(archive, progress=_phase(progress, "hashing archive"))
     if digest != EXPECTED_ARCHIVE_SHA256:
         raise ValueError(
             f"archive {archive} hashes to {digest}, but this project is built against "
@@ -269,7 +293,8 @@ def _archive_identity(archive: Path | None) -> tuple[str | None, str, dict[str, 
             "what every reported number was measured on, with nothing in the cache to "
             "show that it had."
         )
-    return (digest, ARCHIVE_VERIFIED, _member_digests(Path(archive)))
+    members = _member_digests(Path(archive), _phase(progress, "reading archive members"))
+    return (digest, ARCHIVE_VERIFIED, members)
 
 
 def _check_extracted(path: Path, root: Path, members: dict[str, str] | None) -> None:
@@ -331,7 +356,7 @@ def build_cache(
     sample_rate: int,
     clip_samples: int,
     force: bool = False,
-    progress: Callable[[int, int], None] | None = None,
+    progress: Callable[[str, int, int], None] | None = None,
     archive: Path | str | None = None,
 ) -> CacheIndex:
     """Decode the manifest into `cache_dir`. Idempotent.
@@ -345,6 +370,9 @@ def build_cache(
     the result is recorded in the index: this is the only moment the binding between
     a cache and its source archive can be established, which is why a digest added
     to an existing cache afterwards would attest to nothing but itself.
+
+    `progress`, when given, is called as `(phase, done, total)` through each long
+    phase: hashing the archive, reading its members, decoding the clips.
     """
     directory = Path(cache_dir)
     expected_hash = cache_hash(splits, sample_rate, clip_samples)
@@ -360,7 +388,7 @@ def build_cache(
             return existing
 
     archive_path = default_archive_path(splits) if archive is None else Path(archive)
-    archive_digest, archive_origin, members = _archive_identity(archive_path)
+    archive_digest, archive_origin, members = _archive_identity(archive_path, progress)
     root = Path(splits.root)
 
     entries = splits.all_entries()
@@ -383,7 +411,7 @@ def build_cache(
             _check_extracted(Path(entry.path), root, members)
             memmap[row] = load_clip(entry, sample_rate, clip_samples)
             if progress is not None:
-                progress(row + 1, len(entries))
+                progress("decoding clips", row + 1, len(entries))
         memmap.flush()
         # Hashed from the written array in index order, in the same chunks
         # `stored_bytes_sha256` reads later, so the two agree by construction.
@@ -427,7 +455,9 @@ def build_cache(
 
 
 def verify_cache(
-    cache_dir: Path | str, archive: Path | str | None = None
+    cache_dir: Path | str,
+    archive: Path | str | None = None,
+    progress: Callable[[str, int, int], None] | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """`(problems, warnings)` for a built cache, checked deliberately and off the hot path.
 
@@ -466,7 +496,7 @@ def verify_cache(
             "file rather than the build's input"
         )
     elif archive is not None and Path(archive).is_file():
-        present = file_sha256(archive)
+        present = file_sha256(archive, progress=_phase(progress, "hashing archive"))
         if present != index.source_archive_sha256:
             problems.append(
                 f"archive {archive} hashes to {present}, but this cache was built from "
@@ -478,7 +508,10 @@ def verify_cache(
             f"cache at {directory} records no byte digest, so corruption cannot be "
             "detected; a rebuild records one"
         )
-    elif stored_bytes_sha256(directory) != index.stored_bytes_sha256:
+    elif (
+        stored_bytes_sha256(directory, _phase(progress, "hashing stored clips"))
+        != index.stored_bytes_sha256
+    ):
         problems.append(
             f"the stored clips in {directory} no longer match the digest written at "
             "build time: the cache has been modified or corrupted since"
