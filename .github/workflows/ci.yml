@@ -14,6 +14,10 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history: `checksum --check` asks whether each record's commit is
+          # an ancestor of HEAD, and a depth-1 clone knows no ancestors.
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5

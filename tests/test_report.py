@@ -280,7 +280,11 @@ def test_a_render_still_runs_on_a_stale_manifest_but_warns(workspace, capsys):
 
 def test_the_checksum_command_writes_a_manifest_that_then_verifies(workspace):
     _, records = workspace
-    _record_in(records)
+    written = _record_in(records)
+    # `--check` also wants the record's commit in HEAD's history; an invented SHA is not.
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    payload["provenance"]["git_commit"] = results.git_commit_sha()
+    written.write_text(json.dumps(payload), encoding="utf-8")
     assert cli.main(["checksum", "--results-dir", str(records), "--check"]) == 1
     assert cli.main(["checksum", "--results-dir", str(records)]) == 0
     assert (records / results.CHECKSUM_FILENAME).is_file()
@@ -297,3 +301,56 @@ def test_the_checksum_command_writes_no_record(workspace):
 
 def test_a_missing_results_directory_is_refused_by_checksum(tmp_path):
     assert cli.main(["checksum", "--results-dir", str(tmp_path / "nope")]) == 2
+
+
+def _with_commit(directory: Path, commit: str) -> Path:
+    written = _record_in(directory)
+    payload = json.loads(written.read_text(encoding="utf-8"))
+    payload["provenance"]["git_commit"] = commit
+    written.write_text(json.dumps(payload), encoding="utf-8")
+    return written
+
+
+def test_a_record_naming_a_commit_in_heads_history_is_reachable(tmp_path):
+    _with_commit(tmp_path, results.git_commit_sha())
+    assert results.unreachable_commits(tmp_path) == ()
+
+
+def test_a_record_naming_a_sibling_branchs_commit_is_caught(tmp_path):
+    """The incident: a record naming a commit that never had the code that wrote it."""
+    import subprocess
+
+    # A commit object outside HEAD's history; no ref or checkout is moved.
+    sibling = subprocess.run(
+        ["git", "commit-tree", "HEAD^{tree}", "-m", "sibling"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    _with_commit(tmp_path, sibling)
+    (problem,) = results.unreachable_commits(tmp_path)
+    assert "not in the history of HEAD" in problem
+
+
+def test_a_record_naming_a_commit_git_cannot_find_is_caught(tmp_path):
+    _with_commit(tmp_path, "0123456789abcdef0123456789abcdef01234567")
+    (problem,) = results.unreachable_commits(tmp_path)
+    assert "cannot find" in problem and "fetch-depth" in problem
+
+
+def test_a_record_from_a_moved_checkout_is_refused_and_says_rerun():
+    from test_results import _accuracy_at
+
+    record = _accuracy_at(0, 0.9)
+    started = results.GitState(record.provenance.git_commit, record.provenance.git_dirty)
+    results.check_checkout_unmoved(started, record)
+
+    moved = results.GitState("f" * 40, record.provenance.git_dirty)
+    with pytest.raises(results.CheckoutMoved, match="measurement is lost") as raised:
+        results.check_checkout_unmoved(moved, record)
+    assert "Rerunning is the only option" in str(raised.value)
+    dirtied = results.GitState(record.provenance.git_commit, not record.provenance.git_dirty)
+    with pytest.raises(results.CheckoutMoved):
+        results.check_checkout_unmoved(dirtied, record)
+
+
+def test_the_committed_results_all_name_commits_in_heads_history():
+    assert results.unreachable_commits(Path(__file__).parents[1] / "results") == ()

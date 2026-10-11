@@ -73,8 +73,17 @@ def _device_info(backend: str) -> Any:
     )
 
 
-def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Path:
-    path = results.write_record(record, directory, overwrite=overwrite)
+def _write(
+    record: results.ResultRecord, args: argparse.Namespace, measured: bool = True
+) -> Path:
+    """The one place a command writes a record, after checking the checkout held still.
+
+    `measured=False` only for a record carrying an earlier run's provenance rather
+    than this process's (`reproduce`): its commit is that run's, by design.
+    """
+    if measured:
+        results.check_checkout_unmoved(args.git_at_start, record)
+    path = results.write_record(record, Path(args.results_dir), overwrite=args.overwrite)
     print(f"wrote {path}")
     return path
 
@@ -183,7 +192,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
         metrics=result.metrics(),
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -281,7 +290,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         metrics=sweep_metrics(sweep, sweeps[True]),
         notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -359,7 +368,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
         notes=args.notes
         or f"opset {opset}, tolerance {tolerance:.3g}, checkpoint {args.checkpoint}",
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -448,7 +457,7 @@ def _cmd_latency(args: argparse.Namespace) -> int:
         metrics=metrics,
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     print(
         f"p50 {metrics['p50_ms']:.2f} ms  p95 {metrics['p95_ms']:.2f} ms  "
         f"over {metrics['windows']} windows"
@@ -554,7 +563,7 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
         },
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args, measured=False)
     return 0
 
 
@@ -576,6 +585,11 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
         problems = results.verify_checksums(results_dir)
         if problems:
             _print_checksum_problems(problems)
+            return 1
+        unreachable = results.unreachable_commits(results_dir)
+        for problem in unreachable:
+            print(f"error: {problem}", file=sys.stderr)
+        if unreachable:
             return 1
         listed = results.checksum_entries(results_dir)
         print(f"{results_dir / results.CHECKSUM_FILENAME} covers {len(listed)} file(s)")
@@ -902,4 +916,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help()
         return 0
-    return int(handler(args))
+    # Before the command loads anything: what `_write` compares the record against.
+    # Every command that writes a record takes --overwrite; no other does.
+    if "results_dir" in vars(args) and "overwrite" in vars(args):
+        args.git_at_start = results.GitState.collect(results_dir=args.results_dir)
+    try:
+        return int(handler(args))
+    except results.CheckoutMoved as moved:
+        print(f"error: {moved}", file=sys.stderr)
+        return 1
