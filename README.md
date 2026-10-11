@@ -161,6 +161,15 @@ instrumental tracks as on sung ones, it is not a sung word being heard but a dec
 boundary something in the music crosses. Compare per-word counts across groups as
 rates, against each row's own scored hours: the groups are not the same size.
 
+At 0.85, `on` fires 30.3 times per scored hour on instrumental tracks (831 in
+27.40 h) against 19.8 on tracks with vocals (278 in 14.07 h), and 1.94 on 60.29 h
+of read speech that says the word throughout: the model handles `on` in speech and
+fires it on music MUSAN annotates as having no voice, and these records do not say
+what in that audio triggers it. `yes` (19 on vocal tracks, 1 on instrumental) and
+`right` (26 against 4) go the other way, which is what a sung word being heard looks
+like. That contrast shows the split separates something, so the `on` result is not
+an artifact of how the tracks were grouped.
+
 **The pass is deterministic.** The 2026-10-10 records below (commit `7bfc219`)
 reproduce an independent 2026-10-08 pass (commit `ec57ae3`) exactly: equal counts,
 per-word counts and durations for speech, music and noise at every threshold, on the
