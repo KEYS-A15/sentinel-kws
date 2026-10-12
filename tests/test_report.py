@@ -320,13 +320,25 @@ def test_a_record_naming_a_sibling_branchs_commit_is_caught(tmp_path):
     """The incident: a record naming a commit that never had the code that wrote it."""
     import subprocess
 
-    # A commit object outside HEAD's history; no ref or checkout is moved.
-    sibling = subprocess.run(
-        ["git", "commit-tree", "HEAD^{tree}", "-m", "sibling"],
-        capture_output=True, text=True, check=True,
-    ).stdout.strip()
-    _with_commit(tmp_path, sibling)
-    (problem,) = results.unreachable_commits(tmp_path)
+    # A throwaway repo with its own identity: CI runners have no git user configured,
+    # and the real repo should not collect a dangling commit on every run.
+    repo, records = tmp_path / "repo", tmp_path / "results"
+    repo.mkdir()
+    records.mkdir()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+             "-c", "commit.gpgsign=false", *args],
+            cwd=repo, capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "head")
+    # A second root commit: outside HEAD's history, and no ref points at it.
+    sibling = git("commit-tree", "HEAD^{tree}", "-m", "sibling")
+    _with_commit(records, sibling)
+    (problem,) = results.unreachable_commits(records, repo)
     assert "not in the history of HEAD" in problem
 
 
