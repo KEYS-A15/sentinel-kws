@@ -683,7 +683,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         )
         return 1
     for record in records:
-        _write(record, Path(args.results_dir), args.overwrite)
+        _write(record, args)
 
     per_window_us = 1e6 * trigger_seconds / max(1, windows * len(thresholds))
     print(
