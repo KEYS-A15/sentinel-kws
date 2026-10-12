@@ -949,6 +949,95 @@ def build_provenance(
     )
 
 
+@dataclass(frozen=True)
+class GitState:
+    """The checkout as a command found it: `HEAD` and whether the tree was dirty."""
+
+    commit: str
+    dirty: bool
+
+    @classmethod
+    def collect(
+        cls, repo: Path | str | None = None, results_dir: Path | str | None = None
+    ) -> GitState:
+        """Read the same two facts `build_provenance` records, the same way."""
+        return cls(
+            commit=git_commit_sha(repo),
+            dirty=git_tree_is_dirty(
+                repo, exclude=repo_relative_results_dir(results_dir, repo)
+            ),
+        )
+
+    def describe(self) -> str:
+        return f"{self.commit[:12]} ({'dirty' if self.dirty else 'clean'})"
+
+
+class CheckoutMoved(RuntimeError):
+    """The checkout changed between a command's start and its record being written."""
+
+
+def check_checkout_unmoved(started: GitState, record: ResultRecord) -> None:
+    """Refuse a record whose git provenance is not the checkout the run started on.
+
+    Provenance is read when the record is written, at the end of a run; the code
+    that ran was loaded at its start. A branch switched in between leaves a process
+    running one commit's code and a record naming another, with `git_dirty: false`
+    -- confidently wrong, and invisible in the numbers. It happened: a MUSAN pass
+    recorded a commit that did not contain the command that wrote it.
+
+    Known holes (see CLAUDE.md): a switch away and back within one run leaves both
+    ends identical and passes; and nothing here can tell whether the commit the run
+    started on was the one intended.
+    """
+    ended = GitState(record.provenance.git_commit, record.provenance.git_dirty)
+    if ended != started:
+        raise CheckoutMoved(
+            f"the checkout moved during this run: it started at {started.describe()} "
+            f"and is now at {ended.describe()}. The code that ran is not the code the "
+            "record would name, so nothing was written and this run's measurement is "
+            "lost. Rerunning is the only option: run it again from a checkout that "
+            "stays put until the record is written, and do other branch work in a "
+            "separate `git worktree`."
+        )
+
+
+def unreachable_commits(
+    directory: Path | str, repo: Path | str | None = None
+) -> tuple[str, ...]:
+    """Records whose `git_commit` is not in the history of `HEAD`; empty when all are.
+
+    A record committed on a branch must name a commit that branch contains. One that
+    names a sibling branch's commit was written by a process whose checkout moved
+    under it, before :func:`check_checkout_unmoved` existed; one naming a commit git
+    does not know was rebased away, or the clone is shallow. Every record file under
+    `directory` is checked, `superseded/` included: history still has to be real.
+
+    Known hole: an ancestor of `HEAD` passes, including one older than the command
+    that wrote the record. That case is stopped at write time, not here.
+    """
+    root = _repo_path(repo)
+    problems = []
+    for path in sorted(Path(directory).rglob("*.json")):
+        commit = str(json.loads(path.read_text(encoding="utf-8"))["provenance"]["git_commit"])
+        completed = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode == 1:
+            problems.append(
+                f"{path.name} names commit {commit[:12]}, which is not in the history of "
+                "HEAD: the record says it was written by code this branch never had"
+            )
+        elif completed.returncode != 0:
+            problems.append(
+                f"{path.name} names commit {commit[:12]}, which git cannot find "
+                f"({completed.stderr.strip()}); a shallow clone needs fetch-depth: 0"
+            )
+    return tuple(problems)
+
+
 # --- reading and writing ------------------------------------------------------
 
 

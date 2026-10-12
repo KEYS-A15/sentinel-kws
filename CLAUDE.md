@@ -24,6 +24,34 @@ Build machinery. Do not produce evidence.
 - If asked for a number that does not exist, say it is unmeasured and name the
   command that would produce it.
 
+### Provenance: what is checked, and the two holes that are not
+
+A record names the commit and dirty state of the checkout. Two checks hold that
+to the code that actually ran:
+
+- **At write time**, every command that writes a record snapshots `HEAD` and the
+  dirty state before it starts, and refuses to write if the record's provenance
+  differs (`results.check_checkout_unmoved`). A branch switched mid-run once
+  produced MUSAN records naming a commit that lacked the command that wrote them,
+  with `git_dirty: false`. A refused run's measurement is lost; repeat it from a
+  checkout that stays put.
+- **In CI**, `sentinel checksum --check` refuses any record whose `git_commit` is
+  not an ancestor of `HEAD` (`results.unreachable_commits`).
+
+Known holes, closed by neither check:
+
+1. **Switching away and back within one run.** `HEAD` and the tree are identical
+   at start and end, so the guard passes, while code imported in between may have
+   come from the other branch.
+2. **A run started from an older commit on the same line of history.** It is an
+   ancestor of `HEAD`, so CI passes, and nothing moved, so the guard passes, even
+   if that commit predates the code the record implies.
+
+Both are prevented by practice, not code: **never move the checkout while a
+measurement is running** — no switch, checkout, stash, rebase, or edit to a
+tracked file. Do parallel branch work in a separate `git worktree`, and ask before
+touching the checkout if a run might be in flight.
+
 ## Phase sequencing
 
 Each phase lands on its own branch, tested and green, before the next begins.

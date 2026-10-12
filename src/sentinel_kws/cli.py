@@ -73,8 +73,17 @@ def _device_info(backend: str) -> Any:
     )
 
 
-def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Path:
-    path = results.write_record(record, directory, overwrite=overwrite)
+def _write(
+    record: results.ResultRecord, args: argparse.Namespace, measured: bool = True
+) -> Path:
+    """The one place a command writes a record, after checking the checkout held still.
+
+    `measured=False` only for a record carrying an earlier run's provenance rather
+    than this process's (`reproduce`): its commit is that run's, by design.
+    """
+    if measured:
+        results.check_checkout_unmoved(args.git_at_start, record)
+    path = results.write_record(record, Path(args.results_dir), overwrite=args.overwrite)
     print(f"wrote {path}")
     return path
 
@@ -82,20 +91,34 @@ def _write(record: results.ResultRecord, directory: Path, overwrite: bool) -> Pa
 # --- sentinel data cache ------------------------------------------------------
 
 
+#: Units for the cache's long phases; the archive is read in bytes.
+_CACHE_PHASE_UNITS = {
+    "hashing archive": ("GB", 1e9),
+    "reading archive members": ("GB", 1e9),
+    "decoding clips": ("clips", 1.0),
+    "hashing stored clips": ("clips", 1.0),
+}
+
+
 def _cmd_data_cache(args: argparse.Namespace) -> int:
     from sentinel_kws.data.cache import build_cache, verify_cache
+    from sentinel_kws.progress import Phases
 
     config = load_config(args.config)
     splits = _splits_for(config)
+    phases = Phases(_CACHE_PHASE_UNITS)
 
     if args.verify:
         # Deliberate and off the hot path: this reads every stored byte, which is
         # why no `train` or `eval` run pays for it.
         from sentinel_kws.data.cache import default_archive_path
 
-        problems, warnings = verify_cache(
-            args.cache_dir, archive=default_archive_path(splits)
-        )
+        try:
+            problems, warnings = verify_cache(
+                args.cache_dir, archive=default_archive_path(splits), progress=phases
+            )
+        finally:
+            phases.close()
         for warning in warnings:
             print(f"warning: {warning}", file=sys.stderr)
         for problem in problems:
@@ -110,23 +133,18 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
     for name, summary in summarize(splits).items():
         print(f"{name:>5}: {summary['clips']:>7} clips  {summary['speakers']:>5} speakers")
 
-    last = [-1]
-
-    def progress(done: int, total: int) -> None:
-        percent = done * 100 // total
-        if percent != last[0]:
-            last[0] = percent
-            print(f"\rdecoding {done}/{total} ({percent}%)", end="", flush=True)
-
-    index = build_cache(
-        splits,
-        args.cache_dir,
-        sample_rate=config.data.sample_rate,
-        clip_samples=config.data.clip_samples,
-        force=args.force,
-        progress=progress,
-    )
-    print(f"\n{index}")
+    try:
+        index = build_cache(
+            splits,
+            args.cache_dir,
+            sample_rate=config.data.sample_rate,
+            clip_samples=config.data.clip_samples,
+            force=args.force,
+            progress=phases,
+        )
+    finally:
+        phases.close()
+    print(index)
     return 0
 
 
@@ -135,6 +153,7 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
 
 def _cmd_train(args: argparse.Namespace) -> int:
     from sentinel_kws.data.cache import WaveformCache
+    from sentinel_kws.progress import Progress
     from sentinel_kws.train.loop import train_one_seed
 
     config = load_config(args.config)
@@ -145,27 +164,39 @@ def _cmd_train(args: argparse.Namespace) -> int:
     seed = config.train.seeds[0] if args.seed is None else args.seed
     print(f"seed {seed}: {config.train.epochs} epochs over {len(splits.clips['train'])} clips")
 
+    # One bar over the whole run's optimizer steps, pinned below the epoch lines:
+    # the ETA that matters is the run's, and each epoch's metrics stay in the
+    # scrollback as a line of their own, which the bar never overwrites.
+    bar = Progress("train", total=0, unit="steps")
+
+    def on_step(step: int, total: int) -> None:
+        bar.total = total
+        bar.update(step)
+
     def on_epoch(stats: Any) -> None:
         mark = " *" if stats.improved else ""
-        print(
+        bar.write(
             f"epoch {stats.epoch:>3}  lr {stats.learning_rate:.2e}  "
             f"train loss {stats.train_loss:.4f} acc {stats.train_accuracy:.4f}  "
             f"val loss {stats.val_loss:.4f} acc {stats.val_accuracy:.4f}  "
-            f"{stats.seconds:.1f}s{mark}",
-            flush=True,
+            f"{stats.seconds:.1f}s{mark}"
         )
 
-    result = train_one_seed(
-        config,
-        splits,
-        cache,
-        seed=seed,
-        checkpoint_dir=None if args.no_checkpoint else args.checkpoint_dir,
-        device=args.device,
-        workers=args.workers,
-        deterministic=not args.no_deterministic,
-        on_epoch=on_epoch,
-    )
+    try:
+        result = train_one_seed(
+            config,
+            splits,
+            cache,
+            seed=seed,
+            checkpoint_dir=None if args.no_checkpoint else args.checkpoint_dir,
+            device=args.device,
+            workers=args.workers,
+            deterministic=not args.no_deterministic,
+            on_epoch=on_epoch,
+            on_step=on_step,
+        )
+    finally:
+        bar.close()
     print(f"best epoch {result.best_epoch}, checkpoint {result.checkpoint_path}")
 
     record = results.ResultRecord(
@@ -183,7 +214,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
         metrics=result.metrics(),
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -281,7 +312,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         metrics=sweep_metrics(sweep, sweeps[True]),
         notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -359,7 +390,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
         notes=args.notes
         or f"opset {opset}, tolerance {tolerance:.3g}, checkpoint {args.checkpoint}",
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     return 0
 
 
@@ -448,7 +479,7 @@ def _cmd_latency(args: argparse.Namespace) -> int:
         metrics=metrics,
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args)
     print(
         f"p50 {metrics['p50_ms']:.2f} ms  p95 {metrics['p95_ms']:.2f} ms  "
         f"over {metrics['windows']} windows"
@@ -761,7 +792,7 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
         },
         notes=args.notes,
     )
-    _write(record, Path(args.results_dir), args.overwrite)
+    _write(record, args, measured=False)
     return 0
 
 
@@ -783,6 +814,11 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
         problems = results.verify_checksums(results_dir)
         if problems:
             _print_checksum_problems(problems)
+            return 1
+        unreachable = results.unreachable_commits(results_dir)
+        for problem in unreachable:
+            print(f"error: {problem}", file=sys.stderr)
+        if unreachable:
             return 1
         listed = results.checksum_entries(results_dir)
         print(f"{results_dir / results.CHECKSUM_FILENAME} covers {len(listed)} file(s)")
@@ -1158,4 +1194,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help()
         return 0
-    return int(handler(args))
+    # Before the command loads anything: what `_write` compares the record against.
+    # Every command that writes a record takes --overwrite; no other does.
+    if "results_dir" in vars(args) and "overwrite" in vars(args):
+        args.git_at_start = results.GitState.collect(results_dir=args.results_dir)
+    try:
+        return int(handler(args))
+    except results.CheckoutMoved as moved:
+        print(f"error: {moved}", file=sys.stderr)
+        return 1
