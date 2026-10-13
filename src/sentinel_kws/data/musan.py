@@ -120,23 +120,25 @@ def _subset_of(member: str) -> str:
     return parts[1]
 
 
-def _parse_annotations(text: str, member: str) -> dict[str, bool]:
-    """`<id> <genres> <Y|N> <artist> [<composer>]` per line; id -> has vocals.
+def _parse_annotations(text: str, member: str) -> dict[str, tuple[bool, str]]:
+    """`<id> <genres> <Y|N> <artist> [<composer>]` per line; id -> (has vocals, genres).
 
     Anything else raises: a misread field would move tracks between the vocals and
     instrumental groups, and the comparison between them is the point of the split.
+    The genre field is kept verbatim rather than split: it goes into the detail file
+    for a later join, and splitting it here would be guessing at its syntax.
     """
-    vocals = {}
+    parsed: dict[str, tuple[bool, str]] = {}
     for number, line in enumerate(text.splitlines(), 1):
         fields = line.split()
         if not fields:
             continue
         if len(fields) < 3 or fields[2] not in ("Y", "N"):
             raise ValueError(f"{member} line {number} has no Y/N vocals field: {line!r}")
-        if fields[0] in vocals:
+        if fields[0] in parsed:
             raise ValueError(f"{member} annotates {fields[0]} twice")
-        vocals[fields[0]] = fields[2] == "Y"
-    return vocals
+        parsed[fields[0]] = (fields[2] == "Y", fields[1])
+    return parsed
 
 
 class MusanArchive:
@@ -144,8 +146,9 @@ class MusanArchive:
 
     `md5` and `sha256` are `None` until :meth:`recordings` has been read to the end
     and the MD5 has matched; a caller that has them has a verified pass. Likewise
-    `vocals` (music track id -> has vocals) is filled only then: the archive streams
-    once, and its `ANNOTATIONS` members need not come before the tracks they describe.
+    `vocals` (music track id -> has vocals) and `genres` (music track id -> the
+    annotation's genre field) are filled only then: the archive streams once, and
+    its `ANNOTATIONS` members need not come before the tracks they describe.
     """
 
     def __init__(
@@ -174,6 +177,7 @@ class MusanArchive:
         self.md5: str | None = None
         self.sha256: str | None = None
         self.vocals: dict[str, bool] | None = None
+        self.genres: dict[str, str] | None = None
 
     def recordings(self, sample_rate: int) -> Iterator[Recording]:
         """Every `.wav` in archive order, decoded and checked; then the MD5.
@@ -181,7 +185,7 @@ class MusanArchive:
         Raises after the last recording if the archive's MD5 is not the publisher's.
         A caller writes nothing until this generator is exhausted.
         """
-        vocals: dict[str, bool] = {}
+        annotations: dict[str, tuple[bool, str]] = {}
         music: set[str] = set()
         with self.path.open("rb") as handle:
             reader = _HashingReader(handle)
@@ -201,9 +205,9 @@ class MusanArchive:
                         parsed = _parse_annotations(
                             extracted.read().decode("utf-8"), member.name
                         )
-                        if twice := sorted(set(parsed) & set(vocals)):
+                        if twice := sorted(set(parsed) & set(annotations)):
                             raise ValueError(f"{twice} annotated in more than one file")
-                        vocals.update(parsed)
+                        annotations.update(parsed)
                         continue
                     if subset == "music":
                         music.add(path.stem)
@@ -220,12 +224,13 @@ class MusanArchive:
                 "This is not the archive OpenSLR distributes, and nothing measured on "
                 "it may be recorded as MUSAN."
             )
-        if orphans := sorted(set(vocals) - music):
+        if orphans := sorted(set(annotations) - music):
             raise ValueError(
                 f"{orphans} are annotated but are not music recordings in the archive"
             )
         self.md5, self.sha256 = md5, reader.sha256.hexdigest()
-        self.vocals = vocals
+        self.vocals = {track: vocals for track, (vocals, _) in annotations.items()}
+        self.genres = {track: genres for track, (_, genres) in annotations.items()}
 
     def music_group(self, name: str) -> str:
         """Which of `MUSIC_GROUPS` a music recording's member name falls in.

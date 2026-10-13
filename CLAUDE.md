@@ -23,6 +23,10 @@ Build machinery. Do not produce evidence.
   demographic labels, so no such claim is supportable — see `DATASET.md`.
 - If asked for a number that does not exist, say it is unmeasured and name the
   command that would produce it.
+- A detail file under `results/detail/` is evidence that nothing renders, not a
+  side file. It is bound to its records by digest and checked against their sums
+  (`detail.problems`). A number taken from it reaches the README only through a
+  script that derives it and writes a record. Never compute one by hand.
 
 ### Provenance: what is checked, and the two holes that are not
 

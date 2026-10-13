@@ -845,6 +845,20 @@ def _false_activation(**metrics) -> ResultRecord:
     )
 
 
+def test_a_detail_reference_round_trips_and_is_absent_when_unset(tmp_path):
+    import dataclasses
+
+    from sentinel_kws.results import DetailFile
+
+    plain = _false_activation()
+    assert "detail" not in plain.to_dict()
+    bound = dataclasses.replace(
+        plain, detail=DetailFile(path="detail/run.jsonl.gz", sha256="a" * 64)
+    )
+    loaded = results.load_record(results.write_record(bound, tmp_path))
+    assert loaded.detail == bound.detail
+
+
 @pytest.mark.parametrize(
     "key",
     ["audio_corpus", "audio_subset", "audio_version", "audio_archive_md5",

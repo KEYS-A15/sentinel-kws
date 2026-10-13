@@ -9,12 +9,13 @@ untrained model on a synthetic tree, so their numbers describe nothing.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
 torch = pytest.importorskip("torch", reason="the CLI's measuring commands need torch")
 
-from sentinel_kws import cli, reporting, results  # noqa: E402
+from sentinel_kws import cli, detail, reporting, results  # noqa: E402
 from sentinel_kws.labels import TARGET_WORDS  # noqa: E402
 
 
@@ -748,6 +749,27 @@ def test_false_activation_writes_one_record_per_subset(
         for word, count in by_word.items():
             assert sum(g["labels_by_threshold"][threshold][word] for g in groups) == count
 
+    # One detail file, bound into every record, agreeing with every record.
+    assert len({r.detail for r in records.values()}) == 1
+    reference = next(iter(records.values())).detail
+    assert reference is not None
+    assert detail.problems(results_dir) == ()
+    _, rows = detail.decode((results_dir / reference.path).read_bytes())
+    assert len(rows) == sum(records[reporting.false_activation_task(s)].metrics[
+        "audio_files"] for s in musan.SUBSETS)
+    by_name = {Path(r["name"]).stem: r for r in rows}
+    assert (by_name["music-fma-0000"]["group"], by_name["music-fma-0000"]["genres"]) == (
+        "vocals",
+        "pop",
+    )
+    assert by_name["music-fma-0002"]["group"] == "unannotated"
+    assert by_name["music-fma-0002"]["genres"] is None
+    for row in rows:
+        assert sum(row["argmax_counts"]) == row["windows"] > 0
+        assert sum(row["mean_posterior"]) == pytest.approx(1.0)
+        if row["subset"] != "music":
+            assert row["group"] is None
+
 
 def test_false_activation_writes_nothing_on_an_md5_mismatch(
     trained, smoke_config_path, musan_archive, tmp_path, monkeypatch
@@ -773,10 +795,11 @@ def test_false_activation_refuses_to_replace_any_record_without_overwrite(
     results_dir = tmp_path / "fa-results"
     args = _false_activation_args(checkpoint, smoke_config_path, musan_archive, results_dir)
     assert cli.main(args) == 0
-    before = {p.name: p.read_bytes() for p in results_dir.iterdir()}
+    before = {p: p.read_bytes() for p in results_dir.rglob("*") if p.is_file()}
+    assert any(p.name.endswith(results.DETAIL_SUFFIX) for p in before)
 
     assert cli.main(args) == 1
-    assert {p.name: p.read_bytes() for p in results_dir.iterdir()} == before
+    assert {p: p.read_bytes() for p in results_dir.rglob("*") if p.is_file()} == before
 
 
 def test_false_activation_requires_threads():

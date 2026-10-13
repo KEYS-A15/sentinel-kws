@@ -510,9 +510,11 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     features or model sections is refused: its numbers would describe a model that
     was never trained.
     """
+    import dataclasses
     from collections import Counter
+    from pathlib import PurePosixPath
 
-    from sentinel_kws import export, streaming
+    from sentinel_kws import detail, export, streaming
     from sentinel_kws.data import musan
     from sentinel_kws.data.wavio import int16_to_float32
     from sentinel_kws.labels import TARGET_WORDS
@@ -575,6 +577,8 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     # Per music track, grouped only after the pass: the ANNOTATIONS saying which
     # tracks have vocals are read from the same stream, in archive order.
     music_parts: list[tuple[str, dict[str, Any]]] = []
+    # Every recording's detail row, finished after the pass for the same reason.
+    rows: list[dict[str, Any]] = []
     windows = 0
     inference_seconds = trigger_seconds = 0.0
 
@@ -605,6 +609,21 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         add(tally[recording.subset], part)
         if recording.subset == "music":
             music_parts.append((recording.name, part))
+        rows.append(
+            detail.recording_row(
+                name=recording.name,
+                subset=recording.subset,
+                group=None,
+                genres=None,
+                samples=recording.samples.size,
+                scored_seconds=part["scored"],
+                posteriors=posteriors,
+                detections={
+                    label: swept[threshold]
+                    for threshold, label in zip(thresholds, labels, strict=True)
+                },
+            )
+        )
         if done % 50 == 0:
             print(f"{done} recordings, {windows} windows", flush=True)
 
@@ -613,6 +632,11 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     for name, part in music_parts:
         group = f"music-{archive.music_group(name)}"
         add(tally.setdefault(group, blank()), part)
+    assert archive.genres is not None  # set by the exhausted generator above
+    for row in rows:
+        if row["subset"] == "music":
+            row["group"] = archive.music_group(row["name"])
+            row["genres"] = archive.genres.get(PurePosixPath(row["name"]).stem)
     empty = [s for s in musan.RECORDED_SUBSETS if s not in tally or tally[s]["scored"] <= 0]
     if empty:
         print(
@@ -670,11 +694,22 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
             )
         )
 
+    # One detail file for the run, bound into every record by its digest. Named
+    # for the run, not a subset: it covers all of them.
+    payload = detail.encode(detail.header(labels), rows)
+    detail_name = results.detail_filename("false-activation-musan", records[0].provenance)
+    reference = results.DetailFile(
+        path=PurePosixPath(results.DETAIL_DIR, detail_name).as_posix(),
+        sha256=results.normalised_digest_of(payload),
+    )
+    records = [dataclasses.replace(r, detail=reference) for r in records]
+    detail_path = Path(args.results_dir, results.DETAIL_DIR, detail_name)
+
     # All or none: a subset missing from a run that measured the other two
     # reads as unmeasured, when it was measured and then lost to a filename clash.
     clashes = [
         r.filename for r in records if (Path(args.results_dir) / r.filename).exists()
-    ]
+    ] + ([str(detail_path)] if detail_path.exists() else [])
     if clashes and not args.overwrite:
         print(
             f"error: {clashes} already exist in {args.results_dir}; pass --overwrite "
@@ -684,6 +719,13 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         return 1
     for record in records:
         _write(record, args)
+    # After the records, whose writes checked the checkout held still: the detail
+    # carries no provenance of its own, only theirs. Checked again here so the
+    # detail write is guarded by itself, not by its position in this function.
+    results.check_checkout_unmoved(args.git_at_start, records[0])
+    detail_path.parent.mkdir(parents=True, exist_ok=True)
+    detail_path.write_bytes(payload)
+    print(f"wrote {detail_path} ({len(payload)} bytes)")
 
     per_window_us = 1e6 * trigger_seconds / max(1, windows * len(thresholds))
     print(
@@ -819,6 +861,13 @@ def _cmd_checksum(args: argparse.Namespace) -> int:
         for problem in unreachable:
             print(f"error: {problem}", file=sys.stderr)
         if unreachable:
+            return 1
+        from sentinel_kws import detail
+
+        unbound = detail.problems(results_dir)
+        for problem in unbound:
+            print(f"error: {problem}", file=sys.stderr)
+        if unbound:
             return 1
         listed = results.checksum_entries(results_dir)
         print(f"{results_dir / results.CHECKSUM_FILENAME} covers {len(listed)} file(s)")
