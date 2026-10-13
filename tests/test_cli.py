@@ -15,6 +15,7 @@ import pytest
 torch = pytest.importorskip("torch", reason="the CLI's measuring commands need torch")
 
 from sentinel_kws import cli, reporting, results  # noqa: E402
+from sentinel_kws.labels import TARGET_WORDS  # noqa: E402
 
 
 def test_no_arguments_prints_help_and_succeeds(capsys):
@@ -197,7 +198,9 @@ def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
     """
     _, workspace = trained
     record = results.load_record(next((workspace / "eval-results").glob("*.json")))
-    rendered = reporting.readme_tables([record], smoke_config.eval.snr_db_sweep)["snr_sweep"]
+    rendered = reporting.readme_tables(
+        [record], smoke_config.eval.snr_db_sweep, smoke_config.eval.threshold_sweep
+    )["snr_sweep"]
     interval_row = next(line for line in rendered.splitlines() if "interval" in line)
     assert set(_cells(interval_row)) == {reporting.PENDING}
     table = "\n".join(line for line in rendered.splitlines() if line != interval_row)
@@ -660,3 +663,122 @@ def test_data_cache_verify_warns_on_an_unbound_cache_and_passes(
     assert code == 0
     assert "warning: " in (err := capsys.readouterr().err)
     assert "does not record which archive" in err
+
+
+# --- sentinel false-activation ------------------------------------------------------
+
+
+@pytest.fixture
+def musan_archive(tmp_path, monkeypatch):
+    """A miniature MUSAN, with the published identity pointed at it for this test."""
+    import hashlib
+
+    from helpers import build_musan_tarball
+    from sentinel_kws.data import musan
+
+    archive = build_musan_tarball(tmp_path)
+    payload = archive.read_bytes()
+    monkeypatch.setattr(musan, "PUBLISHED_MD5", hashlib.md5(payload).hexdigest())
+    monkeypatch.setattr(musan, "ARCHIVE_BYTES", len(payload))
+    return archive
+
+
+def _false_activation_args(checkpoint, config, archive, results_dir, *extra):
+    return [
+        "false-activation",
+        "--checkpoint", str(checkpoint),
+        "--config", str(config),
+        "--archive", str(archive),
+        "--runtime", "pytorch",
+        "--threads", "1",
+        "--results-dir", str(results_dir),
+        *extra,
+    ]
+
+
+def test_false_activation_writes_one_record_per_subset(
+    trained, smoke_config_path, smoke_config, musan_archive, tmp_path
+):
+    import hashlib
+
+    from sentinel_kws import streaming
+    from sentinel_kws.data import musan
+    from sentinel_kws.replay import stream_config_from
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "fa-results"
+    code = cli.main(
+        _false_activation_args(checkpoint, smoke_config_path, musan_archive, results_dir)
+    )
+    assert code == 0
+
+    records = {r.task: r for r in results.load_records(results_dir)}
+    assert sorted(records) == sorted(
+        reporting.false_activation_task(s) for s in musan.RECORDED_SUBSETS
+    )
+    payload = musan_archive.read_bytes()
+    stream = stream_config_from(smoke_config)
+    expected_labels = {results.threshold_label(t) for t in smoke_config.eval.threshold_sweep}
+    for record in records.values():
+        metrics = record.metrics
+        assert metrics["audio_archive_md5"] == hashlib.md5(payload).hexdigest()
+        assert metrics["audio_archive_sha256"] == hashlib.sha256(payload).hexdigest()
+        files = 3 if metrics["audio_subset"] == "music" else 1
+        assert metrics["audio_files"] == files
+        assert metrics["audio_seconds"] == pytest.approx(3.0 * files)
+        assert metrics["scored_seconds"] == pytest.approx(
+            files * streaming.scored_seconds(3 * smoke_config.data.sample_rate, stream)
+        )
+        assert set(metrics["count_by_threshold"]) == expected_labels
+        # Every word at every threshold, zeros included, summing to the count.
+        for threshold, count in metrics["count_by_threshold"].items():
+            by_word = metrics["labels_by_threshold"][threshold]
+            assert set(by_word) == set(TARGET_WORDS)
+            assert sum(by_word.values()) == count
+        assert record.provenance.device.threads == 1
+
+    # The three groups partition the music record, word by word.
+    music = records[reporting.false_activation_task("music")].metrics
+    groups = [
+        records[reporting.false_activation_task(f"music-{g}")].metrics
+        for g in musan.MUSIC_GROUPS
+    ]
+    for threshold, by_word in music["labels_by_threshold"].items():
+        for word, count in by_word.items():
+            assert sum(g["labels_by_threshold"][threshold][word] for g in groups) == count
+
+
+def test_false_activation_writes_nothing_on_an_md5_mismatch(
+    trained, smoke_config_path, musan_archive, tmp_path, monkeypatch
+):
+    from sentinel_kws.data import musan
+
+    monkeypatch.setattr(musan, "PUBLISHED_MD5", "0" * 32)
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "fa-results"
+    with pytest.raises(ValueError, match="not the archive OpenSLR distributes"):
+        cli.main(
+            _false_activation_args(checkpoint, smoke_config_path, musan_archive, results_dir)
+        )
+    assert not results_dir.exists() or not list(results_dir.iterdir())
+
+
+def test_false_activation_refuses_to_replace_any_record_without_overwrite(
+    trained, smoke_config_path, musan_archive, tmp_path
+):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "fa-results"
+    args = _false_activation_args(checkpoint, smoke_config_path, musan_archive, results_dir)
+    assert cli.main(args) == 0
+    before = {p.name: p.read_bytes() for p in results_dir.iterdir()}
+
+    assert cli.main(args) == 1
+    assert {p.name: p.read_bytes() for p in results_dir.iterdir()} == before
+
+
+def test_false_activation_requires_threads():
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["false-activation", "--checkpoint", "x.pt"])

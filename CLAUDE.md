@@ -52,6 +52,23 @@ measurement is running** — no switch, checkout, stash, rebase, or edit to a
 tracked file. Do parallel branch work in a separate `git worktree`, and ask before
 touching the checkout if a run might be in flight.
 
+### A branch that carries records has immutable history
+
+This is a constraint the evidence rule imposes on git workflow, not a quirk of
+it. A record names a commit; rewriting that commit breaks the link; so once a
+branch carries evidence, its history is never rewritten.
+
+- **Before a branch has records,** rebase it freely.
+- **After it has records,** never rebase, amend, squash or force-push it. Bring
+  `main` in with `git merge main`.
+- **Merge its PR with `--merge`** (`gh pr merge --merge`). Squash and rebase merging
+  both write new SHAs onto `main`, so the records' commits leave `main`'s history.
+
+A rebase of a branch carrying records once left nine MUSAN records naming commits
+in no history; `checksum --check` caught it. Never repair that by rewriting the
+records to name new SHAs: that is editing committed evidence. Restore the old
+history from the reflog and merge instead.
+
 ## Phase sequencing
 
 Each phase lands on its own branch, tested and green, before the next begins.

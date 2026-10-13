@@ -243,9 +243,37 @@ class TrainConfig:
 
 @dataclass(frozen=True)
 class EvalConfig:
-    """Evaluation sweep. `None` in the sweep is the clean condition."""
+    """Evaluation sweeps. `None` in the SNR sweep is the clean condition.
+
+    `threshold_sweep` is the set of trigger thresholds a false-activation run
+    replays its posteriors at. Declared here rather than as a flag so adding a
+    threshold is a config change that lands in the record's config body, the same
+    way an SNR condition does.
+
+    It is `None` only in a config rebuilt from a checkpoint trained before the key
+    existed -- see :data:`_ADDED_AFTER_FIRST_CHECKPOINTS`. A config file must
+    declare it.
+    """
 
     snr_db_sweep: list[float | None]
+    threshold_sweep: list[float] | None
+
+    def __post_init__(self) -> None:
+        if self.threshold_sweep is None:
+            return
+        if not self.threshold_sweep:
+            raise ValueError(
+                "eval.threshold_sweep is empty: a sweep of nothing measures nothing"
+            )
+        for value in self.threshold_sweep:
+            # The same bound TriggerPolicy enforces. Caught here so a typo fails at
+            # load time, not an hour into a pass over the audio.
+            if not 0.0 < float(value) <= 1.0:
+                raise ValueError(f"eval.threshold_sweep value {value} is not in (0, 1]")
+        if len({float(v) for v in self.threshold_sweep}) != len(self.threshold_sweep):
+            raise ValueError(
+                f"eval.threshold_sweep {self.threshold_sweep} names a threshold twice"
+            )
 
 
 @dataclass(frozen=True)
@@ -269,6 +297,30 @@ class Config:
     eval: EvalConfig
     stream: StreamConfigSection
     source: Path | None = None
+
+    def __post_init__(self) -> None:
+        sweep = self.eval.threshold_sweep
+        if sweep is not None and float(self.stream.threshold) not in {float(v) for v in sweep}:
+            # The configured threshold is the one the daemon runs at. A sweep that
+            # leaves it out measures every operating point except the deployed one.
+            raise ValueError(
+                f"eval.threshold_sweep {sweep} does not include stream.threshold "
+                f"{self.stream.threshold}"
+            )
+
+
+#: Keys added to the config after the first checkpoints were trained, by section.
+#:
+#: A checkpoint stores its config's values, and `from_mapping` rebuilds them
+#: strictly, so a new key would make every earlier checkpoint unloadable. These keys
+#: may be absent from a *stored* mapping and come back as `None` -- "this run had no
+#: such setting", which is true -- rather than as a default the run never used. None
+#: of them shapes the model or its input; a key that did would belong in a
+#: checkpoint version bump, not here. `load_config` never consults this: a config
+#: file must declare every key.
+_ADDED_AFTER_FIRST_CHECKPOINTS: dict[str, frozenset[str]] = {
+    "eval": frozenset({"threshold_sweep"}),
+}
 
 
 _SECTIONS: dict[str, type] = {
@@ -315,6 +367,11 @@ def load_config(path: Path | str | None = None) -> Config:
         raise KeyError(f"config file {config_path} has unknown section(s) {unknown}")
 
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()}
+    if sections["eval"].threshold_sweep is None:
+        raise KeyError(
+            f"config file {config_path}: eval.threshold_sweep is null; a config file "
+            "must declare the thresholds a false-activation run measures"
+        )
     return Config(source=config_path, **sections)  # type: ignore[arg-type]
 
 
@@ -337,9 +394,12 @@ def from_mapping(payload: Any) -> Config:
         raise KeyError(f"config mapping is missing section(s) {missing}")
     if unknown:
         raise KeyError(f"config mapping has unknown section(s) {unknown}")
-    sections = {
-        name: _build(cls, dict(payload[name]), name) for name, cls in _SECTIONS.items()
-    }
+    sections = {}
+    for name, cls in _SECTIONS.items():
+        section = dict(payload[name])
+        for key in _ADDED_AFTER_FIRST_CHECKPOINTS.get(name, frozenset()):
+            section.setdefault(key, None)
+        sections[name] = _build(cls, section, name)
     return Config(source=None, **sections)  # type: ignore[arg-type]
 
 

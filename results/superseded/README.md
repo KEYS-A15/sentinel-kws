@@ -15,8 +15,14 @@ rendered. A test pins that behaviour: it is deliberate, not an accident of the g
 - **A record moves here when current code no longer describes it.** Usually that
   means a schema change it cannot satisfy, or a measurement whose definition changed.
   Add an entry below saying why.
+- **A record also moves here when a rerun covers everything it measured and more**,
+  so the two cannot both sit in `results/` under one task.
 - **Nothing moves back.** A superseded measurement is replaced by rerunning it
   under the current code.
+- **One exception to "nothing here backs a claim":** a superseded record may be
+  named as the *earlier run* in a statement that a current record reproduces it.
+  It is never the source of a number. The number comes from the current record;
+  the superseded one only shows that an earlier, independent run said the same.
 
 ## Index
 
@@ -35,3 +41,17 @@ current kind.
 Its `accuracy_by_snr` came from the same twelve-class composition the current code
 evaluates. It is superseded with the rest of the record, because a record is one
 run and is kept or replaced whole.
+
+### `false-activation-musan-{speech,music,noise}_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261008.json`
+
+Three records, commit `ec57ae3`, clean tree. Still valid under the current
+`false-activation` kind; nothing in them is wrong. Superseded by the 2026-10-10
+pass at commit `7bfc219`, which measured the same three subsets and added the music
+subset split by its vocals annotation (`music-vocals`, `music-instrumental`,
+`music-unannotated`), which these records cannot carry.
+
+The 2026-10-10 records reproduce these exactly. For each subset,
+`count_by_threshold` and the per-word counts (missing words read as zero) are equal
+at every threshold, as are `audio_files`, `audio_seconds` and `scored_seconds`.
+Both runs had the same archive MD5 and SHA-256, ONNX Runtime 1.30.0, 16 threads,
+and the same CPU. The README states this and names these files as the earlier run.

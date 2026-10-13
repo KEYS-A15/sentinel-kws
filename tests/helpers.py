@@ -97,3 +97,50 @@ def build_tree(
         "\n".join(test_keys) + "\n", encoding="utf-8"
     )
     return root
+
+
+#: A miniature MUSAN, laid out as the real archive is: one recording per subset, and
+#: one music track per vocals group. Values are (subset, tone seed).
+MUSAN_MEMBERS = {
+    "musan/speech/librivox/speech-librivox-0000.wav": ("speech", 1),
+    "musan/music/fma/music-fma-0000.wav": ("music", 2),
+    "musan/music/fma/music-fma-0001.wav": ("music", 4),
+    "musan/music/fma/music-fma-0002.wav": ("music", 5),
+    "musan/noise/free-sound/noise-free-sound-0000.wav": ("noise", 3),
+}
+
+#: The real format, `<id> <genres> <Y|N> <artist>`; music-fma-0002 is left out, as
+#: 15 real tracks are.
+MUSAN_ANNOTATIONS = {
+    "musan/music/fma/ANNOTATIONS": "music-fma-0000 pop Y Someone\n"
+    "music-fma-0001 blues N Someone_Else\n",
+}
+
+
+def build_musan_tarball(
+    directory: Path,
+    members: dict[str, tuple[str, int]] = MUSAN_MEMBERS,
+    rate: int = SAMPLE_RATE,
+    seconds: float = 3.0,
+    annotations: dict[str, str] = MUSAN_ANNOTATIONS,
+) -> Path:
+    """A gzipped tar shaped like musan.tar.gz, with non-audio members in it."""
+    import io
+    import tarfile
+
+    source = directory / "tree"
+    for name, (_, seed) in members.items():
+        write_wav(source / name, tone(seed, int(seconds * SAMPLE_RATE)), sample_rate=rate)
+    archive = directory / "musan.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(source / "musan", arcname="musan")
+        readme = b"MUSAN README\n"
+        info = tarfile.TarInfo("musan/README")
+        info.size = len(readme)
+        tar.addfile(info, io.BytesIO(readme))
+        # After the tracks, so a reader that needs them up front fails here.
+        for name, text in annotations.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(text.encode())
+            tar.addfile(info, io.BytesIO(text.encode()))
+    return archive

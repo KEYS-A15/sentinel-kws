@@ -42,10 +42,17 @@ KIND_METRICS: dict[str, dict] = {
     },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
     "false-activation": {
-        "audio_source": "invented",
-        "audio_seconds": 3600.0,
-        "count": 2,
+        "audio_corpus": "MUSAN",
+        "audio_subset": "noise",
+        "audio_version": "openslr-17",
+        "audio_archive_md5": "b" * 32,
+        "audio_archive_sha256": "c" * 64,
+        "audio_files": 3,
+        "audio_seconds": 4000.0,
+        "scored_seconds": 3600.0,
         "threshold": 0.85,
+        "count_by_threshold": {"0.5": 5, "0.85": 2},
+        "labels_by_threshold": {"0.5": {"on": 4, "go": 1}, "0.85": {"on": 2}},
     },
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
     "reproduction": {
@@ -827,3 +834,106 @@ def test_the_committed_results_directory_matches_its_manifest():
             assert results.verify_checksums(directory) == ()
             return
     pytest.fail("no results/ directory found in the repository")
+
+
+# --- the false-activation record ------------------------------------------------
+
+
+def _false_activation(**metrics) -> ResultRecord:
+    return _record(
+        "false-activation", metrics={**KIND_METRICS["false-activation"], **metrics}
+    )
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["audio_corpus", "audio_subset", "audio_version", "audio_archive_md5",
+     "audio_archive_sha256", "audio_seconds", "scored_seconds"],
+)
+def test_a_false_activation_record_is_refused_without_its_source_or_duration(key):
+    metrics = dict(KIND_METRICS["false-activation"])
+    del metrics[key]
+    with pytest.raises(ValueError, match=key):
+        _record("false-activation", metrics=metrics)
+
+
+@pytest.mark.parametrize("key", ["audio_corpus", "audio_subset", "audio_version"])
+def test_an_empty_audio_source_field_is_refused(key):
+    with pytest.raises(ValueError, match=key):
+        _false_activation(**{key: "  "})
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("audio_archive_md5", "c" * 64), ("audio_archive_sha256", "b" * 32),
+     ("audio_archive_md5", "not-a-digest")],
+)
+def test_the_archive_digests_must_be_what_they_claim_to_be(key, value):
+    with pytest.raises(ValueError, match=key):
+        _false_activation(**{key: value})
+
+
+@pytest.mark.parametrize(
+    ("audio", "scored"), [(4000.0, 0.0), (4000.0, -1.0), (3600.0, 4000.0)]
+)
+def test_the_scored_duration_must_be_positive_and_within_the_audio(audio, scored):
+    with pytest.raises(ValueError, match="scored_seconds"):
+        _false_activation(audio_seconds=audio, scored_seconds=scored)
+
+
+def test_a_rate_or_an_interval_is_never_stored():
+    """Derived at render time from count and duration, so a reader can check them."""
+    declared = KINDS["false-activation"].metrics | KINDS["false-activation"].variable_metrics
+    assert not any("rate" in key or "interval" in key for key in declared)
+    with pytest.raises(ValueError, match="rate_per_hour"):
+        _false_activation(rate_per_hour=2.0)
+
+
+def test_the_configured_threshold_must_be_among_those_measured():
+    with pytest.raises(ValueError, match="configured threshold"):
+        _false_activation(threshold=0.9)
+
+
+def test_a_threshold_key_must_be_spelled_as_threshold_label_spells_it():
+    """`0.850` would render PENDING in the `0.85` row."""
+    with pytest.raises(ValueError, match="0.850"):
+        _false_activation(
+            count_by_threshold={"0.5": 5, "0.850": 2},
+            labels_by_threshold={"0.5": {"on": 5}, "0.850": {"on": 2}},
+        )
+
+
+def test_counts_and_labels_must_cover_the_same_thresholds():
+    with pytest.raises(ValueError, match="share condition keys"):
+        _false_activation(labels_by_threshold={"0.85": {"on": 2}})
+
+
+def test_the_labels_must_add_up_to_the_count():
+    with pytest.raises(ValueError, match="sum to 3"):
+        _false_activation(
+            labels_by_threshold={"0.5": {"on": 4, "go": 1}, "0.85": {"on": 3}}
+        )
+
+
+@pytest.mark.parametrize("label", ["_unknown_", "_silence_", "marvin"])
+def test_a_label_the_trigger_cannot_fire_is_refused(label):
+    with pytest.raises(ValueError, match="cannot fire"):
+        _false_activation(
+            labels_by_threshold={"0.5": {"on": 4, label: 1}, "0.85": {"on": 2}}
+        )
+
+
+def test_a_count_that_rises_with_the_threshold_is_refused():
+    """The trigger guarantees the opposite; a record breaking it did not come from it."""
+    with pytest.raises(ValueError, match="cannot fire more often"):
+        _false_activation(
+            count_by_threshold={"0.5": 1, "0.85": 2},
+            labels_by_threshold={"0.5": {"on": 1}, "0.85": {"on": 2}},
+        )
+
+
+def test_a_measured_zero_is_a_valid_record():
+    _false_activation(
+        count_by_threshold={"0.5": 0, "0.85": 0},
+        labels_by_threshold={"0.5": {}, "0.85": {}},
+    )
