@@ -63,7 +63,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import numpy as np
@@ -71,8 +71,10 @@ import numpy as np
 from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES
 
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
-#: it understands from one it does not.
-SCHEMA_VERSION = 3
+#: it understands from one it does not. 4 added the optional `detail` field: older
+#: code reading a version-4 record would drop it, and with it the binding to its
+#: detail file.
+SCHEMA_VERSION = 4
 
 _FILENAME_DATE = "%Y%m%d"
 _NON_SLUG = re.compile(r"[^a-z0-9]+")
@@ -660,6 +662,42 @@ KIND_REPRODUCTION = RecordKind(
     repeatable_per_seed=True,
 )
 
+#: Where a record's detail file lives, relative to the record's own directory, so a
+#: record and its detail move to `superseded/` together and still resolve.
+DETAIL_DIR = "detail"
+
+#: The detail file's suffix, and it is load-bearing: `unreachable_commits` globs
+#: every `*.json` under `results/` and reads `provenance.git_commit` from it, and
+#: `load_records` loads every top-level `*.json` as a record. A detail file named
+#: `.json` would crash the first and, moved up a level, break the second.
+#: `.jsonl.gz` matches neither glob. Do not rename it to anything ending `.json`.
+DETAIL_SUFFIX = ".jsonl.gz"
+
+
+@dataclass(frozen=True)
+class DetailFile:
+    """A record's binding to the per-recording detail file its run wrote.
+
+    The digest is the binding: a detail file is committed evidence that nothing
+    renders, and without the digest it could be regenerated or swapped while every
+    record still looked valid. `sentinel checksum --check` recomputes it (see
+    :mod:`sentinel_kws.detail`).
+    """
+
+    path: str
+    sha256: str
+
+    def __post_init__(self) -> None:
+        parts = PurePosixPath(self.path).parts
+        if len(parts) != 2 or parts[0] != DETAIL_DIR or not parts[1].endswith(DETAIL_SUFFIX):
+            raise ValueError(
+                f"detail path {self.path!r} must be {DETAIL_DIR}/<name>{DETAIL_SUFFIX}, "
+                "relative to the record"
+            )
+        if not _SHA256_HEX.fullmatch(self.sha256):
+            raise ValueError(f"detail sha256 {self.sha256!r} is not a SHA-256 hex digest")
+
+
 #: Every kind, by name. A record naming an unknown kind raises: a kind that
 #: validates nothing is a record that promises nothing.
 KINDS: dict[str, RecordKind] = {
@@ -694,6 +732,7 @@ class ResultRecord:
     metrics: Mapping[str, Any]
     notes: str = ""
     schema_version: int = SCHEMA_VERSION
+    detail: DetailFile | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -728,6 +767,8 @@ class ResultRecord:
         payload = asdict(self)
         payload["provenance"]["seeds"] = list(self.provenance.seeds)
         payload["metrics"] = _jsonable(self.metrics)
+        if self.detail is None:
+            del payload["detail"]
         return payload
 
     @classmethod
@@ -763,6 +804,7 @@ class ResultRecord:
             metrics=dict(raw["metrics"]),
             notes=str(raw.get("notes", "")),
             schema_version=version,
+            detail=DetailFile(**raw["detail"]) if raw.get("detail") else None,
         )
 
 
@@ -1054,15 +1096,28 @@ def record_filename(record: ResultRecord) -> str:
     measured on one machine on one day collide on a single filename and two of the
     three cannot be written.
     """
+    return _filename_stem(record.task, record.provenance) + ".json"
+
+
+def detail_filename(task: str, provenance: Provenance) -> str:
+    """A detail file's name: the record naming scheme, one task for the whole run.
+
+    One run writes several records (one per MUSAN subset) and one detail file
+    covering them all, so the task is the run's rather than any one record's.
+    """
+    return _filename_stem(task, provenance) + DETAIL_SUFFIX
+
+
+def _filename_stem(task: str, provenance: Provenance) -> str:
     parts = [
-        _slug(record.task),
-        _slug(record.provenance.device.backend),
-        _slug(record.provenance.device.description),
+        _slug(task),
+        _slug(provenance.device.backend),
+        _slug(provenance.device.description),
     ]
-    if record.provenance.seed is not None:
-        parts.append(f"seed{record.provenance.seed}")
-    parts.append(_date_stamp(record.provenance.timestamp))
-    return "_".join(parts) + ".json"
+    if provenance.seed is not None:
+        parts.append(f"seed{provenance.seed}")
+    parts.append(_date_stamp(provenance.timestamp))
+    return "_".join(parts)
 
 
 def _date_stamp(timestamp: str) -> str:
@@ -1142,8 +1197,13 @@ def normalised_digest(path: Path | str) -> str:
     committed record hash differently on two machines and fail CI for a difference
     git does not see.
     """
-    payload = Path(path).read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(payload).hexdigest()
+    return normalised_digest_of(Path(path).read_bytes())
+
+
+def normalised_digest_of(payload: bytes) -> str:
+    """:func:`normalised_digest` of bytes in hand, so a detail file's binding digest
+    is computed exactly as `SHA256SUMS` computes it."""
+    return hashlib.sha256(payload.replace(b"\r\n", b"\n")).hexdigest()
 
 
 def checksum_entries(directory: Path | str) -> dict[str, str]:
