@@ -63,6 +63,23 @@ KIND_METRICS: dict[str, dict] = {
         "test_accuracy_delta": 0.0,
         "val_accuracy_delta": 0.0,
     },
+    "false-activation-breakdown": {
+        "source_record": "false-activation-musan-noise_invented_seed0_20261014.json",
+        "audio_subset": "noise",
+        "word": "on",
+        "tracks": 3,
+        "scored_seconds": 3600.0,
+        "windows": 36000,
+        "mean_posterior": 0.1,
+        "track_mean_posterior_quantiles": {"min": 0.0, "median": 0.1, "max": 0.2},
+        "argmax_windows": 100,
+        "genres": {"(none)": {"tracks": 3, "scored_seconds": 3600.0}},
+        "count_by_threshold": {"0.5": 4},
+        "tracks_firing_by_threshold": {"0.5": 2},
+        "tracks_for_half_by_threshold": {"0.5": 1},
+        "top_tracks_by_threshold": {"0.5": [["t1", 3, 1200.0], ["t2", 1, 1200.0]]},
+        "genre_count_by_threshold": {"0.5": {"(none)": 4}},
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -78,6 +95,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "false-activation": _WITH_BACKEND,
     "export-parity": _WITH_BACKEND,
     "reproduction": _TORCH_ONLY,
+    "false-activation-breakdown": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation")
