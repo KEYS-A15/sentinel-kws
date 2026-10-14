@@ -156,18 +156,100 @@ table shows which of the two it is.
 **Music is also split by whether a track has vocals.** MUSAN annotates each music
 track `Y` or `N` for vocals; 15 of its 660 tracks carry no annotation and form a
 third group, so `music-vocals`, `music-instrumental` and `music-unannotated` add up
-to `music`, word by word. If a word fires about as often per scored hour on
-instrumental tracks as on sung ones, it is not a sung word being heard but a decision
-boundary something in the music crosses. Compare per-word counts across groups as
-rates, against each row's own scored hours: the groups are not the same size.
+to `music`, word by word. Compare per-word counts across groups as rates, against
+each row's own scored hours: the groups are not the same size. The groups also
+differ in genre mix, which the split does not control for; see the correction
+below.
 
-At 0.85, `on` fires 30.3 times per scored hour on instrumental tracks (831 in
-27.40 h) against 19.8 on tracks with vocals (278 in 14.07 h), and 1.94 on 60.29 h
-of read speech: it fires on music MUSAN annotates as having no voice, and these
-records do not say what in that audio triggers it. `yes` (19 on vocal tracks, 1 on instrumental) and
-`right` (26 against 4) go the other way, which is what a sung word being heard looks
-like. That contrast shows the split separates something, so the `on` result is not
-an artifact of how the tracks were grouped.
+**`on` sits high across all of the music, and it splits by genre, not by vocals.**
+On instrumental tracks the mean posterior for `on` is 0.194 over every window,
+fired or not. The median track sits at 0.174 and the middle half at 0.114 to 0.245.
+`on` is the most probable class in 26.4% of all windows. On the speech subset the
+mean is 0.021 and the share is 1.4%. The firings at 0.85 are the upper tail of a
+distribution that sits high across the whole subset, not isolated spikes on a few
+tracks: 156 of the 419 instrumental tracks fire `on` at least once, and it takes 26
+of them to account for half the firings.
+
+At 0.85, instrumental western art music fires `on` 56.4 times per scored hour
+against 4.4 on instrumental hip-hop. Western art music *with* vocals fires more
+still, at 105.0.
+
+**Correction.** An earlier version of this section read the gap between
+instrumental tracks (30.3 per scored hour) and vocal tracks (19.8) as evidence that
+`on` is a decision boundary something in the music crosses, separate from words
+being sung. It also claimed the vocals split ruled out an artifact of how the
+tracks were grouped. Both readings were wrong. Within western art music the
+direction reverses: vocal tracks fire more than instrumental ones (105.0 against
+56.4). The pooled gap comes from the groups' genre mix. Western art music is 10.84
+of the instrumental group's 27.40 scored hours, but only 0.86 of the vocal group's
+14.07. `yes` and `right` do fire more on vocal tracks,
+which is consistent with sung words being heard, but that says nothing about `on`.
+These records do not say what in western art music raises the `on` posterior.
+
+The breakdown below is derived from the run's per-recording detail file by
+`sentinel breakdown`, which writes a record of its own. Genres are MUSAN's
+annotations. A track can list several genres and counts under each one, so genre
+rows overlap and do not sum to a total. The genre table has no interval: firings
+cluster within tracks, so a Poisson interval would be too narrow, and genres of a
+handful of tracks have no usable one at all. Compare genre rates only loosely, and
+not at all for a genre of a few tracks.
+
+<!-- sentinel:report false_activation_breakdown begin -->
+| Subset / word | Recordings | Scored audio (h) | Windows | Mean P(word) | Recording-mean P, p25 | median | p75 | Windows with word as argmax | Argmax share (%) | Threshold | Firings | Rate (per scored h) | Recordings firing | Fewest recordings holding half | Commit | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| music-instrumental / on | 419 | 27.40 | 988188 | 0.194 | 0.114 | 0.174 | 0.245 | 261092 | 26.4 | 0.85 | 831 | 30.3 | 156 | 26 | 730698b | false-activation-breakdown-musan-music-instrumental-on_python_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| music-vocals / on | 226 | 14.07 | 507365 | 0.125 | 0.061 | 0.106 | 0.158 | 72814 | 14.4 | 0.85 | 278 | 19.8 | 55 | 10 | 730698b | false-activation-breakdown-musan-music-vocals-on_python_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| speech / on | 426 | 60.29 | 2172117 | 0.021 | 0.013 | 0.018 | 0.027 | 29679 | 1.4 | 0.85 | 117 | 1.9 | 95 | 37 | 730698b | false-activation-breakdown-musan-speech-on_python_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+<!-- sentinel:report false_activation_breakdown end -->
+
+<!-- sentinel:report false_activation_genre begin -->
+| Subset / genre | Tracks | Scored audio (h) | Threshold | Firings | Rate (per scored h) |
+| --- | --- | --- | --- | --- | --- |
+| music-instrumental / romantic | 72 | 4.68 | 0.85 | 312 | 66.6 |
+| music-instrumental / experimental | 2 | 0.12 | 0.85 | 7 | 59.3 |
+| music-instrumental / westernart | 150 | 10.84 | 0.85 | 611 | 56.4 |
+| music-instrumental / classical | 36 | 3.19 | 0.85 | 166 | 52.1 |
+| music-instrumental / baroque | 43 | 3.13 | 0.85 | 133 | 42.5 |
+| music-instrumental / pop | 36 | 2.05 | 0.85 | 82 | 40.0 |
+| music-instrumental / adventure | 9 | 0.88 | 0.85 | 18 | 20.5 |
+| music-instrumental / electronica | 110 | 7.02 | 0.85 | 128 | 18.2 |
+| music-instrumental / folk | 21 | 1.25 | 0.85 | 20 | 16.0 |
+| music-instrumental / jazz | 58 | 4.29 | 0.85 | 54 | 12.6 |
+| music-instrumental / blues | 24 | 1.99 | 0.85 | 23 | 11.5 |
+| music-instrumental / indierock | 10 | 0.62 | 0.85 | 4 | 6.4 |
+| music-instrumental / rock | 65 | 3.60 | 0.85 | 23 | 6.4 |
+| music-instrumental / country | 4 | 0.16 | 0.85 | 1 | 6.1 |
+| music-instrumental / hiphop | 19 | 0.92 | 0.85 | 4 | 4.4 |
+| music-instrumental / dance | 5 | 0.41 | 0.85 | 1 | 2.4 |
+| music-instrumental / funk | 3 | 0.28 | 0.85 | 0 | none fired |
+| music-instrumental / latin | 1 | 0.08 | 0.85 | 0 | none fired |
+| music-instrumental / metal | 1 | 0.01 | 0.85 | 0 | none fired |
+| music-instrumental / mondernist | 1 | 0.03 | 0.85 | 0 | none fired |
+| music-instrumental / rap | 13 | 0.51 | 0.85 | 0 | none fired |
+| music-instrumental / rnb | 1 | 0.10 | 0.85 | 0 | none fired |
+| music-instrumental / soul | 2 | 0.14 | 0.85 | 0 | none fired |
+| music-vocals / classical | 1 | 0.07 | 0.85 | 8 | 119.5 |
+| music-vocals / westernart | 18 | 0.86 | 0.85 | 90 | 105.0 |
+| music-vocals / baroque | 17 | 0.79 | 0.85 | 82 | 103.7 |
+| music-vocals / adventure | 6 | 0.52 | 0.85 | 28 | 53.7 |
+| music-vocals / gospel | 6 | 0.57 | 0.85 | 14 | 24.6 |
+| music-vocals / pop | 93 | 6.00 | 0.85 | 129 | 21.5 |
+| music-vocals / folk | 30 | 1.82 | 0.85 | 23 | 12.7 |
+| music-vocals / jazz | 5 | 0.33 | 0.85 | 4 | 12.1 |
+| music-vocals / blues | 17 | 1.09 | 0.85 | 4 | 3.7 |
+| music-vocals / indierock | 10 | 0.59 | 0.85 | 2 | 3.4 |
+| music-vocals / country | 13 | 0.80 | 0.85 | 2 | 2.5 |
+| music-vocals / electronica | 9 | 0.51 | 0.85 | 1 | 2.0 |
+| music-vocals / hiphop | 54 | 3.38 | 0.85 | 5 | 1.5 |
+| music-vocals / metal | 21 | 1.14 | 0.85 | 1 | 0.9 |
+| music-vocals / rock | 22 | 1.28 | 0.85 | 1 | 0.8 |
+| music-vocals / rap | 60 | 3.59 | 0.85 | 2 | 0.6 |
+| music-vocals / dance | 13 | 0.91 | 0.85 | 0 | none fired |
+| music-vocals / funk | 6 | 0.38 | 0.85 | 0 | none fired |
+| music-vocals / latin | 1 | 0.06 | 0.85 | 0 | none fired |
+| music-vocals / rnb | 4 | 0.22 | 0.85 | 0 | none fired |
+| music-vocals / soul | 3 | 0.19 | 0.85 | 0 | none fired |
+<!-- sentinel:report false_activation_genre end -->
 
 **The pass is deterministic.** The 2026-10-14 records below (commit `679c0df`)
 reproduce two independent earlier passes exactly: equal counts, per-word counts and
