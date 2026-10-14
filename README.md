@@ -169,12 +169,14 @@ records do not say what in that audio triggers it. `yes` (19 on vocal tracks, 1 
 like. That contrast shows the split separates something, so the `on` result is not
 an artifact of how the tracks were grouped.
 
-**The pass is deterministic.** The 2026-10-10 records below (commit `7bfc219`)
-reproduce an independent 2026-10-08 pass (commit `ec57ae3`) exactly: equal counts,
-per-word counts and durations for speech, music and noise at every threshold, on the
-same archive, ONNX Runtime version, thread count and CPU. The earlier records are in
-`results/superseded/`, kept as the other side of that comparison and cited for
-nothing else.
+**The pass is deterministic.** The 2026-10-14 records below (commit `679c0df`)
+reproduce two independent earlier passes exactly: equal counts, per-word counts and
+durations at every threshold, on the same archive, ONNX Runtime version, thread
+count and CPU. Speech, music and noise match both the 2026-10-08 pass (commit
+`ec57ae3`) and the 2026-10-10 pass (commit `7bfc219`), three runs on three dates.
+The three music groups were first measured on 2026-10-10 and match that pass, two
+runs on two dates. The earlier records are in `results/superseded/`, kept as the
+other side of that comparison and cited for nothing else.
 
 **What a threshold costs is not in this table yet.** A threshold of 1.0 almost never
 fires and would look perfect here. The other half is the detection rate on command
@@ -296,12 +298,12 @@ Where each subset's rows came from:
 <!-- sentinel:report false_activation_source begin -->
 | Subset | Corpus | Version | Files | Audio (h) | Scored audio (h) | Configured threshold | Archive MD5 (publisher) | Archive SHA-256 (local) | Runtime | Runtime version | Threads | Commit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| speech | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
-| music | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
-| music-vocals | MUSAN | openslr-17 | 226 | 14.15 | 14.07 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
-| music-instrumental | MUSAN | openslr-17 | 419 | 27.56 | 27.40 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-music-instrumental_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
-| music-unannotated | MUSAN | openslr-17 | 15 | 0.90 | 0.90 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
-| noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 7bfc219 | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json |
+| speech | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| music | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| music-vocals | MUSAN | openslr-17 | 226 | 14.15 | 14.07 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| music-instrumental | MUSAN | openslr-17 | 419 | 27.56 | 27.40 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-music-instrumental_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| music-unannotated | MUSAN | openslr-17 | 15 | 0.90 | 0.90 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
+| noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json |
 <!-- sentinel:report false_activation_source end -->
 
 ## Install

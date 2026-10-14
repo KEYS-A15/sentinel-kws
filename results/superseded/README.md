@@ -55,3 +55,20 @@ The 2026-10-10 records reproduce these exactly. For each subset,
 at every threshold, as are `audio_files`, `audio_seconds` and `scored_seconds`.
 Both runs had the same archive MD5 and SHA-256, ONNX Runtime 1.30.0, 16 threads,
 and the same CPU. The README states this and names these files as the earlier run.
+
+### `false-activation-musan-{speech,music,noise,music-vocals,music-instrumental,music-unannotated}_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261010.json`
+
+Six records, commit `7bfc219`, clean tree, schema version 3. Still valid under the
+current `false-activation` kind; nothing in them is wrong. Superseded by the
+2026-10-14 pass at commit `679c0df`, which measured the same six subsets and wrote a
+per-recording detail file (`results/detail/`) bound to its records by digest, which
+these records cannot name.
+
+The 2026-10-14 records reproduce these exactly. For each of the six subsets,
+`count_by_threshold` and the per-word counts (missing words read as zero) are equal
+at every threshold, as are `audio_files`, `audio_seconds` and `scored_seconds`.
+Both runs had the same archive MD5 and SHA-256, input hash, config hash, ONNX
+Runtime 1.30.0, 16 threads, and the same CPU. Speech, music and noise also equal the
+2026-10-08 records above, so those three subsets have reproduced across three
+passes; the three music groups, first measured on 2026-10-10, across two. The
+README states this and names these files and the 2026-10-08 ones as the earlier runs.
