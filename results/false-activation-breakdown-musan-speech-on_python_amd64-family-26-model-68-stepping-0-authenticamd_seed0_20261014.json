@@ -1,0 +1,565 @@
+{
+  "duration_seconds": 0.07919700001366436,
+  "kind": "false-activation-breakdown",
+  "metrics": {
+    "argmax_windows": 29679,
+    "audio_subset": "speech",
+    "count_by_threshold": {
+      "0.5": 1600,
+      "0.6": 996,
+      "0.7": 519,
+      "0.8": 216,
+      "0.85": 117,
+      "0.9": 51,
+      "0.95": 11,
+      "0.99": 1
+    },
+    "genre_count_by_threshold": {
+      "0.5": {
+        "(none)": 1600
+      },
+      "0.6": {
+        "(none)": 996
+      },
+      "0.7": {
+        "(none)": 519
+      },
+      "0.8": {
+        "(none)": 216
+      },
+      "0.85": {
+        "(none)": 117
+      },
+      "0.9": {
+        "(none)": 51
+      },
+      "0.95": {
+        "(none)": 11
+      },
+      "0.99": {
+        "(none)": 1
+      }
+    },
+    "genres": {
+      "(none)": {
+        "scored_seconds": 217041.30000000112,
+        "tracks": 426
+      }
+    },
+    "mean_posterior": 0.020841781452407993,
+    "scored_seconds": 217041.30000000002,
+    "source_record": "false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json",
+    "top_tracks_by_threshold": {
+      "0.5": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0099.wav",
+          25,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          25,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0228.wav",
+          24,
+          598.6
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0007.wav",
+          22,
+          410.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0100.wav",
+          21,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0161.wav",
+          21,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0120.wav",
+          19,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0202.wav",
+          19,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0010.wav",
+          17,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          17,
+          571.1
+        ]
+      ],
+      "0.6": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0099.wav",
+          22,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0100.wav",
+          19,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          16,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0120.wav",
+          14,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0228.wav",
+          14,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          13,
+          571.1
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0007.wav",
+          12,
+          410.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0121.wav",
+          12,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0189.wav",
+          12,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0225.wav",
+          12,
+          598.6
+        ]
+      ],
+      "0.7": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0099.wav",
+          14,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          13,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0100.wav",
+          10,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0010.wav",
+          9,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0120.wav",
+          8,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          8,
+          571.1
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0225.wav",
+          8,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0228.wav",
+          8,
+          598.6
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0007.wav",
+          6,
+          410.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0139.wav",
+          6,
+          595.6
+        ]
+      ],
+      "0.8": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          7,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0081.wav",
+          4,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          4,
+          571.1
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0025.wav",
+          3,
+          297.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0001.wav",
+          3,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0007.wav",
+          3,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0040.wav",
+          3,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0047.wav",
+          3,
+          550.9
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0079.wav",
+          3,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0099.wav",
+          3,
+          598.6
+        ]
+      ],
+      "0.85": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          6,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          3,
+          571.1
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0202.wav",
+          3,
+          598.6
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0123.wav",
+          2,
+          196.60000000000002
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0001.wav",
+          2,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0011.wav",
+          2,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0024.wav",
+          2,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0037.wav",
+          2,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0048.wav",
+          2,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0050.wav",
+          2,
+          598.7
+        ]
+      ],
+      "0.9": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0224.wav",
+          6,
+          583.0
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0037.wav",
+          2,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          2,
+          571.1
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0056.wav",
+          1,
+          160.5
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0060.wav",
+          1,
+          603.6
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0083.wav",
+          1,
+          534.9
+        ],
+        [
+          "musan/speech/librivox/speech-librivox-0085.wav",
+          1,
+          591.8000000000001
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0000.wav",
+          1,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0001.wav",
+          1,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0022.wav",
+          1,
+          598.6
+        ]
+      ],
+      "0.95": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0022.wav",
+          1,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0037.wav",
+          1,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0038.wav",
+          1,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0048.wav",
+          1,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0050.wav",
+          1,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0063.wav",
+          1,
+          598.7
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0069.wav",
+          1,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0078.wav",
+          1,
+          598.6
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0190.wav",
+          1,
+          571.1
+        ],
+        [
+          "musan/speech/us-gov/speech-us-gov-0196.wav",
+          1,
+          624.0
+        ]
+      ],
+      "0.99": [
+        [
+          "musan/speech/us-gov/speech-us-gov-0038.wav",
+          1,
+          598.6
+        ]
+      ]
+    },
+    "track_mean_posterior_quantiles": {
+      "max": 0.06757730431988705,
+      "median": 0.018042701499050347,
+      "min": 0.0022942958176850026,
+      "p25": 0.012851737788818741,
+      "p75": 0.026744611233253952
+    },
+    "tracks": 426,
+    "tracks_firing_by_threshold": {
+      "0.5": 317,
+      "0.6": 268,
+      "0.7": 206,
+      "0.8": 139,
+      "0.85": 95,
+      "0.9": 44,
+      "0.95": 11,
+      "0.99": 1
+    },
+    "tracks_for_half_by_threshold": {
+      "0.5": 66,
+      "0.6": 58,
+      "0.7": 51,
+      "0.8": 44,
+      "0.85": 37,
+      "0.9": 19,
+      "0.95": 6,
+      "0.99": 1
+    },
+    "windows": 2172117,
+    "word": "on"
+  },
+  "notes": "",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "python",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": null
+    },
+    "git_commit": "730698b9ecc8a7f0a86b0c6b64bcc06500ab825b",
+    "git_dirty": false,
+    "input_hash": "53b26d0edb0cb45c07e7a13bf5ee6f4d826af67f2952f5b85854a15529ddd2cf",
+    "runtime": {
+      "backend_version": null,
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": null
+    },
+    "seeds": [
+      0
+    ],
+    "timestamp": "2026-10-14T11:25:03+00:00"
+  },
+  "schema_version": 4,
+  "task": "false-activation-breakdown-musan-speech-on"
+}

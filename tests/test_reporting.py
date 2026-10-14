@@ -558,6 +558,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "false_activation",
         "false_activation_labels",
         "false_activation_source",
+        "false_activation_breakdown",
+        "false_activation_genre",
         "export_parity",
         "accuracy_reproduction",
     }
@@ -1063,3 +1065,45 @@ def test_the_floor_note_agrees_with_the_condition_count():
         ]
     )
     assert "of 2 conditions." in two
+
+
+def test_genre_rows_rank_by_rate_and_never_render_a_zero_rate():
+    """Invented test data. A zero count renders as `none fired`, never 0.0."""
+    config = {"stream": {"threshold": 0.85}}
+    record = ResultRecord(
+        kind="false-activation-breakdown",
+        task=reporting.breakdown_task("music-instrumental"),
+        provenance=_provenance(
+            "accuracy", config=config, config_hash=hash_mapping(config)
+        ),
+        duration_seconds=1.0,
+        metrics={
+            "source_record": "x.json",
+            "audio_subset": "music-instrumental",
+            "word": "on",
+            "tracks": 2,
+            "scored_seconds": 7200.0,
+            "windows": 10,
+            "mean_posterior": 0.2,
+            "track_mean_posterior_quantiles": {"p25": 0.1, "median": 0.2, "p75": 0.3},
+            "argmax_windows": 3,
+            "genres": {
+                "jazz": {"tracks": 1, "scored_seconds": 3600.0},
+                "rock": {"tracks": 1, "scored_seconds": 3600.0},
+            },
+            "count_by_threshold": {"0.85": 4},
+            "tracks_firing_by_threshold": {"0.85": 1},
+            "tracks_for_half_by_threshold": {"0.85": 1},
+            "top_tracks_by_threshold": {"0.85": [["t1", 4, 3600.0]]},
+            "genre_count_by_threshold": {"0.85": {"jazz": 0, "rock": 4}},
+        },
+    )
+    rows = reporting.genre_rows([record])
+    table = reporting.markdown_table(reporting.GENRE_COLUMNS, rows, [record])
+    lines = table.splitlines()[2:]
+    assert lines[0].startswith("| music-instrumental / rock | 1 | 1.00 | 0.85 | 4 | 4.0 |")
+    assert lines[1].endswith("| 0 | none fired |")
+    assert lines[2] == f"| music-vocals / {PENDING} | " + " | ".join([PENDING] * 5) + " |"
+    summary = reporting.readme_tables([record], [None], [0.85])["false_activation_breakdown"]
+    assert "| music-instrumental / on | 2 | 2.00 | 10 | 0.200 |" in summary
+    assert "| 30.0 | 0.85 | 4 | 2.0 | 1 | 1 |" in summary

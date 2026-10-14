@@ -130,6 +130,7 @@ RATE_DENOMINATORS: dict[str, str] = {
 DURATION_DENOMINATORS: dict[str, str] = {
     "#rate_per_scored_hour": "#scored_hours",
     "#rate_interval": "#scored_hours",
+    "#breakdown_rate": "#scored_hours",
 }
 
 
@@ -238,6 +239,45 @@ def _fired(record: ResultRecord, argument: str) -> int | None:
     return None if by_label is None else int(by_label.get(word, 0))
 
 
+def _configured(record: ResultRecord) -> str:
+    """The trigger threshold the source run was configured with, as a sweep label."""
+    return threshold_label(record.provenance.config["stream"]["threshold"])
+
+
+def _at_configured(record: ResultRecord, metric: str) -> Any:
+    return record.metrics.get(metric, {}).get(_configured(record))
+
+
+def _breakdown_rate(record: ResultRecord) -> float:
+    return false_activations_per_hour(
+        int(_at_configured(record, "count_by_threshold")),
+        float(record.metrics["scored_seconds"]),
+    )
+
+
+def _argmax_share(record: ResultRecord) -> float:
+    return 100.0 * int(record.metrics["argmax_windows"]) / int(record.metrics["windows"])
+
+
+def _genre_count(record: ResultRecord, genre: str) -> int:
+    return int(_at_configured(record, "genre_count_by_threshold")[genre])
+
+
+def _genre_hours(record: ResultRecord, genre: str) -> float:
+    return float(record.metrics["genres"][genre]["scored_seconds"]) / 3600.0
+
+
+def _genre_rate(record: ResultRecord, genre: str) -> float | str:
+    """`none fired` for a zero count: this table carries no interval (see
+    `GENRE_COLUMNS`), and a zero count is a bound, never a rate of zero."""
+    count = _genre_count(record, genre)
+    if not count:
+        return "none fired"
+    return false_activations_per_hour(
+        count, float(record.metrics["genres"][genre]["scored_seconds"])
+    )
+
+
 _DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
@@ -248,6 +288,14 @@ _DERIVED: dict[str, Callable[..., Any]] = {
     "#labels": _labels,
     "#fired": _fired,
     "#unknown_fp_interval": _unknown_fp_interval,
+    "#configured": _configured,
+    "#at_configured": _at_configured,
+    "#breakdown_rate": _breakdown_rate,
+    "#argmax_share": _argmax_share,
+    "#genre_tracks": lambda r, g: int(r.metrics["genres"][g]["tracks"]),
+    "#genre_hours": _genre_hours,
+    "#genre_count": _genre_count,
+    "#genre_rate": _genre_rate,
 }
 
 
@@ -726,6 +774,106 @@ FALSE_ACTIVATION_SOURCE_ROWS: tuple[Row, ...] = tuple(
     Row(label=subset, task=false_activation_task(subset)) for subset in MUSAN_SUBSETS
 )
 
+#: The word and subsets `sentinel breakdown` has been run for. A subset listed here
+#: renders PENDING until its breakdown record exists.
+BREAKDOWN_WORD = "on"
+BREAKDOWN_SUBSETS = ("music-instrumental", "music-vocals", "speech")
+
+
+def breakdown_task(subset: str, word: str = BREAKDOWN_WORD) -> str:
+    return f"false-activation-breakdown-musan-{subset}-{word}"
+
+
+#: Where a subset's recordings sit in one word's posterior, and how its firings at
+#: the configured threshold spread across recordings. The posterior columns cover
+#: every window, fired or not; the firing columns only the threshold.
+BREAKDOWN_COLUMNS: tuple[Column, ...] = (
+    Column(header="Recordings", key="tracks"),
+    Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+    Column(header="Windows", key="windows"),
+    Column(header="Mean P(word)", key="mean_posterior", precision=3),
+    Column(
+        header="Recording-mean P, p25", key="track_mean_posterior_quantiles.p25", precision=3
+    ),
+    Column(header="median", key="track_mean_posterior_quantiles.median", precision=3),
+    Column(header="p75", key="track_mean_posterior_quantiles.p75", precision=3),
+    Column(header="Windows with word as argmax", key="argmax_windows"),
+    Column(header="Argmax share (%)", key="#argmax_share", precision=1),
+    Column(header="Threshold", key="#configured"),
+    Column(header="Firings", key="#at_configured.count_by_threshold"),
+    Column(header="Rate (per scored h)", key="#breakdown_rate", precision=1),
+    Column(header="Recordings firing", key="#at_configured.tracks_firing_by_threshold"),
+    Column(
+        header="Fewest recordings holding half",
+        key="#at_configured.tracks_for_half_by_threshold",
+    ),
+    Column(header="Commit", key="@commit"),
+    Column(header="Source", key="@source"),
+)
+
+BREAKDOWN_ROWS: tuple[Row, ...] = tuple(
+    Row(label=f"{subset} / {BREAKDOWN_WORD}", task=breakdown_task(subset))
+    for subset in BREAKDOWN_SUBSETS
+)
+
+#: The per-genre table carries no interval, on purpose. A Poisson interval treats
+#: every firing as independent, and they are not: firings cluster within recordings
+#: (the breakdown table's "fewest recordings holding half"), so the interval would
+#: be too narrow, most of all for a genre of a handful of tracks. Genres also
+#: overlap -- MUSAN lists several per track and a track counts under each -- so the
+#: rows are not independent of one another either.
+GENRE_COLUMNS: tuple[Column, ...] = (
+    Column(header="Tracks", key="#genre_tracks"),
+    Column(header="Scored audio (h)", key="#genre_hours"),
+    Column(header="Threshold", key="#configured"),
+    Column(header="Firings", key="#genre_count"),
+    Column(header="Rate (per scored h)", key="#genre_rate"),
+)
+
+
+def genre_rows(records: Iterable[ResultRecord]) -> tuple[Row, ...]:
+    """One row per genre per music breakdown, highest rate first.
+
+    Built from the records because the genres are MUSAN's, not config's. A music
+    subset with no breakdown record still gets one row, PENDING across.
+    """
+    rows: list[Row] = []
+    grouped = _by_task(records)
+    for subset in (s for s in BREAKDOWN_SUBSETS if s.startswith("music")):
+        task = breakdown_task(subset)
+        found = grouped.get(task, ())
+        if not found:
+            rows.append(Row(label=f"{subset} / {PENDING}", task=task))
+            continue
+        genres = {g for r in found for g in r.metrics["genres"]}
+        ranked = sorted(
+            genres,
+            key=lambda g: (
+                -max(_genre_count(r, g) / _genre_hours(r, g) for r in found),
+                g,
+            ),
+        )
+        rows += [
+            Row(
+                label=f"{subset} / {genre}",
+                task=task,
+                columns=(
+                    Column(header="Tracks", key=f"#genre_tracks.{genre}"),
+                    Column(
+                        header="Scored audio (h)", key=f"#genre_hours.{genre}", precision=2
+                    ),
+                    Column(header="Threshold", key="#configured"),
+                    Column(header="Firings", key=f"#genre_count.{genre}"),
+                    Column(
+                        header="Rate (per scored h)", key=f"#genre_rate.{genre}", precision=1
+                    ),
+                ),
+            )
+            for genre in ranked
+        ]
+    return tuple(rows)
+
+
 EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
     Column(header="Checkpoint seed", key="@seed", aggregate="unique"),
     Column(header="Max abs diff", key="max_abs_diff", precision=6, aggregate="unique"),
@@ -914,6 +1062,15 @@ def readme_tables(
             FALSE_ACTIVATION_SOURCE_ROWS,
             materialised,
             label_header="Subset",
+        ),
+        "false_activation_breakdown": markdown_table(
+            BREAKDOWN_COLUMNS, BREAKDOWN_ROWS, materialised, label_header="Subset / word"
+        ),
+        "false_activation_genre": markdown_table(
+            GENRE_COLUMNS,
+            genre_rows(materialised),
+            materialised,
+            label_header="Subset / genre",
         ),
         "export_parity": markdown_table(
             EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"

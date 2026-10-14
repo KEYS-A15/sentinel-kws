@@ -157,13 +157,7 @@ def _false_activation_disagreements(
     name: str, metrics: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
 ) -> list[str]:
     """Where a false-activation record and the detail rows of its subset disagree."""
-    subset = metrics["audio_subset"]
-    mine = [
-        r
-        for r in rows
-        if r["subset"] == subset
-        or (r["group"] is not None and f"{r['subset']}-{r['group']}" == subset)
-    ]
+    mine = subset_rows(rows, metrics["audio_subset"])
     found = []
     if len(mine) != metrics["audio_files"]:
         found.append(
@@ -183,3 +177,100 @@ def _false_activation_disagreements(
                 f"has {dict(fired)}"
             )
     return found
+
+
+def subset_rows(
+    rows: Sequence[Mapping[str, Any]], subset: str
+) -> list[Mapping[str, Any]]:
+    """The rows a record of `subset` covers: `music` holds every group's rows,
+    `music-vocals` only its own."""
+    return [
+        r
+        for r in rows
+        if r["subset"] == subset
+        or (r["group"] is not None and f"{r['subset']}-{r['group']}" == subset)
+    ]
+
+
+#: How many tracks a breakdown names per threshold. Enough to see whether a handful
+#: dominate; the full ranking is the detail file itself.
+TOP_TRACKS = 10
+
+#: The genre key for a recording MUSAN gives no genre.
+NO_GENRE = "(none)"
+
+
+def breakdown(
+    rows: Sequence[Mapping[str, Any]], head: Mapping[str, Any], word: str
+) -> dict[str, Any]:
+    """Where one word's firings sit across a subset's recordings, and where the
+    recordings sit in that word's posterior whether they fired or not.
+
+    Counts, not shares: a share is derived from the count beside it, so a reader can
+    check it. Genres come from MUSAN's comma-separated annotation and a track counts
+    under every genre it lists, so genre counts overlap and do not sum to the total.
+    `mean_posterior` weights every window equally; the quantiles are over per-track
+    means, so one long track cannot hide that most tracks sit elsewhere.
+    """
+    index = list(head["classes"]).index(word)
+    genres_of = [(r["genres"] or NO_GENRE).split(",") for r in rows]
+    genre_tracks: Counter[str] = Counter(g for gs in genres_of for g in gs)
+    genre_seconds: dict[str, float] = {}
+    for r, gs in zip(rows, genres_of, strict=True):
+        for g in gs:
+            genre_seconds[g] = genre_seconds.get(g, 0.0) + r["scored_seconds"]
+
+    count, firing, for_half, top, by_genre = {}, {}, {}, {}, {}
+    for threshold in head["thresholds"]:
+        per_track = [
+            sum(1 for d in r["detections"].get(threshold, ()) if d[0] == word) for r in rows
+        ]
+        ranked = sorted(zip(per_track, rows, strict=True), key=lambda p: (-p[0], p[1]["name"]))
+        total = sum(per_track)
+        count[threshold] = total
+        firing[threshold] = sum(1 for n in per_track if n)
+        running, needed = 0, 0
+        for n, _ in ranked:
+            if 2 * running >= total:
+                break
+            running, needed = running + n, needed + 1
+        for_half[threshold] = needed
+        top[threshold] = [
+            [r["name"], n, r["scored_seconds"]] for n, r in ranked[:TOP_TRACKS] if n
+        ]
+        fired_by_genre: Counter[str] = Counter()
+        for n, gs in zip(per_track, genres_of, strict=True):
+            for g in gs:
+                fired_by_genre[g] += n
+        by_genre[threshold] = {g: fired_by_genre[g] for g in sorted(genre_tracks)}
+
+    windowed = [r for r in rows if r["windows"]]
+    windows = sum(r["windows"] for r in windowed)
+    track_means = np.array([r["mean_posterior"][index] for r in windowed])
+    return {
+        "word": word,
+        "tracks": len(rows),
+        "scored_seconds": math.fsum(r["scored_seconds"] for r in rows),
+        "windows": windows,
+        "mean_posterior": math.fsum(
+            r["mean_posterior"][index] * r["windows"] for r in windowed
+        )
+        / windows,
+        "track_mean_posterior_quantiles": dict(
+            zip(
+                ("min", "p25", "median", "p75", "max"),
+                np.quantile(track_means, [0.0, 0.25, 0.5, 0.75, 1.0]).tolist(),
+                strict=True,
+            )
+        ),
+        "argmax_windows": sum(r["argmax_counts"][index] for r in rows),
+        "genres": {
+            g: {"tracks": genre_tracks[g], "scored_seconds": genre_seconds[g]}
+            for g in sorted(genre_tracks)
+        },
+        "count_by_threshold": count,
+        "tracks_firing_by_threshold": firing,
+        "tracks_for_half_by_threshold": for_half,
+        "top_tracks_by_threshold": top,
+        "genre_count_by_threshold": by_genre,
+    }

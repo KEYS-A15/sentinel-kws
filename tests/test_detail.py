@@ -127,3 +127,23 @@ def test_encoding_is_byte_stable():
 def test_a_detail_reference_outside_the_scheme_is_refused(path):
     with pytest.raises(ValueError, match="must be detail/"):
         results.DetailFile(path=path, sha256="0" * 64)
+
+
+def test_a_breakdown_counts_one_word_per_track_and_genre():
+    rows = [
+        _row("t1", "music", "instrumental", ["on", "on", "on", "off"]),
+        _row("t2", "music", "instrumental", ["on"]),
+        _row("t3", "music", "instrumental", []),
+    ]
+    rows[0]["genres"], rows[1]["genres"] = "jazz,blues", "jazz"
+    out = detail.breakdown(rows, detail.header(["0.5"]), "on")
+    assert out["count_by_threshold"] == {"0.5": 4}
+    assert out["tracks_firing_by_threshold"] == {"0.5": 2}
+    assert out["tracks_for_half_by_threshold"] == {"0.5": 1}
+    assert out["top_tracks_by_threshold"]["0.5"] == [["t1", 3, 1.5], ["t2", 1, 1.5]]
+    assert out["genre_count_by_threshold"]["0.5"] == {
+        "(none)": 0, "blues": 3, "jazz": 4
+    }
+    assert out["genres"]["jazz"] == {"tracks": 2, "scored_seconds": 3.0}
+    assert out["mean_posterior"] == pytest.approx(1.0 / NUM_CLASSES)
+    assert out["windows"] == 12

@@ -1,0 +1,236 @@
+{
+  "detail": {
+    "path": "detail/false-activation-musan_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.jsonl.gz",
+    "sha256": "53b26d0edb0cb45c07e7a13bf5ee6f4d826af67f2952f5b85854a15529ddd2cf"
+  },
+  "duration_seconds": 1244.0956300001126,
+  "kind": "false-activation",
+  "metrics": {
+    "audio_archive_md5": "0c472d4fc0c5141eca47ad1ffeb2a7df",
+    "audio_archive_sha256": "86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1",
+    "audio_corpus": "MUSAN",
+    "audio_files": 660,
+    "audio_seconds": 153412.7663125,
+    "audio_subset": "music",
+    "audio_version": "openslr-17",
+    "count_by_threshold": {
+      "0.5": 31222,
+      "0.6": 18200,
+      "0.7": 9509,
+      "0.8": 4132,
+      "0.85": 2299,
+      "0.9": 1108,
+      "0.95": 319,
+      "0.99": 23
+    },
+    "labels_by_threshold": {
+      "0.5": {
+        "down": 5892,
+        "go": 3308,
+        "left": 99,
+        "no": 3560,
+        "off": 1088,
+        "on": 14958,
+        "right": 353,
+        "stop": 880,
+        "up": 624,
+        "yes": 460
+      },
+      "0.6": {
+        "down": 3282,
+        "go": 1978,
+        "left": 47,
+        "no": 1963,
+        "off": 550,
+        "on": 9055,
+        "right": 220,
+        "stop": 492,
+        "up": 361,
+        "yes": 252
+      },
+      "0.7": {
+        "down": 1706,
+        "go": 1059,
+        "left": 17,
+        "no": 951,
+        "off": 236,
+        "on": 4849,
+        "right": 111,
+        "stop": 261,
+        "up": 200,
+        "yes": 119
+      },
+      "0.8": {
+        "down": 772,
+        "go": 490,
+        "left": 6,
+        "no": 368,
+        "off": 92,
+        "on": 2068,
+        "right": 51,
+        "stop": 138,
+        "up": 104,
+        "yes": 43
+      },
+      "0.85": {
+        "down": 444,
+        "go": 280,
+        "left": 2,
+        "no": 195,
+        "off": 43,
+        "on": 1132,
+        "right": 30,
+        "stop": 87,
+        "up": 66,
+        "yes": 20
+      },
+      "0.9": {
+        "down": 222,
+        "go": 159,
+        "left": 0,
+        "no": 81,
+        "off": 17,
+        "on": 505,
+        "right": 19,
+        "stop": 52,
+        "up": 44,
+        "yes": 9
+      },
+      "0.95": {
+        "down": 81,
+        "go": 65,
+        "left": 0,
+        "no": 19,
+        "off": 1,
+        "on": 104,
+        "right": 6,
+        "stop": 21,
+        "up": 20,
+        "yes": 2
+      },
+      "0.99": {
+        "down": 8,
+        "go": 6,
+        "left": 0,
+        "no": 0,
+        "off": 0,
+        "on": 1,
+        "right": 0,
+        "stop": 4,
+        "up": 4,
+        "yes": 0
+      }
+    },
+    "scored_seconds": 152521.00000000017,
+    "threshold": 0.85
+  },
+  "notes": "checkpoint checkpoints\\best_seed0.pt",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "onnxruntime-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "679c0df26249dca9150d225949d3ac35f104b650",
+    "git_dirty": false,
+    "input_hash": "86a4b6284dbb28bb23e058af02c34420849adf4c071cb0ad415324443835d7e1",
+    "runtime": {
+      "backend_version": "1.30.0",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      0
+    ],
+    "timestamp": "2026-10-14T11:11:00+00:00"
+  },
+  "schema_version": 4,
+  "task": "false-activation-musan-music"
+}
