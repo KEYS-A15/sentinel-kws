@@ -1,0 +1,799 @@
+{
+  "duration_seconds": 0.07596440007910132,
+  "kind": "false-activation-breakdown",
+  "metrics": {
+    "argmax_windows": 72814,
+    "audio_subset": "music-vocals",
+    "count_by_threshold": {
+      "0.5": 3286,
+      "0.6": 1965,
+      "0.7": 1040,
+      "0.8": 458,
+      "0.85": 278,
+      "0.9": 154,
+      "0.95": 37,
+      "0.99": 0
+    },
+    "genre_count_by_threshold": {
+      "0.5": {
+        "adventure": 141,
+        "baroque": 928,
+        "blues": 173,
+        "classical": 56,
+        "country": 110,
+        "dance": 19,
+        "electronica": 34,
+        "folk": 582,
+        "funk": 43,
+        "gospel": 197,
+        "hiphop": 206,
+        "indierock": 59,
+        "jazz": 82,
+        "latin": 20,
+        "metal": 9,
+        "pop": 1505,
+        "rap": 93,
+        "rnb": 6,
+        "rock": 122,
+        "soul": 1,
+        "westernart": 984
+      },
+      "0.6": {
+        "adventure": 93,
+        "baroque": 613,
+        "blues": 94,
+        "classical": 35,
+        "country": 56,
+        "dance": 7,
+        "electronica": 23,
+        "folk": 318,
+        "funk": 19,
+        "gospel": 108,
+        "hiphop": 102,
+        "indierock": 26,
+        "jazz": 43,
+        "latin": 10,
+        "metal": 3,
+        "pop": 877,
+        "rap": 44,
+        "rnb": 3,
+        "rock": 56,
+        "soul": 0,
+        "westernart": 648
+      },
+      "0.7": {
+        "adventure": 58,
+        "baroque": 349,
+        "blues": 32,
+        "classical": 26,
+        "country": 19,
+        "dance": 3,
+        "electronica": 13,
+        "folk": 149,
+        "funk": 6,
+        "gospel": 50,
+        "hiphop": 33,
+        "indierock": 12,
+        "jazz": 24,
+        "latin": 4,
+        "metal": 2,
+        "pop": 462,
+        "rap": 15,
+        "rnb": 0,
+        "rock": 19,
+        "soul": 0,
+        "westernart": 375
+      },
+      "0.8": {
+        "adventure": 33,
+        "baroque": 154,
+        "blues": 7,
+        "classical": 11,
+        "country": 6,
+        "dance": 1,
+        "electronica": 4,
+        "folk": 53,
+        "funk": 3,
+        "gospel": 19,
+        "hiphop": 10,
+        "indierock": 2,
+        "jazz": 15,
+        "latin": 1,
+        "metal": 1,
+        "pop": 209,
+        "rap": 3,
+        "rnb": 0,
+        "rock": 6,
+        "soul": 0,
+        "westernart": 165
+      },
+      "0.85": {
+        "adventure": 28,
+        "baroque": 82,
+        "blues": 4,
+        "classical": 8,
+        "country": 2,
+        "dance": 0,
+        "electronica": 1,
+        "folk": 23,
+        "funk": 0,
+        "gospel": 14,
+        "hiphop": 5,
+        "indierock": 2,
+        "jazz": 4,
+        "latin": 0,
+        "metal": 1,
+        "pop": 129,
+        "rap": 2,
+        "rnb": 0,
+        "rock": 1,
+        "soul": 0,
+        "westernart": 90
+      },
+      "0.9": {
+        "adventure": 21,
+        "baroque": 38,
+        "blues": 4,
+        "classical": 5,
+        "country": 2,
+        "dance": 0,
+        "electronica": 0,
+        "folk": 6,
+        "funk": 0,
+        "gospel": 10,
+        "hiphop": 2,
+        "indierock": 1,
+        "jazz": 0,
+        "latin": 0,
+        "metal": 0,
+        "pop": 77,
+        "rap": 0,
+        "rnb": 0,
+        "rock": 1,
+        "soul": 0,
+        "westernart": 43
+      },
+      "0.95": {
+        "adventure": 12,
+        "baroque": 5,
+        "blues": 0,
+        "classical": 0,
+        "country": 0,
+        "dance": 0,
+        "electronica": 0,
+        "folk": 1,
+        "funk": 0,
+        "gospel": 3,
+        "hiphop": 0,
+        "indierock": 0,
+        "jazz": 0,
+        "latin": 0,
+        "metal": 0,
+        "pop": 19,
+        "rap": 0,
+        "rnb": 0,
+        "rock": 0,
+        "soul": 0,
+        "westernart": 5
+      },
+      "0.99": {
+        "adventure": 0,
+        "baroque": 0,
+        "blues": 0,
+        "classical": 0,
+        "country": 0,
+        "dance": 0,
+        "electronica": 0,
+        "folk": 0,
+        "funk": 0,
+        "gospel": 0,
+        "hiphop": 0,
+        "indierock": 0,
+        "jazz": 0,
+        "latin": 0,
+        "metal": 0,
+        "pop": 0,
+        "rap": 0,
+        "rnb": 0,
+        "rock": 0,
+        "soul": 0,
+        "westernart": 0
+      }
+    },
+    "genres": {
+      "adventure": {
+        "scored_seconds": 1875.5000000000002,
+        "tracks": 6
+      },
+      "baroque": {
+        "scored_seconds": 2845.6,
+        "tracks": 17
+      },
+      "blues": {
+        "scored_seconds": 3935.0,
+        "tracks": 17
+      },
+      "classical": {
+        "scored_seconds": 241.0,
+        "tracks": 1
+      },
+      "country": {
+        "scored_seconds": 2877.2999999999997,
+        "tracks": 13
+      },
+      "dance": {
+        "scored_seconds": 3263.5,
+        "tracks": 13
+      },
+      "electronica": {
+        "scored_seconds": 1835.8000000000002,
+        "tracks": 9
+      },
+      "folk": {
+        "scored_seconds": 6536.1,
+        "tracks": 30
+      },
+      "funk": {
+        "scored_seconds": 1366.4,
+        "tracks": 6
+      },
+      "gospel": {
+        "scored_seconds": 2051.5,
+        "tracks": 6
+      },
+      "hiphop": {
+        "scored_seconds": 12184.699999999999,
+        "tracks": 54
+      },
+      "indierock": {
+        "scored_seconds": 2115.0,
+        "tracks": 10
+      },
+      "jazz": {
+        "scored_seconds": 1189.9,
+        "tracks": 5
+      },
+      "latin": {
+        "scored_seconds": 206.70000000000002,
+        "tracks": 1
+      },
+      "metal": {
+        "scored_seconds": 4119.2,
+        "tracks": 21
+      },
+      "pop": {
+        "scored_seconds": 21593.500000000007,
+        "tracks": 93
+      },
+      "rap": {
+        "scored_seconds": 12928.199999999999,
+        "tracks": 60
+      },
+      "rnb": {
+        "scored_seconds": 797.6,
+        "tracks": 4
+      },
+      "rock": {
+        "scored_seconds": 4590.3,
+        "tracks": 22
+      },
+      "soul": {
+        "scored_seconds": 668.1,
+        "tracks": 3
+      },
+      "westernart": {
+        "scored_seconds": 3086.6,
+        "tracks": 18
+      }
+    },
+    "mean_posterior": 0.12450366406126767,
+    "scored_seconds": 50646.100000000006,
+    "source_record": "false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json",
+    "top_tracks_by_threshold": {
+      "0.5": [
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          196,
+          445.40000000000003
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          141,
+          409.70000000000005
+        ],
+        [
+          "musan/music/fma/music-fma-0086.wav",
+          96,
+          298.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          94,
+          270.1
+        ],
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          77,
+          358.70000000000005
+        ],
+        [
+          "musan/music/fma/music-fma-0095.wav",
+          77,
+          200.8
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0083.wav",
+          76,
+          158.9
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0091.wav",
+          69,
+          128.4
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0090.wav",
+          66,
+          167.9
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0060.wav",
+          61,
+          366.6
+        ]
+      ],
+      "0.6": [
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          130,
+          445.40000000000003
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          104,
+          409.70000000000005
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          69,
+          270.1
+        ],
+        [
+          "musan/music/fma/music-fma-0086.wav",
+          65,
+          298.40000000000003
+        ],
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          59,
+          358.70000000000005
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0083.wav",
+          54,
+          158.9
+        ],
+        [
+          "musan/music/fma/music-fma-0095.wav",
+          52,
+          200.8
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0091.wav",
+          49,
+          128.4
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          46,
+          235.3
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0090.wav",
+          45,
+          167.9
+        ]
+      ],
+      "0.7": [
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          73,
+          445.40000000000003
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          71,
+          409.70000000000005
+        ],
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          46,
+          358.70000000000005
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          44,
+          270.1
+        ],
+        [
+          "musan/music/fma/music-fma-0086.wav",
+          34,
+          298.40000000000003
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          34,
+          235.3
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0083.wav",
+          30,
+          158.9
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0090.wav",
+          28,
+          167.9
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0091.wav",
+          27,
+          128.4
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0025.wav",
+          26,
+          241.0
+        ]
+      ],
+      "0.8": [
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          38,
+          409.70000000000005
+        ],
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          37,
+          358.70000000000005
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          25,
+          445.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          23,
+          270.1
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          21,
+          235.3
+        ],
+        [
+          "musan/music/fma/music-fma-0086.wav",
+          14,
+          298.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0090.wav",
+          13,
+          167.9
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0027.wav",
+          12,
+          101.10000000000001
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0091.wav",
+          12,
+          128.4
+        ],
+        [
+          "musan/music/fma/music-fma-0095.wav",
+          12,
+          200.8
+        ]
+      ],
+      "0.85": [
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          32,
+          358.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          23,
+          409.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          19,
+          235.3
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          15,
+          445.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          13,
+          270.1
+        ],
+        [
+          "musan/music/fma/music-fma-0086.wav",
+          9,
+          298.40000000000003
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0060.wav",
+          9,
+          366.6
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0025.wav",
+          8,
+          241.0
+        ],
+        [
+          "musan/music/fma/music-fma-0095.wav",
+          8,
+          200.8
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0131.wav",
+          8,
+          206.70000000000002
+        ]
+      ],
+      "0.9": [
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          23,
+          358.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          14,
+          409.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          14,
+          235.3
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0060.wav",
+          7,
+          366.6
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0020.wav",
+          6,
+          270.1
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          6,
+          445.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0025.wav",
+          5,
+          241.0
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0089.wav",
+          5,
+          137.20000000000002
+        ],
+        [
+          "musan/music/fma/music-fma-0095.wav",
+          5,
+          200.8
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0131.wav",
+          5,
+          206.70000000000002
+        ]
+      ],
+      "0.95": [
+        [
+          "musan/music/jamendo/music-jamendo-0059.wav",
+          9,
+          235.3
+        ],
+        [
+          "musan/music/fma/music-fma-0009.wav",
+          6,
+          358.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0056.wav",
+          6,
+          409.70000000000005
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0060.wav",
+          3,
+          366.6
+        ],
+        [
+          "musan/music/jamendo/music-jamendo-0135.wav",
+          2,
+          262.6
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0022.wav",
+          1,
+          445.40000000000003
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0024.wav",
+          1,
+          172.70000000000002
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0027.wav",
+          1,
+          101.10000000000001
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0086.wav",
+          1,
+          98.0
+        ],
+        [
+          "musan/music/fma-western-art/music-fma-wa-0089.wav",
+          1,
+          137.20000000000002
+        ]
+      ],
+      "0.99": []
+    },
+    "track_mean_posterior_quantiles": {
+      "max": 0.44602235241016513,
+      "median": 0.10582155092467194,
+      "min": 0.005569278623999969,
+      "p25": 0.061379080739557695,
+      "p75": 0.15840235854422802
+    },
+    "tracks": 226,
+    "tracks_firing_by_threshold": {
+      "0.5": 176,
+      "0.6": 153,
+      "0.7": 119,
+      "0.8": 80,
+      "0.85": 55,
+      "0.9": 41,
+      "0.95": 16,
+      "0.99": 0
+    },
+    "tracks_for_half_by_threshold": {
+      "0.5": 25,
+      "0.6": 20,
+      "0.7": 15,
+      "0.8": 12,
+      "0.85": 10,
+      "0.9": 8,
+      "0.95": 3,
+      "0.99": 0
+    },
+    "windows": 507365,
+    "word": "on"
+  },
+  "notes": "",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "python",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": null
+    },
+    "git_commit": "730698b9ecc8a7f0a86b0c6b64bcc06500ab825b",
+    "git_dirty": false,
+    "input_hash": "53b26d0edb0cb45c07e7a13bf5ee6f4d826af67f2952f5b85854a15529ddd2cf",
+    "runtime": {
+      "backend_version": null,
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": null
+    },
+    "seeds": [
+      0
+    ],
+    "timestamp": "2026-10-14T11:25:03+00:00"
+  },
+  "schema_version": 4,
+  "task": "false-activation-breakdown-musan-music-vocals-on"
+}
