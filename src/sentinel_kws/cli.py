@@ -838,6 +838,77 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_breakdown(args: argparse.Namespace) -> int:
+    """Derive where one word's firings sit in a false-activation record's detail file.
+
+    Arithmetic on committed bytes, like `reproduce`, so it needs no training stack.
+    The detail file is checked against the digest the record names before anything
+    is read from it, and the derived total against the record's own per-word count:
+    a breakdown of some other run's detail would otherwise be written under this
+    record's name.
+    """
+    import time
+    from pathlib import PurePosixPath
+
+    from sentinel_kws import detail
+
+    source = results.load_record(args.record)
+    if source.kind != results.KIND_FALSE_ACTIVATION.name or source.detail is None:
+        print(
+            f"error: {source.filename} is not a false-activation record with a detail file",
+            file=sys.stderr,
+        )
+        return 2
+    payload = args.record.parent.joinpath(
+        *PurePosixPath(source.detail.path).parts
+    ).read_bytes()
+    if results.normalised_digest_of(payload) != source.detail.sha256:
+        print(
+            f"error: {source.detail.path} does not have the digest {source.filename} "
+            "names; it is not the file that run wrote",
+            file=sys.stderr,
+        )
+        return 1
+
+    clock = time.perf_counter()
+    head, rows = detail.decode(payload)
+    subset = source.metrics["audio_subset"]
+    if args.word not in head["classes"]:
+        print(f"error: {args.word!r} is not a class of this detail file", file=sys.stderr)
+        return 2
+    derived = detail.breakdown(detail.subset_rows(rows, subset), head, args.word)
+    duration = time.perf_counter() - clock
+
+    recorded = {
+        t: by_word.get(args.word, 0)
+        for t, by_word in source.metrics["labels_by_threshold"].items()
+    }
+    if derived["count_by_threshold"] != recorded:
+        print(
+            f"error: the detail gives {derived['count_by_threshold']} {args.word!r} "
+            f"firings; {source.filename} records {recorded}",
+            file=sys.stderr,
+        )
+        return 1
+
+    record = results.ResultRecord(
+        kind=results.KIND_FALSE_ACTIVATION_BREAKDOWN.name,
+        task=f"false-activation-breakdown-musan-{subset}-{args.word}",
+        provenance=results.build_provenance(
+            config=source.provenance.config,
+            input_hash=source.detail.sha256,
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            seeds=source.provenance.seeds,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics={"source_record": source.filename, "audio_subset": subset, **derived},
+        notes=args.notes,
+    )
+    _write(record, args)
+    return 0
+
+
 # --- sentinel checksum --------------------------------------------------------
 
 
@@ -1200,6 +1271,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     reproduce.add_argument("--notes", default="", help="free text stored in the record")
     reproduce.set_defaults(handler=_cmd_reproduce)
+
+    breakdown = subparsers.add_parser(
+        "breakdown",
+        help="derive one word's per-track and per-genre firings from a "
+        "false-activation record's detail file, and record them",
+    )
+    breakdown.add_argument(
+        "--record", type=Path, required=True, help="the false-activation record"
+    )
+    breakdown.add_argument("--word", required=True, help="the command word to break down")
+    breakdown.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    breakdown.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    breakdown.add_argument("--notes", default="", help="free text stored in the record")
+    breakdown.set_defaults(handler=_cmd_breakdown)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"

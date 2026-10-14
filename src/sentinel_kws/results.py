@@ -662,6 +662,50 @@ KIND_REPRODUCTION = RecordKind(
     repeatable_per_seed=True,
 )
 
+KIND_FALSE_ACTIVATION_BREAKDOWN = RecordKind(
+    name="false-activation-breakdown",
+    # Derived, not measured: `sentinel breakdown` reads one false-activation record's
+    # detail file and does arithmetic on it (see `detail.breakdown`). It exists
+    # because CLAUDE.md lets a number from a detail file reach a reader only through
+    # a record a script wrote. `input_hash` is the detail file's digest; the commit
+    # is the one the derivation ran at.
+    metrics=frozenset(
+        {
+            "source_record",
+            "audio_subset",
+            "word",
+            "tracks",
+            "scored_seconds",
+            "windows",
+            "mean_posterior",
+            "track_mean_posterior_quantiles",
+            "argmax_windows",
+            "genres",
+        }
+    ),
+    variable_metrics=frozenset(
+        {
+            "count_by_threshold",
+            "tracks_firing_by_threshold",
+            "tracks_for_half_by_threshold",
+            "top_tracks_by_threshold",
+            "genre_count_by_threshold",
+        }
+    ),
+    variable_key_check=_threshold_condition,
+    condition_groups=(
+        frozenset(
+            {
+                "count_by_threshold",
+                "tracks_firing_by_threshold",
+                "tracks_for_half_by_threshold",
+                "top_tracks_by_threshold",
+                "genre_count_by_threshold",
+            }
+        ),
+    ),
+)
+
 #: Where a record's detail file lives, relative to the record's own directory, so a
 #: record and its detail move to `superseded/` together and still resolve.
 DETAIL_DIR = "detail"
@@ -709,6 +753,7 @@ KINDS: dict[str, RecordKind] = {
         KIND_FALSE_ACTIVATION,
         KIND_EXPORT_PARITY,
         KIND_REPRODUCTION,
+        KIND_FALSE_ACTIVATION_BREAKDOWN,
     )
 }
 
