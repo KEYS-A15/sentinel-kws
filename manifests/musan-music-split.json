@@ -1,0 +1,5951 @@
+{
+ "aliases": {
+  "Kevin_MacLoad": "Kevin_MacLeod",
+  "mounier": "JPMOUNIER"
+ },
+ "archive_sha256": "86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1",
+ "heldout_share": "3/10",
+ "rule": "musan-music-split-v1",
+ "tracks": [
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0000",
+   "member": "musan/music/fma/music-fma-0000.wav",
+   "samples": 4767660,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0001",
+   "member": "musan/music/fma/music-fma-0001.wav",
+   "samples": 3488705,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0002",
+   "member": "musan/music/fma/music-fma-0002.wav",
+   "samples": 3992764,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0003",
+   "member": "musan/music/fma/music-fma-0003.wav",
+   "samples": 5196487,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0004",
+   "member": "musan/music/fma/music-fma-0004.wav",
+   "samples": 5156780,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airglow",
+   "canonical_artist": "Airglow",
+   "genres": "electronica",
+   "id": "music-fma-0005",
+   "member": "musan/music/fma/music-fma-0005.wav",
+   "samples": 4839967,
+   "split": "heldout"
+  },
+  {
+   "artist": "Alecs_Band",
+   "canonical_artist": "Alecs_Band",
+   "genres": "pop",
+   "id": "music-fma-0006",
+   "member": "musan/music/fma/music-fma-0006.wav",
+   "samples": 4554496,
+   "split": "heldout"
+  },
+  {
+   "artist": "Alecs_Band",
+   "canonical_artist": "Alecs_Band",
+   "genres": "pop",
+   "id": "music-fma-0007",
+   "member": "musan/music/fma/music-fma-0007.wav",
+   "samples": 4534432,
+   "split": "heldout"
+  },
+  {
+   "artist": "Alecs_Band",
+   "canonical_artist": "Alecs_Band",
+   "genres": "pop",
+   "id": "music-fma-0008",
+   "member": "musan/music/fma/music-fma-0008.wav",
+   "samples": 2916928,
+   "split": "heldout"
+  },
+  {
+   "artist": "Alecs_Band",
+   "canonical_artist": "Alecs_Band",
+   "genres": "pop",
+   "id": "music-fma-0009",
+   "member": "musan/music/fma/music-fma-0009.wav",
+   "samples": 5761136,
+   "split": "heldout"
+  },
+  {
+   "artist": "Arne_Huseby",
+   "canonical_artist": "Arne_Huseby",
+   "genres": "blues",
+   "id": "music-fma-0010",
+   "member": "musan/music/fma/music-fma-0010.wav",
+   "samples": 2330958,
+   "split": "train"
+  },
+  {
+   "artist": "Arne_Huseby",
+   "canonical_artist": "Arne_Huseby",
+   "genres": "blues",
+   "id": "music-fma-0011",
+   "member": "musan/music/fma/music-fma-0011.wav",
+   "samples": 2366067,
+   "split": "train"
+  },
+  {
+   "artist": "BrokeMC",
+   "canonical_artist": "BrokeMC",
+   "genres": "hiphop",
+   "id": "music-fma-0012",
+   "member": "musan/music/fma/music-fma-0012.wav",
+   "samples": 2720496,
+   "split": "train"
+  },
+  {
+   "artist": "BrokeMC",
+   "canonical_artist": "BrokeMC",
+   "genres": "hiphop",
+   "id": "music-fma-0013",
+   "member": "musan/music/fma/music-fma-0013.wav",
+   "samples": 4435801,
+   "split": "train"
+  },
+  {
+   "artist": "BrokeMC",
+   "canonical_artist": "BrokeMC",
+   "genres": "hiphop",
+   "id": "music-fma-0014",
+   "member": "musan/music/fma/music-fma-0014.wav",
+   "samples": 5092833,
+   "split": "train"
+  },
+  {
+   "artist": "BrokeMC",
+   "canonical_artist": "BrokeMC",
+   "genres": "hiphop",
+   "id": "music-fma-0015",
+   "member": "musan/music/fma/music-fma-0015.wav",
+   "samples": 4865881,
+   "split": "train"
+  },
+  {
+   "artist": "BrokeMC",
+   "canonical_artist": "BrokeMC",
+   "genres": "hiphop",
+   "id": "music-fma-0016",
+   "member": "musan/music/fma/music-fma-0016.wav",
+   "samples": 4940696,
+   "split": "train"
+  },
+  {
+   "artist": "Bryan_Mathys",
+   "canonical_artist": "Bryan_Mathys",
+   "genres": "country",
+   "id": "music-fma-0017",
+   "member": "musan/music/fma/music-fma-0017.wav",
+   "samples": 2804506,
+   "split": "train"
+  },
+  {
+   "artist": "Bryan_Mathys",
+   "canonical_artist": "Bryan_Mathys",
+   "genres": "country",
+   "id": "music-fma-0018",
+   "member": "musan/music/fma/music-fma-0018.wav",
+   "samples": 3593195,
+   "split": "train"
+  },
+  {
+   "artist": "Bryan_Mathys",
+   "canonical_artist": "Bryan_Mathys",
+   "genres": "country",
+   "id": "music-fma-0019",
+   "member": "musan/music/fma/music-fma-0019.wav",
+   "samples": 3814296,
+   "split": "train"
+  },
+  {
+   "artist": "Bryan_Mathys",
+   "canonical_artist": "Bryan_Mathys",
+   "genres": "country",
+   "id": "music-fma-0020",
+   "member": "musan/music/fma/music-fma-0020.wav",
+   "samples": 3535935,
+   "split": "train"
+  },
+  {
+   "artist": "buenosaires",
+   "canonical_artist": "buenosaires",
+   "genres": "pop,rock,dance",
+   "id": "music-fma-0021",
+   "member": "musan/music/fma/music-fma-0021.wav",
+   "samples": 4037888,
+   "split": "train"
+  },
+  {
+   "artist": "buenosaires",
+   "canonical_artist": "buenosaires",
+   "genres": "pop,rock,dance",
+   "id": "music-fma-0022",
+   "member": "musan/music/fma/music-fma-0022.wav",
+   "samples": 3322768,
+   "split": "train"
+  },
+  {
+   "artist": "buenosaires",
+   "canonical_artist": "buenosaires",
+   "genres": "pop,rock,dance",
+   "id": "music-fma-0023",
+   "member": "musan/music/fma/music-fma-0023.wav",
+   "samples": 3645856,
+   "split": "train"
+  },
+  {
+   "artist": "buenosaires",
+   "canonical_artist": "buenosaires",
+   "genres": "pop,rock,dance",
+   "id": "music-fma-0024",
+   "member": "musan/music/fma/music-fma-0024.wav",
+   "samples": 3813456,
+   "split": "train"
+  },
+  {
+   "artist": "buenosaires",
+   "canonical_artist": "buenosaires",
+   "genres": "pop,rock,dance",
+   "id": "music-fma-0025",
+   "member": "musan/music/fma/music-fma-0025.wav",
+   "samples": 2668240,
+   "split": "train"
+  },
+  {
+   "artist": "Cullah",
+   "canonical_artist": "Cullah",
+   "genres": "blues",
+   "id": "music-fma-0026",
+   "member": "musan/music/fma/music-fma-0026.wav",
+   "samples": 5288020,
+   "split": "heldout"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0027",
+   "member": "musan/music/fma/music-fma-0027.wav",
+   "samples": 3766230,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0028",
+   "member": "musan/music/fma/music-fma-0028.wav",
+   "samples": 4468820,
+   "split": "excluded"
+  },
+  {
+   "artist": "Fabian_Measures",
+   "canonical_artist": "Fabian_Measures",
+   "genres": "pop,electronica",
+   "id": "music-fma-0029",
+   "member": "musan/music/fma/music-fma-0029.wav",
+   "samples": 4320444,
+   "split": "heldout"
+  },
+  {
+   "artist": "Fabian_Measures",
+   "canonical_artist": "Fabian_Measures",
+   "genres": "pop,electronica",
+   "id": "music-fma-0030",
+   "member": "musan/music/fma/music-fma-0030.wav",
+   "samples": 2816627,
+   "split": "heldout"
+  },
+  {
+   "artist": "Fabian_Measures",
+   "canonical_artist": "Fabian_Measures",
+   "genres": "pop,electronica",
+   "id": "music-fma-0031",
+   "member": "musan/music/fma/music-fma-0031.wav",
+   "samples": 3456522,
+   "split": "heldout"
+  },
+  {
+   "artist": "Fabian_Measures",
+   "canonical_artist": "Fabian_Measures",
+   "genres": "pop,electronica",
+   "id": "music-fma-0032",
+   "member": "musan/music/fma/music-fma-0032.wav",
+   "samples": 2548715,
+   "split": "heldout"
+  },
+  {
+   "artist": "Fabian_Measures",
+   "canonical_artist": "Fabian_Measures",
+   "genres": "pop,electronica",
+   "id": "music-fma-0033",
+   "member": "musan/music/fma/music-fma-0033.wav",
+   "samples": 2381531,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0034",
+   "member": "musan/music/fma/music-fma-0034.wav",
+   "samples": 4838288,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0035",
+   "member": "musan/music/fma/music-fma-0035.wav",
+   "samples": 3145968,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0036",
+   "member": "musan/music/fma/music-fma-0036.wav",
+   "samples": 4549888,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0037",
+   "member": "musan/music/fma/music-fma-0037.wav",
+   "samples": 4702448,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0038",
+   "member": "musan/music/fma/music-fma-0038.wav",
+   "samples": 5236608,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0039",
+   "member": "musan/music/fma/music-fma-0039.wav",
+   "samples": 4302464,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0040",
+   "member": "musan/music/fma/music-fma-0040.wav",
+   "samples": 1600768,
+   "split": "heldout"
+  },
+  {
+   "artist": "Factory_Sounds",
+   "canonical_artist": "Factory_Sounds",
+   "genres": "rock,folk",
+   "id": "music-fma-0041",
+   "member": "musan/music/fma/music-fma-0041.wav",
+   "samples": 2627280,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0042",
+   "member": "musan/music/fma/music-fma-0042.wav",
+   "samples": 4591282,
+   "split": "train"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0043",
+   "member": "musan/music/fma/music-fma-0043.wav",
+   "samples": 3713149,
+   "split": "train"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0044",
+   "member": "musan/music/fma/music-fma-0044.wav",
+   "samples": 3979807,
+   "split": "train"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0045",
+   "member": "musan/music/fma/music-fma-0045.wav",
+   "samples": 3314834,
+   "split": "train"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0046",
+   "member": "musan/music/fma/music-fma-0046.wav",
+   "samples": 4034978,
+   "split": "train"
+  },
+  {
+   "artist": "Hi_Rez",
+   "canonical_artist": "Hi_Rez",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0047",
+   "member": "musan/music/fma/music-fma-0047.wav",
+   "samples": 2669923,
+   "split": "train"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0048",
+   "member": "musan/music/fma/music-fma-0048.wav",
+   "samples": 2888928,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0049",
+   "member": "musan/music/fma/music-fma-0049.wav",
+   "samples": 3719824,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "pop,experimental",
+   "id": "music-fma-0050",
+   "member": "musan/music/fma/music-fma-0050.wav",
+   "samples": 2997603,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "folk,pop",
+   "id": "music-fma-0051",
+   "member": "musan/music/fma/music-fma-0051.wav",
+   "samples": 4098508,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0052",
+   "member": "musan/music/fma/music-fma-0052.wav",
+   "samples": 2230640,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "pop,experimental",
+   "id": "music-fma-0053",
+   "member": "musan/music/fma/music-fma-0053.wav",
+   "samples": 3842717,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "blues",
+   "id": "music-fma-0054",
+   "member": "musan/music/fma/music-fma-0054.wav",
+   "samples": 4466730,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0055",
+   "member": "musan/music/fma/music-fma-0055.wav",
+   "samples": 4268192,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0056",
+   "member": "musan/music/fma/music-fma-0056.wav",
+   "samples": 5417168,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jahzzar",
+   "canonical_artist": "Jahzzar",
+   "genres": "indierock,folk,pop",
+   "id": "music-fma-0057",
+   "member": "musan/music/fma/music-fma-0057.wav",
+   "samples": 3493296,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jason",
+   "canonical_artist": "Jason",
+   "genres": "country,folk",
+   "id": "music-fma-0058",
+   "member": "musan/music/fma/music-fma-0058.wav",
+   "samples": 2454256,
+   "split": "train"
+  },
+  {
+   "artist": "Jason",
+   "canonical_artist": "Jason",
+   "genres": "country,folk",
+   "id": "music-fma-0059",
+   "member": "musan/music/fma/music-fma-0059.wav",
+   "samples": 2446733,
+   "split": "train"
+  },
+  {
+   "artist": "Jason",
+   "canonical_artist": "Jason",
+   "genres": "country,folk",
+   "id": "music-fma-0060",
+   "member": "musan/music/fma/music-fma-0060.wav",
+   "samples": 2134936,
+   "split": "train"
+  },
+  {
+   "artist": "Jason",
+   "canonical_artist": "Jason",
+   "genres": "country,folk",
+   "id": "music-fma-0061",
+   "member": "musan/music/fma/music-fma-0061.wav",
+   "samples": 2488947,
+   "split": "train"
+  },
+  {
+   "artist": "J_Mano",
+   "canonical_artist": "J_Mano",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0062",
+   "member": "musan/music/fma/music-fma-0062.wav",
+   "samples": 2580480,
+   "split": "train"
+  },
+  {
+   "artist": "J_Mano",
+   "canonical_artist": "J_Mano",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0063",
+   "member": "musan/music/fma/music-fma-0063.wav",
+   "samples": 3865696,
+   "split": "train"
+  },
+  {
+   "artist": "J_Mano",
+   "canonical_artist": "J_Mano",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0064",
+   "member": "musan/music/fma/music-fma-0064.wav",
+   "samples": 3241264,
+   "split": "train"
+  },
+  {
+   "artist": "J_Mano",
+   "canonical_artist": "J_Mano",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0065",
+   "member": "musan/music/fma/music-fma-0065.wav",
+   "samples": 3769152,
+   "split": "train"
+  },
+  {
+   "artist": "J_Mano",
+   "canonical_artist": "J_Mano",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0066",
+   "member": "musan/music/fma/music-fma-0066.wav",
+   "samples": 2631040,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0067",
+   "member": "musan/music/fma/music-fma-0067.wav",
+   "samples": 4432032,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0068",
+   "member": "musan/music/fma/music-fma-0068.wav",
+   "samples": 4018672,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0069",
+   "member": "musan/music/fma/music-fma-0069.wav",
+   "samples": 3608656,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0070",
+   "member": "musan/music/fma/music-fma-0070.wav",
+   "samples": 3776261,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0071",
+   "member": "musan/music/fma/music-fma-0071.wav",
+   "samples": 3939680,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0072",
+   "member": "musan/music/fma/music-fma-0072.wav",
+   "samples": 2091050,
+   "split": "train"
+  },
+  {
+   "artist": "Josh_Woodward",
+   "canonical_artist": "Josh_Woodward",
+   "genres": "pop,folk",
+   "id": "music-fma-0073",
+   "member": "musan/music/fma/music-fma-0073.wav",
+   "samples": 3667584,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0074",
+   "member": "musan/music/fma/music-fma-0074.wav",
+   "samples": 5550498,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0075",
+   "member": "musan/music/fma/music-fma-0075.wav",
+   "samples": 4875494,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0076",
+   "member": "musan/music/fma/music-fma-0076.wav",
+   "samples": 3775007,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0077",
+   "member": "musan/music/fma/music-fma-0077.wav",
+   "samples": 4110629,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0078",
+   "member": "musan/music/fma/music-fma-0078.wav",
+   "samples": 4790230,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0079",
+   "member": "musan/music/fma/music-fma-0079.wav",
+   "samples": 3560176,
+   "split": "train"
+  },
+  {
+   "artist": "Kellee_Maize",
+   "canonical_artist": "Kellee_Maize",
+   "genres": "hiphop,rap",
+   "id": "music-fma-0080",
+   "member": "musan/music/fma/music-fma-0080.wav",
+   "samples": 3456522,
+   "split": "train"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0081",
+   "member": "musan/music/fma/music-fma-0081.wav",
+   "samples": 4512704,
+   "split": "heldout"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0082",
+   "member": "musan/music/fma/music-fma-0082.wav",
+   "samples": 1185328,
+   "split": "heldout"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0083",
+   "member": "musan/music/fma/music-fma-0083.wav",
+   "samples": 4144480,
+   "split": "heldout"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0084",
+   "member": "musan/music/fma/music-fma-0084.wav",
+   "samples": 4160768,
+   "split": "heldout"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0085",
+   "member": "musan/music/fma/music-fma-0085.wav",
+   "samples": 1257216,
+   "split": "excluded"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0086",
+   "member": "musan/music/fma/music-fma-0086.wav",
+   "samples": 4795648,
+   "split": "heldout"
+  },
+  {
+   "artist": "Kelly_Latimore",
+   "canonical_artist": "Kelly_Latimore",
+   "genres": "folk",
+   "id": "music-fma-0087",
+   "member": "musan/music/fma/music-fma-0087.wav",
+   "samples": 2566672,
+   "split": "heldout"
+  },
+  {
+   "artist": "Lorenzo",
+   "canonical_artist": "Lorenzo",
+   "genres": "blues,rock,indierock",
+   "id": "music-fma-0088",
+   "member": "musan/music/fma/music-fma-0088.wav",
+   "samples": 2684970,
+   "split": "train"
+  },
+  {
+   "artist": "Lorenzo",
+   "canonical_artist": "Lorenzo",
+   "genres": "blues,rock,indierock",
+   "id": "music-fma-0089",
+   "member": "musan/music/fma/music-fma-0089.wav",
+   "samples": 2985482,
+   "split": "train"
+  },
+  {
+   "artist": "Lorenzo",
+   "canonical_artist": "Lorenzo",
+   "genres": "blues,rock,indierock",
+   "id": "music-fma-0090",
+   "member": "musan/music/fma/music-fma-0090.wav",
+   "samples": 3675115,
+   "split": "train"
+  },
+  {
+   "artist": "Lorenzo",
+   "canonical_artist": "Lorenzo",
+   "genres": "blues,rock,indierock",
+   "id": "music-fma-0091",
+   "member": "musan/music/fma/music-fma-0091.wav",
+   "samples": 3852330,
+   "split": "train"
+  },
+  {
+   "artist": "Cullah",
+   "canonical_artist": "Cullah",
+   "genres": "hiphop",
+   "id": "music-fma-0092",
+   "member": "musan/music/fma/music-fma-0092.wav",
+   "samples": 4118152,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cullah",
+   "canonical_artist": "Cullah",
+   "genres": "hiphop",
+   "id": "music-fma-0093",
+   "member": "musan/music/fma/music-fma-0093.wav",
+   "samples": 3494557,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cullah",
+   "canonical_artist": "Cullah",
+   "genres": "hiphop",
+   "id": "music-fma-0094",
+   "member": "musan/music/fma/music-fma-0094.wav",
+   "samples": 4353040,
+   "split": "heldout"
+  },
+  {
+   "artist": "Morgan_Sadler",
+   "canonical_artist": "Morgan_Sadler",
+   "genres": "pop",
+   "id": "music-fma-0095",
+   "member": "musan/music/fma/music-fma-0095.wav",
+   "samples": 3233750,
+   "split": "train"
+  },
+  {
+   "artist": "Morgan_Sadler",
+   "canonical_artist": "Morgan_Sadler",
+   "genres": "pop",
+   "id": "music-fma-0096",
+   "member": "musan/music/fma/music-fma-0096.wav",
+   "samples": 3267605,
+   "split": "train"
+  },
+  {
+   "artist": "Quiet_Music_for_Tiny_Robots",
+   "canonical_artist": "Quiet_Music_for_Tiny_Robots",
+   "genres": "pop,electronica",
+   "id": "music-fma-0097",
+   "member": "musan/music/fma/music-fma-0097.wav",
+   "samples": 3876560,
+   "split": "train"
+  },
+  {
+   "artist": "Quiet_Music_for_Tiny_Robots",
+   "canonical_artist": "Quiet_Music_for_Tiny_Robots",
+   "genres": "pop,electronica",
+   "id": "music-fma-0098",
+   "member": "musan/music/fma/music-fma-0098.wav",
+   "samples": 3225376,
+   "split": "train"
+  },
+  {
+   "artist": "Quiet_Music_for_Tiny_Robots",
+   "canonical_artist": "Quiet_Music_for_Tiny_Robots",
+   "genres": "pop,electronica",
+   "id": "music-fma-0099",
+   "member": "musan/music/fma/music-fma-0099.wav",
+   "samples": 2735952,
+   "split": "train"
+  },
+  {
+   "artist": "Quiet_Music_for_Tiny_Robots",
+   "canonical_artist": "Quiet_Music_for_Tiny_Robots",
+   "genres": "pop,electronica",
+   "id": "music-fma-0100",
+   "member": "musan/music/fma/music-fma-0100.wav",
+   "samples": 769040,
+   "split": "train"
+  },
+  {
+   "artist": "Rolemusic",
+   "canonical_artist": "Rolemusic",
+   "genres": "pop,electronica",
+   "id": "music-fma-0101",
+   "member": "musan/music/fma/music-fma-0101.wav",
+   "samples": 4200072,
+   "split": "heldout"
+  },
+  {
+   "artist": "Rolemusic",
+   "canonical_artist": "Rolemusic",
+   "genres": "pop,electronica",
+   "id": "music-fma-0102",
+   "member": "musan/music/fma/music-fma-0102.wav",
+   "samples": 3392157,
+   "split": "heldout"
+  },
+  {
+   "artist": "Rolemusic",
+   "canonical_artist": "Rolemusic",
+   "genres": "pop,electronica",
+   "id": "music-fma-0103",
+   "member": "musan/music/fma/music-fma-0103.wav",
+   "samples": 2575882,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Copycuts",
+   "canonical_artist": "The_Copycuts",
+   "genres": "pop",
+   "id": "music-fma-0104",
+   "member": "musan/music/fma/music-fma-0104.wav",
+   "samples": 3168549,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Copycuts",
+   "canonical_artist": "The_Copycuts",
+   "genres": "pop",
+   "id": "music-fma-0105",
+   "member": "musan/music/fma/music-fma-0105.wav",
+   "samples": 3260500,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Copycuts",
+   "canonical_artist": "The_Copycuts",
+   "genres": "pop",
+   "id": "music-fma-0106",
+   "member": "musan/music/fma/music-fma-0106.wav",
+   "samples": 3189447,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Freak",
+   "canonical_artist": "The_Freak",
+   "genres": "folk,indierock",
+   "id": "music-fma-0107",
+   "member": "musan/music/fma/music-fma-0107.wav",
+   "samples": 2970436,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Freak",
+   "canonical_artist": "The_Freak",
+   "genres": "folk,indierock",
+   "id": "music-fma-0108",
+   "member": "musan/music/fma/music-fma-0108.wav",
+   "samples": 2824150,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Freak",
+   "canonical_artist": "The_Freak",
+   "genres": "folk,indierock",
+   "id": "music-fma-0109",
+   "member": "musan/music/fma/music-fma-0109.wav",
+   "samples": 3725270,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Freak",
+   "canonical_artist": "The_Freak",
+   "genres": "folk,indierock",
+   "id": "music-fma-0110",
+   "member": "musan/music/fma/music-fma-0110.wav",
+   "samples": 3615347,
+   "split": "heldout"
+  },
+  {
+   "artist": "The_Freak",
+   "canonical_artist": "The_Freak",
+   "genres": "folk,indierock",
+   "id": "music-fma-0111",
+   "member": "musan/music/fma/music-fma-0111.wav",
+   "samples": 3817639,
+   "split": "heldout"
+  },
+  {
+   "artist": "Three_Jolly_Rogues",
+   "canonical_artist": "Three_Jolly_Rogues",
+   "genres": "folk",
+   "id": "music-fma-0112",
+   "member": "musan/music/fma/music-fma-0112.wav",
+   "samples": 3674697,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tricky_Diesel",
+   "canonical_artist": "Tricky_Diesel",
+   "genres": "hiphop",
+   "id": "music-fma-0113",
+   "member": "musan/music/fma/music-fma-0113.wav",
+   "samples": 2835853,
+   "split": "train"
+  },
+  {
+   "artist": "Tricky_Diesel",
+   "canonical_artist": "Tricky_Diesel",
+   "genres": "hiphop",
+   "id": "music-fma-0114",
+   "member": "musan/music/fma/music-fma-0114.wav",
+   "samples": 3308565,
+   "split": "train"
+  },
+  {
+   "artist": "Tricky_Diesel",
+   "canonical_artist": "Tricky_Diesel",
+   "genres": "hiphop",
+   "id": "music-fma-0115",
+   "member": "musan/music/fma/music-fma-0115.wav",
+   "samples": 2659056,
+   "split": "train"
+  },
+  {
+   "artist": "Tricky_Diesel",
+   "canonical_artist": "Tricky_Diesel",
+   "genres": "hiphop",
+   "id": "music-fma-0116",
+   "member": "musan/music/fma/music-fma-0116.wav",
+   "samples": 1329528,
+   "split": "train"
+  },
+  {
+   "artist": "Tricky_Diesel",
+   "canonical_artist": "Tricky_Diesel",
+   "genres": "hiphop",
+   "id": "music-fma-0117",
+   "member": "musan/music/fma/music-fma-0117.wav",
+   "samples": 1950198,
+   "split": "train"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0118",
+   "member": "musan/music/fma/music-fma-0118.wav",
+   "samples": 2722160,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0119",
+   "member": "musan/music/fma/music-fma-0119.wav",
+   "samples": 11240592,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0120",
+   "member": "musan/music/fma/music-fma-0120.wav",
+   "samples": 8008512,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0121",
+   "member": "musan/music/fma/music-fma-0121.wav",
+   "samples": 10481984,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0122",
+   "member": "musan/music/fma/music-fma-0122.wav",
+   "samples": 7055568,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0123",
+   "member": "musan/music/fma/music-fma-0123.wav",
+   "samples": 8350816,
+   "split": "heldout"
+  },
+  {
+   "artist": "US_Army_Blues",
+   "canonical_artist": "US_Army_Blues",
+   "genres": "jazz,blues",
+   "id": "music-fma-0124",
+   "member": "musan/music/fma/music-fma-0124.wav",
+   "samples": 3601968,
+   "split": "heldout"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0125",
+   "member": "musan/music/fma/music-fma-0125.wav",
+   "samples": 2368157,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0126",
+   "member": "musan/music/fma/music-fma-0126.wav",
+   "samples": 4160784,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-fma-0127",
+   "member": "musan/music/fma/music-fma-0127.wav",
+   "samples": 3629140,
+   "split": "excluded"
+  },
+  {
+   "artist": "Aaron_Dunn",
+   "canonical_artist": "Aaron_Dunn",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0000",
+   "member": "musan/music/fma-western-art/music-fma-wa-0000.wav",
+   "samples": 1546031,
+   "split": "heldout"
+  },
+  {
+   "artist": "Aaron_Dunn",
+   "canonical_artist": "Aaron_Dunn",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0001",
+   "member": "musan/music/fma-western-art/music-fma-wa-0001.wav",
+   "samples": 1555644,
+   "split": "heldout"
+  },
+  {
+   "artist": "Aaron_Dunn",
+   "canonical_artist": "Aaron_Dunn",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0002",
+   "member": "musan/music/fma-western-art/music-fma-wa-0002.wav",
+   "samples": 1182407,
+   "split": "heldout"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0003",
+   "member": "musan/music/fma-western-art/music-fma-wa-0003.wav",
+   "samples": 4755958,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0004",
+   "member": "musan/music/fma-western-art/music-fma-wa-0004.wav",
+   "samples": 4378122,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0005",
+   "member": "musan/music/fma-western-art/music-fma-wa-0005.wav",
+   "samples": 3246707,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0006",
+   "member": "musan/music/fma-western-art/music-fma-wa-0006.wav",
+   "samples": 2518622,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0007",
+   "member": "musan/music/fma-western-art/music-fma-wa-0007.wav",
+   "samples": 6587037,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0008",
+   "member": "musan/music/fma-western-art/music-fma-wa-0008.wav",
+   "samples": 5356565,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0009",
+   "member": "musan/music/fma-western-art/music-fma-wa-0009.wav",
+   "samples": 3818057,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0010",
+   "member": "musan/music/fma-western-art/music-fma-wa-0010.wav",
+   "samples": 5107043,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,mondernist",
+   "id": "music-fma-wa-0011",
+   "member": "musan/music/fma-western-art/music-fma-wa-0011.wav",
+   "samples": 2036297,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0012",
+   "member": "musan/music/fma-western-art/music-fma-wa-0012.wav",
+   "samples": 3208673,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0013",
+   "member": "musan/music/fma-western-art/music-fma-wa-0013.wav",
+   "samples": 5686753,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0014",
+   "member": "musan/music/fma-western-art/music-fma-wa-0014.wav",
+   "samples": 2165864,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0015",
+   "member": "musan/music/fma-western-art/music-fma-wa-0015.wav",
+   "samples": 5494491,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0016",
+   "member": "musan/music/fma-western-art/music-fma-wa-0016.wav",
+   "samples": 7696718,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0017",
+   "member": "musan/music/fma-western-art/music-fma-wa-0017.wav",
+   "samples": 2764382,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0018",
+   "member": "musan/music/fma-western-art/music-fma-wa-0018.wav",
+   "samples": 2450913,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0019",
+   "member": "musan/music/fma-western-art/music-fma-wa-0019.wav",
+   "samples": 2338482,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0020",
+   "member": "musan/music/fma-western-art/music-fma-wa-0020.wav",
+   "samples": 4343014,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0021",
+   "member": "musan/music/fma-western-art/music-fma-wa-0021.wav",
+   "samples": 3249633,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0022",
+   "member": "musan/music/fma-western-art/music-fma-wa-0022.wav",
+   "samples": 7148356,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0023",
+   "member": "musan/music/fma-western-art/music-fma-wa-0023.wav",
+   "samples": 3281816,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0024",
+   "member": "musan/music/fma-western-art/music-fma-wa-0024.wav",
+   "samples": 2784026,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0025",
+   "member": "musan/music/fma-western-art/music-fma-wa-0025.wav",
+   "samples": 3877825,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0026",
+   "member": "musan/music/fma-western-art/music-fma-wa-0026.wav",
+   "samples": 2176313,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0027",
+   "member": "musan/music/fma-western-art/music-fma-wa-0027.wav",
+   "samples": 1638400,
+   "split": "train"
+  },
+  {
+   "artist": "Advent_Chamber",
+   "canonical_artist": "Advent_Chamber",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0028",
+   "member": "musan/music/fma-western-art/music-fma-wa-0028.wav",
+   "samples": 2159177,
+   "split": "train"
+  },
+  {
+   "artist": "Brendan_Kinsella",
+   "canonical_artist": "Brendan_Kinsella",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0029",
+   "member": "musan/music/fma-western-art/music-fma-wa-0029.wav",
+   "samples": 6362175,
+   "split": "heldout"
+  },
+  {
+   "artist": "Brendan_Kinsella",
+   "canonical_artist": "Brendan_Kinsella",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0030",
+   "member": "musan/music/fma-western-art/music-fma-wa-0030.wav",
+   "samples": 5328980,
+   "split": "heldout"
+  },
+  {
+   "artist": "Brendan_Kinsella",
+   "canonical_artist": "Brendan_Kinsella",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0031",
+   "member": "musan/music/fma-western-art/music-fma-wa-0031.wav",
+   "samples": 6014015,
+   "split": "heldout"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0032",
+   "member": "musan/music/fma-western-art/music-fma-wa-0032.wav",
+   "samples": 7215229,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0033",
+   "member": "musan/music/fma-western-art/music-fma-wa-0033.wav",
+   "samples": 5150093,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0034",
+   "member": "musan/music/fma-western-art/music-fma-wa-0034.wav",
+   "samples": 10338220,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0035",
+   "member": "musan/music/fma-western-art/music-fma-wa-0035.wav",
+   "samples": 5446008,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0036",
+   "member": "musan/music/fma-western-art/music-fma-wa-0036.wav",
+   "samples": 3179416,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0037",
+   "member": "musan/music/fma-western-art/music-fma-wa-0037.wav",
+   "samples": 2906070,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0038",
+   "member": "musan/music/fma-western-art/music-fma-wa-0038.wav",
+   "samples": 6442005,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0039",
+   "member": "musan/music/fma-western-art/music-fma-wa-0039.wav",
+   "samples": 7145430,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,romantic,classical",
+   "id": "music-fma-wa-0040",
+   "member": "musan/music/fma-western-art/music-fma-wa-0040.wav",
+   "samples": 5765329,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0041",
+   "member": "musan/music/fma-western-art/music-fma-wa-0041.wav",
+   "samples": 2159177,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0042",
+   "member": "musan/music/fma-western-art/music-fma-wa-0042.wav",
+   "samples": 3342420,
+   "split": "train"
+  },
+  {
+   "artist": "Daniel_Veesey",
+   "canonical_artist": "Daniel_Veesey",
+   "genres": "westernart,romantic,classical",
+   "id": "music-fma-wa-0043",
+   "member": "musan/music/fma-western-art/music-fma-wa-0043.wav",
+   "samples": 5459801,
+   "split": "train"
+  },
+  {
+   "artist": "Weinberger",
+   "canonical_artist": "Weinberger",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0044",
+   "member": "musan/music/fma-western-art/music-fma-wa-0044.wav",
+   "samples": 11520627,
+   "split": "heldout"
+  },
+  {
+   "artist": "Weinberger",
+   "canonical_artist": "Weinberger",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0045",
+   "member": "musan/music/fma-western-art/music-fma-wa-0045.wav",
+   "samples": 5858952,
+   "split": "heldout"
+  },
+  {
+   "artist": "Weinberger",
+   "canonical_artist": "Weinberger",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0046",
+   "member": "musan/music/fma-western-art/music-fma-wa-0046.wav",
+   "samples": 6820676,
+   "split": "heldout"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0047",
+   "member": "musan/music/fma-western-art/music-fma-wa-0047.wav",
+   "samples": 3445248,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0048",
+   "member": "musan/music/fma-western-art/music-fma-wa-0048.wav",
+   "samples": 4066560,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0049",
+   "member": "musan/music/fma-western-art/music-fma-wa-0049.wav",
+   "samples": 1724160,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0050",
+   "member": "musan/music/fma-western-art/music-fma-wa-0050.wav",
+   "samples": 2544000,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0051",
+   "member": "musan/music/fma-western-art/music-fma-wa-0051.wav",
+   "samples": 2444160,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0052",
+   "member": "musan/music/fma-western-art/music-fma-wa-0052.wav",
+   "samples": 3342336,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0053",
+   "member": "musan/music/fma-western-art/music-fma-wa-0053.wav",
+   "samples": 2118144,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0054",
+   "member": "musan/music/fma-western-art/music-fma-wa-0054.wav",
+   "samples": 3328512,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0055",
+   "member": "musan/music/fma-western-art/music-fma-wa-0055.wav",
+   "samples": 344398,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0056",
+   "member": "musan/music/fma-western-art/music-fma-wa-0056.wav",
+   "samples": 6498847,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0057",
+   "member": "musan/music/fma-western-art/music-fma-wa-0057.wav",
+   "samples": 5690932,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0058",
+   "member": "musan/music/fma-western-art/music-fma-wa-0058.wav",
+   "samples": 1359744,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0059",
+   "member": "musan/music/fma-western-art/music-fma-wa-0059.wav",
+   "samples": 2443807,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0060",
+   "member": "musan/music/fma-western-art/music-fma-wa-0060.wav",
+   "samples": 7001652,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0061",
+   "member": "musan/music/fma-western-art/music-fma-wa-0061.wav",
+   "samples": 2062080,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0062",
+   "member": "musan/music/fma-western-art/music-fma-wa-0062.wav",
+   "samples": 5657496,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0063",
+   "member": "musan/music/fma-western-art/music-fma-wa-0063.wav",
+   "samples": 2858841,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0064",
+   "member": "musan/music/fma-western-art/music-fma-wa-0064.wav",
+   "samples": 3800503,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0065",
+   "member": "musan/music/fma-western-art/music-fma-wa-0065.wav",
+   "samples": 8337450,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,classical",
+   "id": "music-fma-wa-0066",
+   "member": "musan/music/fma-western-art/music-fma-wa-0066.wav",
+   "samples": 2053851,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0067",
+   "member": "musan/music/fma-western-art/music-fma-wa-0067.wav",
+   "samples": 1918015,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0068",
+   "member": "musan/music/fma-western-art/music-fma-wa-0068.wav",
+   "samples": 1376758,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0069",
+   "member": "musan/music/fma-western-art/music-fma-wa-0069.wav",
+   "samples": 1638528,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0070",
+   "member": "musan/music/fma-western-art/music-fma-wa-0070.wav",
+   "samples": 2224512,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0071",
+   "member": "musan/music/fma-western-art/music-fma-wa-0071.wav",
+   "samples": 1626240,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0072",
+   "member": "musan/music/fma-western-art/music-fma-wa-0072.wav",
+   "samples": 2618496,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0073",
+   "member": "musan/music/fma-western-art/music-fma-wa-0073.wav",
+   "samples": 931200,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0074",
+   "member": "musan/music/fma-western-art/music-fma-wa-0074.wav",
+   "samples": 1018752,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0075",
+   "member": "musan/music/fma-western-art/music-fma-wa-0075.wav",
+   "samples": 2250624,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0076",
+   "member": "musan/music/fma-western-art/music-fma-wa-0076.wav",
+   "samples": 684288,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0077",
+   "member": "musan/music/fma-western-art/music-fma-wa-0077.wav",
+   "samples": 1281024,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0078",
+   "member": "musan/music/fma-western-art/music-fma-wa-0078.wav",
+   "samples": 2083968,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0079",
+   "member": "musan/music/fma-western-art/music-fma-wa-0079.wav",
+   "samples": 1602816,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0080",
+   "member": "musan/music/fma-western-art/music-fma-wa-0080.wav",
+   "samples": 1811712,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0081",
+   "member": "musan/music/fma-western-art/music-fma-wa-0081.wav",
+   "samples": 3405696,
+   "split": "train"
+  },
+  {
+   "artist": "Skidmore",
+   "canonical_artist": "Skidmore",
+   "genres": "westernart,romantic",
+   "id": "music-fma-wa-0082",
+   "member": "musan/music/fma-western-art/music-fma-wa-0082.wav",
+   "samples": 5270784,
+   "split": "train"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0083",
+   "member": "musan/music/fma-western-art/music-fma-wa-0083.wav",
+   "samples": 2564180,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0084",
+   "member": "musan/music/fma-western-art/music-fma-wa-0084.wav",
+   "samples": 3582328,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0085",
+   "member": "musan/music/fma-western-art/music-fma-wa-0085.wav",
+   "samples": 2455510,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0086",
+   "member": "musan/music/fma-western-art/music-fma-wa-0086.wav",
+   "samples": 1589917,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0087",
+   "member": "musan/music/fma-western-art/music-fma-wa-0087.wav",
+   "samples": 2591765,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0088",
+   "member": "musan/music/fma-western-art/music-fma-wa-0088.wav",
+   "samples": 944170,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0089",
+   "member": "musan/music/fma-western-art/music-fma-wa-0089.wav",
+   "samples": 2216438,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0090",
+   "member": "musan/music/fma-western-art/music-fma-wa-0090.wav",
+   "samples": 2708376,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0091",
+   "member": "musan/music/fma-western-art/music-fma-wa-0091.wav",
+   "samples": 2076003,
+   "split": "heldout"
+  },
+  {
+   "artist": "Tudor_Consort",
+   "canonical_artist": "Tudor_Consort",
+   "genres": "westernart,baroque",
+   "id": "music-fma-wa-0092",
+   "member": "musan/music/fma-western-art/music-fma-wa-0092.wav",
+   "samples": 2468049,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0000",
+   "member": "musan/music/hd-classical/music-hd-0000.wav",
+   "samples": 3327373,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0001",
+   "member": "musan/music/hd-classical/music-hd-0001.wav",
+   "samples": 3040653,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0002",
+   "member": "musan/music/hd-classical/music-hd-0002.wav",
+   "samples": 4552411,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0003",
+   "member": "musan/music/hd-classical/music-hd-0003.wav",
+   "samples": 2560418,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0004",
+   "member": "musan/music/hd-classical/music-hd-0004.wav",
+   "samples": 1594932,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0005",
+   "member": "musan/music/hd-classical/music-hd-0005.wav",
+   "samples": 1542269,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0006",
+   "member": "musan/music/hd-classical/music-hd-0006.wav",
+   "samples": 2515278,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0007",
+   "member": "musan/music/hd-classical/music-hd-0007.wav",
+   "samples": 1379683,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0008",
+   "member": "musan/music/hd-classical/music-hd-0008.wav",
+   "samples": 1643416,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0009",
+   "member": "musan/music/hd-classical/music-hd-0009.wav",
+   "samples": 5648300,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0010",
+   "member": "musan/music/hd-classical/music-hd-0010.wav",
+   "samples": 4027873,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0011",
+   "member": "musan/music/hd-classical/music-hd-0011.wav",
+   "samples": 5294707,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0012",
+   "member": "musan/music/hd-classical/music-hd-0012.wav",
+   "samples": 4003213,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0013",
+   "member": "musan/music/hd-classical/music-hd-0013.wav",
+   "samples": 4187533,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0014",
+   "member": "musan/music/hd-classical/music-hd-0014.wav",
+   "samples": 4502674,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0015",
+   "member": "musan/music/hd-classical/music-hd-0015.wav",
+   "samples": 5908689,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0016",
+   "member": "musan/music/hd-classical/music-hd-0016.wav",
+   "samples": 7454720,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0017",
+   "member": "musan/music/hd-classical/music-hd-0017.wav",
+   "samples": 2157923,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0018",
+   "member": "musan/music/hd-classical/music-hd-0018.wav",
+   "samples": 2063882,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0019",
+   "member": "musan/music/hd-classical/music-hd-0019.wav",
+   "samples": 2617260,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0020",
+   "member": "musan/music/hd-classical/music-hd-0020.wav",
+   "samples": 4493061,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0021",
+   "member": "musan/music/hd-classical/music-hd-0021.wav",
+   "samples": 3100421,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0022",
+   "member": "musan/music/hd-classical/music-hd-0022.wav",
+   "samples": 2663236,
+   "split": "train"
+  },
+  {
+   "artist": "Museopen",
+   "canonical_artist": "Museopen",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0023",
+   "member": "musan/music/hd-classical/music-hd-0023.wav",
+   "samples": 10799229,
+   "split": "heldout"
+  },
+  {
+   "artist": "Museopen",
+   "canonical_artist": "Museopen",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0024",
+   "member": "musan/music/hd-classical/music-hd-0024.wav",
+   "samples": 7451794,
+   "split": "heldout"
+  },
+  {
+   "artist": "Museopen",
+   "canonical_artist": "Museopen",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0025",
+   "member": "musan/music/hd-classical/music-hd-0025.wav",
+   "samples": 7451794,
+   "split": "heldout"
+  },
+  {
+   "artist": "Museopen",
+   "canonical_artist": "Museopen",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0026",
+   "member": "musan/music/hd-classical/music-hd-0026.wav",
+   "samples": 6947736,
+   "split": "heldout"
+  },
+  {
+   "artist": "Czech_Natl_Symphony",
+   "canonical_artist": "Czech_Natl_Symphony",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0027",
+   "member": "musan/music/hd-classical/music-hd-0027.wav",
+   "samples": 12170136,
+   "split": "heldout"
+  },
+  {
+   "artist": "Czech_Natl_Symphony",
+   "canonical_artist": "Czech_Natl_Symphony",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0028",
+   "member": "musan/music/hd-classical/music-hd-0028.wav",
+   "samples": 10785855,
+   "split": "heldout"
+  },
+  {
+   "artist": "Czech_Natl_Symphony",
+   "canonical_artist": "Czech_Natl_Symphony",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0029",
+   "member": "musan/music/hd-classical/music-hd-0029.wav",
+   "samples": 6066678,
+   "split": "heldout"
+  },
+  {
+   "artist": "Czech_Natl_Symphony",
+   "canonical_artist": "Czech_Natl_Symphony",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0030",
+   "member": "musan/music/hd-classical/music-hd-0030.wav",
+   "samples": 10682619,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0031",
+   "member": "musan/music/hd-classical/music-hd-0031.wav",
+   "samples": 4735896,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0032",
+   "member": "musan/music/hd-classical/music-hd-0032.wav",
+   "samples": 5820082,
+   "split": "train"
+  },
+  {
+   "artist": "Steven_Dunlop",
+   "canonical_artist": "Steven_Dunlop",
+   "genres": "westernart,classical",
+   "id": "music-hd-0033",
+   "member": "musan/music/hd-classical/music-hd-0033.wav",
+   "samples": 12859350,
+   "split": "train"
+  },
+  {
+   "artist": "Museopen",
+   "canonical_artist": "Museopen",
+   "genres": "westernart,classical",
+   "id": "music-hd-0034",
+   "member": "musan/music/hd-classical/music-hd-0034.wav",
+   "samples": 15706488,
+   "split": "heldout"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0035",
+   "member": "musan/music/hd-classical/music-hd-0035.wav",
+   "samples": 10094968,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0036",
+   "member": "musan/music/hd-classical/music-hd-0036.wav",
+   "samples": 9095628,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0037",
+   "member": "musan/music/hd-classical/music-hd-0037.wav",
+   "samples": 10527974,
+   "split": "train"
+  },
+  {
+   "artist": "John_Harrison",
+   "canonical_artist": "John_Harrison",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0038",
+   "member": "musan/music/hd-classical/music-hd-0038.wav",
+   "samples": 8543922,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLoad",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0039",
+   "member": "musan/music/hd-classical/music-hd-0039.wav",
+   "samples": 2993006,
+   "split": "train"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0040",
+   "member": "musan/music/hd-classical/music-hd-0040.wav",
+   "samples": 1886250,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0041",
+   "member": "musan/music/hd-classical/music-hd-0041.wav",
+   "samples": 2902309,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0042",
+   "member": "musan/music/hd-classical/music-hd-0042.wav",
+   "samples": 1125982,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0043",
+   "member": "musan/music/hd-classical/music-hd-0043.wav",
+   "samples": 1388460,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0044",
+   "member": "musan/music/hd-classical/music-hd-0044.wav",
+   "samples": 2546192,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0045",
+   "member": "musan/music/hd-classical/music-hd-0045.wav",
+   "samples": 1090456,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0046",
+   "member": "musan/music/hd-classical/music-hd-0046.wav",
+   "samples": 3498318,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jon_Sayles",
+   "canonical_artist": "Jon_Sayles",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0047",
+   "member": "musan/music/hd-classical/music-hd-0047.wav",
+   "samples": 4200032,
+   "split": "heldout"
+  },
+  {
+   "artist": "MIT",
+   "canonical_artist": "MIT",
+   "genres": "westernart,classical",
+   "id": "music-hd-0048",
+   "member": "musan/music/hd-classical/music-hd-0048.wav",
+   "samples": 5522913,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0049",
+   "member": "musan/music/hd-classical/music-hd-0049.wav",
+   "samples": 2819971,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0050",
+   "member": "musan/music/hd-classical/music-hd-0050.wav",
+   "samples": 4868389,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0051",
+   "member": "musan/music/hd-classical/music-hd-0051.wav",
+   "samples": 5890717,
+   "split": "train"
+  },
+  {
+   "artist": "Shelley_Katz",
+   "canonical_artist": "Shelley_Katz",
+   "genres": "westernart,baroque",
+   "id": "music-hd-0052",
+   "member": "musan/music/hd-classical/music-hd-0052.wav",
+   "samples": 5439321,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0053",
+   "member": "musan/music/hd-classical/music-hd-0053.wav",
+   "samples": 2018743,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,classical",
+   "id": "music-hd-0054",
+   "member": "musan/music/hd-classical/music-hd-0054.wav",
+   "samples": 6628415,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0055",
+   "member": "musan/music/hd-classical/music-hd-0055.wav",
+   "samples": 1991993,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0056",
+   "member": "musan/music/hd-classical/music-hd-0056.wav",
+   "samples": 2816627,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0057",
+   "member": "musan/music/hd-classical/music-hd-0057.wav",
+   "samples": 1497130,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0058",
+   "member": "musan/music/hd-classical/music-hd-0058.wav",
+   "samples": 3126753,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0059",
+   "member": "musan/music/hd-classical/music-hd-0059.wav",
+   "samples": 3896216,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0060",
+   "member": "musan/music/hd-classical/music-hd-0060.wav",
+   "samples": 4885943,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0061",
+   "member": "musan/music/hd-classical/music-hd-0061.wav",
+   "samples": 3537607,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0062",
+   "member": "musan/music/hd-classical/music-hd-0062.wav",
+   "samples": 2502322,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0063",
+   "member": "musan/music/hd-classical/music-hd-0063.wav",
+   "samples": 4355553,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0064",
+   "member": "musan/music/hd-classical/music-hd-0064.wav",
+   "samples": 4029962,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0065",
+   "member": "musan/music/hd-classical/music-hd-0065.wav",
+   "samples": 1387207,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0066",
+   "member": "musan/music/hd-classical/music-hd-0066.wav",
+   "samples": 1689809,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0067",
+   "member": "musan/music/hd-classical/music-hd-0067.wav",
+   "samples": 1436526,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0068",
+   "member": "musan/music/hd-classical/music-hd-0068.wav",
+   "samples": 1271850,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0069",
+   "member": "musan/music/hd-classical/music-hd-0069.wav",
+   "samples": 2292924,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0070",
+   "member": "musan/music/hd-classical/music-hd-0070.wav",
+   "samples": 1443631,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0071",
+   "member": "musan/music/hd-classical/music-hd-0071.wav",
+   "samples": 3084121,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0072",
+   "member": "musan/music/hd-classical/music-hd-0072.wav",
+   "samples": 2234410,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0073",
+   "member": "musan/music/hd-classical/music-hd-0073.wav",
+   "samples": 2314658,
+   "split": "train"
+  },
+  {
+   "artist": "Bernd_Krueger",
+   "canonical_artist": "Bernd_Krueger",
+   "genres": "westernart,romantic",
+   "id": "music-hd-0074",
+   "member": "musan/music/hd-classical/music-hd-0074.wav",
+   "samples": 5726459,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0000",
+   "member": "musan/music/jamendo/music-jamendo-0000.wav",
+   "samples": 7549584,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0001",
+   "member": "musan/music/jamendo/music-jamendo-0001.wav",
+   "samples": 4914768,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0002",
+   "member": "musan/music/jamendo/music-jamendo-0002.wav",
+   "samples": 5672960,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz",
+   "id": "music-jamendo-0003",
+   "member": "musan/music/jamendo/music-jamendo-0003.wav",
+   "samples": 2642752,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0004",
+   "member": "musan/music/jamendo/music-jamendo-0004.wav",
+   "samples": 6029056,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0005",
+   "member": "musan/music/jamendo/music-jamendo-0005.wav",
+   "samples": 4713728,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz",
+   "id": "music-jamendo-0006",
+   "member": "musan/music/jamendo/music-jamendo-0006.wav",
+   "samples": 6757968,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0007",
+   "member": "musan/music/jamendo/music-jamendo-0007.wav",
+   "samples": 5947136,
+   "split": "train"
+  },
+  {
+   "artist": "AFTER_WORK",
+   "canonical_artist": "AFTER_WORK",
+   "genres": "jazz",
+   "id": "music-jamendo-0008",
+   "member": "musan/music/jamendo/music-jamendo-0008.wav",
+   "samples": 6553168,
+   "split": "train"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0009",
+   "member": "musan/music/jamendo/music-jamendo-0009.wav",
+   "samples": 2855904,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0010",
+   "member": "musan/music/jamendo/music-jamendo-0010.wav",
+   "samples": 2828736,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0011",
+   "member": "musan/music/jamendo/music-jamendo-0011.wav",
+   "samples": 3065728,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0012",
+   "member": "musan/music/jamendo/music-jamendo-0012.wav",
+   "samples": 2841696,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0013",
+   "member": "musan/music/jamendo/music-jamendo-0013.wav",
+   "samples": 3275120,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0014",
+   "member": "musan/music/jamendo/music-jamendo-0014.wav",
+   "samples": 3155168,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0015",
+   "member": "musan/music/jamendo/music-jamendo-0015.wav",
+   "samples": 2794464,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0016",
+   "member": "musan/music/jamendo/music-jamendo-0016.wav",
+   "samples": 3206992,
+   "split": "heldout"
+  },
+  {
+   "artist": "Airoinsidia",
+   "canonical_artist": "Airoinsidia",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0017",
+   "member": "musan/music/jamendo/music-jamendo-0017.wav",
+   "samples": 2702512,
+   "split": "heldout"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0018",
+   "member": "musan/music/jamendo/music-jamendo-0018.wav",
+   "samples": 5433456,
+   "split": "train"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0019",
+   "member": "musan/music/jamendo/music-jamendo-0019.wav",
+   "samples": 7362768,
+   "split": "train"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0020",
+   "member": "musan/music/jamendo/music-jamendo-0020.wav",
+   "samples": 5762400,
+   "split": "train"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0021",
+   "member": "musan/music/jamendo/music-jamendo-0021.wav",
+   "samples": 3976032,
+   "split": "train"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0022",
+   "member": "musan/music/jamendo/music-jamendo-0022.wav",
+   "samples": 5601488,
+   "split": "train"
+  },
+  {
+   "artist": "Angelo",
+   "canonical_artist": "Angelo",
+   "genres": "pop,gospel",
+   "id": "music-jamendo-0023",
+   "member": "musan/music/jamendo/music-jamendo-0023.wav",
+   "samples": 4817808,
+   "split": "train"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rap",
+   "id": "music-jamendo-0024",
+   "member": "musan/music/jamendo/music-jamendo-0024.wav",
+   "samples": 768624,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rap",
+   "id": "music-jamendo-0025",
+   "member": "musan/music/jamendo/music-jamendo-0025.wav",
+   "samples": 3691824,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rap",
+   "id": "music-jamendo-0026",
+   "member": "musan/music/jamendo/music-jamendo-0026.wav",
+   "samples": 3275120,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rap",
+   "id": "music-jamendo-0027",
+   "member": "musan/music/jamendo/music-jamendo-0027.wav",
+   "samples": 3219952,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rock",
+   "id": "music-jamendo-0028",
+   "member": "musan/music/jamendo/music-jamendo-0028.wav",
+   "samples": 4465472,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rock",
+   "id": "music-jamendo-0029",
+   "member": "musan/music/jamendo/music-jamendo-0029.wav",
+   "samples": 3050672,
+   "split": "heldout"
+  },
+  {
+   "artist": "A_Tragedy",
+   "canonical_artist": "A_Tragedy",
+   "genres": "metal,rap",
+   "id": "music-jamendo-0030",
+   "member": "musan/music/jamendo/music-jamendo-0030.wav",
+   "samples": 2410368,
+   "split": "heldout"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0031",
+   "member": "musan/music/jamendo/music-jamendo-0031.wav",
+   "samples": 4588768,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0032",
+   "member": "musan/music/jamendo/music-jamendo-0032.wav",
+   "samples": 3060704,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0033",
+   "member": "musan/music/jamendo/music-jamendo-0033.wav",
+   "samples": 3968096,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0034",
+   "member": "musan/music/jamendo/music-jamendo-0034.wav",
+   "samples": 4234752,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0035",
+   "member": "musan/music/jamendo/music-jamendo-0035.wav",
+   "samples": 3781680,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0036",
+   "member": "musan/music/jamendo/music-jamendo-0036.wav",
+   "samples": 3661312,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop",
+   "id": "music-jamendo-0037",
+   "member": "musan/music/jamendo/music-jamendo-0037.wav",
+   "samples": 3296016,
+   "split": "train"
+  },
+  {
+   "artist": "Backnbloom",
+   "canonical_artist": "Backnbloom",
+   "genres": "pop,electronica",
+   "id": "music-jamendo-0038",
+   "member": "musan/music/jamendo/music-jamendo-0038.wav",
+   "samples": 2781504,
+   "split": "train"
+  },
+  {
+   "artist": "Bellanger",
+   "canonical_artist": "Bellanger",
+   "genres": "jazz,pop,soul",
+   "id": "music-jamendo-0039",
+   "member": "musan/music/jamendo/music-jamendo-0039.wav",
+   "samples": 5120832,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bellanger",
+   "canonical_artist": "Bellanger",
+   "genres": "jazz,pop,funk",
+   "id": "music-jamendo-0040",
+   "member": "musan/music/jamendo/music-jamendo-0040.wav",
+   "samples": 4637664,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bellanger",
+   "canonical_artist": "Bellanger",
+   "genres": "pop,soul,electronica",
+   "id": "music-jamendo-0041",
+   "member": "musan/music/jamendo/music-jamendo-0041.wav",
+   "samples": 3185264,
+   "split": "heldout"
+  },
+  {
+   "artist": "Bod",
+   "canonical_artist": "Bod",
+   "genres": "electronica",
+   "id": "music-jamendo-0042",
+   "member": "musan/music/jamendo/music-jamendo-0042.wav",
+   "samples": 4904736,
+   "split": "train"
+  },
+  {
+   "artist": "Bod",
+   "canonical_artist": "Bod",
+   "genres": "electronica",
+   "id": "music-jamendo-0043",
+   "member": "musan/music/jamendo/music-jamendo-0043.wav",
+   "samples": 4875072,
+   "split": "train"
+  },
+  {
+   "artist": "Bod",
+   "canonical_artist": "Bod",
+   "genres": "electronica",
+   "id": "music-jamendo-0044",
+   "member": "musan/music/jamendo/music-jamendo-0044.wav",
+   "samples": 3808432,
+   "split": "train"
+  },
+  {
+   "artist": "Bod",
+   "canonical_artist": "Bod",
+   "genres": "electronica",
+   "id": "music-jamendo-0045",
+   "member": "musan/music/jamendo/music-jamendo-0045.wav",
+   "samples": 4212608,
+   "split": "train"
+  },
+  {
+   "artist": "Bod",
+   "canonical_artist": "Bod",
+   "genres": "electronica",
+   "id": "music-jamendo-0046",
+   "member": "musan/music/jamendo/music-jamendo-0046.wav",
+   "samples": 4620944,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica",
+   "id": "music-jamendo-0047",
+   "member": "musan/music/jamendo/music-jamendo-0047.wav",
+   "samples": 4551568,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica",
+   "id": "music-jamendo-0048",
+   "member": "musan/music/jamendo/music-jamendo-0048.wav",
+   "samples": 5006720,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica",
+   "id": "music-jamendo-0049",
+   "member": "musan/music/jamendo/music-jamendo-0049.wav",
+   "samples": 5006720,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,dance",
+   "id": "music-jamendo-0050",
+   "member": "musan/music/jamendo/music-jamendo-0050.wav",
+   "samples": 5461888,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,dance",
+   "id": "music-jamendo-0051",
+   "member": "musan/music/jamendo/music-jamendo-0051.wav",
+   "samples": 4096416,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,dance",
+   "id": "music-jamendo-0052",
+   "member": "musan/music/jamendo/music-jamendo-0052.wav",
+   "samples": 3641664,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,adventure",
+   "id": "music-jamendo-0053",
+   "member": "musan/music/jamendo/music-jamendo-0053.wav",
+   "samples": 4324192,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,dance",
+   "id": "music-jamendo-0054",
+   "member": "musan/music/jamendo/music-jamendo-0054.wav",
+   "samples": 5461888,
+   "split": "train"
+  },
+  {
+   "artist": "BS",
+   "canonical_artist": "BS",
+   "genres": "electronica,dance",
+   "id": "music-jamendo-0055",
+   "member": "musan/music/jamendo/music-jamendo-0055.wav",
+   "samples": 5006720,
+   "split": "train"
+  },
+  {
+   "artist": "Cantus",
+   "canonical_artist": "Cantus",
+   "genres": "pop",
+   "id": "music-jamendo-0056",
+   "member": "musan/music/jamendo/music-jamendo-0056.wav",
+   "samples": 6577408,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cantus",
+   "canonical_artist": "Cantus",
+   "genres": "pop",
+   "id": "music-jamendo-0057",
+   "member": "musan/music/jamendo/music-jamendo-0057.wav",
+   "samples": 3830592,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cantus",
+   "canonical_artist": "Cantus",
+   "genres": "pop",
+   "id": "music-jamendo-0058",
+   "member": "musan/music/jamendo/music-jamendo-0058.wav",
+   "samples": 3210336,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cantus",
+   "canonical_artist": "Cantus",
+   "genres": "adventure",
+   "id": "music-jamendo-0059",
+   "member": "musan/music/jamendo/music-jamendo-0059.wav",
+   "samples": 3786288,
+   "split": "heldout"
+  },
+  {
+   "artist": "Cantus",
+   "canonical_artist": "Cantus",
+   "genres": "adventure",
+   "id": "music-jamendo-0060",
+   "member": "musan/music/jamendo/music-jamendo-0060.wav",
+   "samples": 5887360,
+   "split": "heldout"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0061",
+   "member": "musan/music/jamendo/music-jamendo-0061.wav",
+   "samples": 4032048,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0062",
+   "member": "musan/music/jamendo/music-jamendo-0062.wav",
+   "samples": 2367728,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0063",
+   "member": "musan/music/jamendo/music-jamendo-0063.wav",
+   "samples": 1309872,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0064",
+   "member": "musan/music/jamendo/music-jamendo-0064.wav",
+   "samples": 3286816,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0065",
+   "member": "musan/music/jamendo/music-jamendo-0065.wav",
+   "samples": 3482432,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0066",
+   "member": "musan/music/jamendo/music-jamendo-0066.wav",
+   "samples": 3348688,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop,jazz",
+   "id": "music-jamendo-0067",
+   "member": "musan/music/jamendo/music-jamendo-0067.wav",
+   "samples": 3825152,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop,jazz",
+   "id": "music-jamendo-0068",
+   "member": "musan/music/jamendo/music-jamendo-0068.wav",
+   "samples": 3825152,
+   "split": "train"
+  },
+  {
+   "artist": "Carnal",
+   "canonical_artist": "Carnal",
+   "genres": "pop",
+   "id": "music-jamendo-0069",
+   "member": "musan/music/jamendo/music-jamendo-0069.wav",
+   "samples": 4387728,
+   "split": "train"
+  },
+  {
+   "artist": "FOURTEENO",
+   "canonical_artist": "FOURTEENO",
+   "genres": "pop,hiphop,rock",
+   "id": "music-jamendo-0070",
+   "member": "musan/music/jamendo/music-jamendo-0070.wav",
+   "samples": 5099088,
+   "split": "train"
+  },
+  {
+   "artist": "FOURTEENO",
+   "canonical_artist": "FOURTEENO",
+   "genres": "pop,hiphop,rock",
+   "id": "music-jamendo-0071",
+   "member": "musan/music/jamendo/music-jamendo-0071.wav",
+   "samples": 3413040,
+   "split": "train"
+  },
+  {
+   "artist": "FOURTEENO",
+   "canonical_artist": "FOURTEENO",
+   "genres": "pop,hiphop,rock",
+   "id": "music-jamendo-0072",
+   "member": "musan/music/jamendo/music-jamendo-0072.wav",
+   "samples": 4104768,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "country,blues,rock",
+   "id": "music-jamendo-0073",
+   "member": "musan/music/jamendo/music-jamendo-0073.wav",
+   "samples": 3122560,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "blues,rock,pop",
+   "id": "music-jamendo-0074",
+   "member": "musan/music/jamendo/music-jamendo-0074.wav",
+   "samples": 3264672,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "blues,rock,rnb",
+   "id": "music-jamendo-0075",
+   "member": "musan/music/jamendo/music-jamendo-0075.wav",
+   "samples": 2715472,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "blues,indierock",
+   "id": "music-jamendo-0076",
+   "member": "musan/music/jamendo/music-jamendo-0076.wav",
+   "samples": 3904992,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "blues,rock,country",
+   "id": "music-jamendo-0077",
+   "member": "musan/music/jamendo/music-jamendo-0077.wav",
+   "samples": 3703104,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "rock,funk,country",
+   "id": "music-jamendo-0078",
+   "member": "musan/music/jamendo/music-jamendo-0078.wav",
+   "samples": 3369168,
+   "split": "train"
+  },
+  {
+   "artist": "Freeky_Cleen",
+   "canonical_artist": "Freeky_Cleen",
+   "genres": "blues,rock",
+   "id": "music-jamendo-0079",
+   "member": "musan/music/jamendo/music-jamendo-0079.wav",
+   "samples": 2902720,
+   "split": "train"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0080",
+   "member": "musan/music/jamendo/music-jamendo-0080.wav",
+   "samples": 3354112,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0081",
+   "member": "musan/music/jamendo/music-jamendo-0081.wav",
+   "samples": 3500816,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0082",
+   "member": "musan/music/jamendo/music-jamendo-0082.wav",
+   "samples": 3178576,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0083",
+   "member": "musan/music/jamendo/music-jamendo-0083.wav",
+   "samples": 3352448,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0084",
+   "member": "musan/music/jamendo/music-jamendo-0084.wav",
+   "samples": 1844032,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0085",
+   "member": "musan/music/jamendo/music-jamendo-0085.wav",
+   "samples": 2947440,
+   "split": "heldout"
+  },
+  {
+   "artist": "Good_kit",
+   "canonical_artist": "Good_kit",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0086",
+   "member": "musan/music/jamendo/music-jamendo-0086.wav",
+   "samples": 1401408,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0087",
+   "member": "musan/music/jamendo/music-jamendo-0087.wav",
+   "samples": 4703280,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0088",
+   "member": "musan/music/jamendo/music-jamendo-0088.wav",
+   "samples": 3200304,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0089",
+   "member": "musan/music/jamendo/music-jamendo-0089.wav",
+   "samples": 4160768,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0090",
+   "member": "musan/music/jamendo/music-jamendo-0090.wav",
+   "samples": 4958240,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0091",
+   "member": "musan/music/jamendo/music-jamendo-0091.wav",
+   "samples": 5346944,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0092",
+   "member": "musan/music/jamendo/music-jamendo-0092.wav",
+   "samples": 3038560,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0093",
+   "member": "musan/music/jamendo/music-jamendo-0093.wav",
+   "samples": 4800672,
+   "split": "heldout"
+  },
+  {
+   "artist": "Hasenchat",
+   "canonical_artist": "Hasenchat",
+   "genres": "dance",
+   "id": "music-jamendo-0094",
+   "member": "musan/music/jamendo/music-jamendo-0094.wav",
+   "samples": 4800672,
+   "split": "heldout"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal,electronica",
+   "id": "music-jamendo-0095",
+   "member": "musan/music/jamendo/music-jamendo-0095.wav",
+   "samples": 2817040,
+   "split": "train"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0096",
+   "member": "musan/music/jamendo/music-jamendo-0096.wav",
+   "samples": 3557248,
+   "split": "train"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal,electronica",
+   "id": "music-jamendo-0097",
+   "member": "musan/music/jamendo/music-jamendo-0097.wav",
+   "samples": 3772080,
+   "split": "train"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal",
+   "id": "music-jamendo-0098",
+   "member": "musan/music/jamendo/music-jamendo-0098.wav",
+   "samples": 3393824,
+   "split": "train"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal,hiphop",
+   "id": "music-jamendo-0099",
+   "member": "musan/music/jamendo/music-jamendo-0099.wav",
+   "samples": 1825216,
+   "split": "train"
+  },
+  {
+   "artist": "Ice",
+   "canonical_artist": "Ice",
+   "genres": "rap,metal,electronica",
+   "id": "music-jamendo-0100",
+   "member": "musan/music/jamendo/music-jamendo-0100.wav",
+   "samples": 4157856,
+   "split": "train"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0101",
+   "member": "musan/music/jamendo/music-jamendo-0101.wav",
+   "samples": 1037360,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0102",
+   "member": "musan/music/jamendo/music-jamendo-0102.wav",
+   "samples": 3425584,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0103",
+   "member": "musan/music/jamendo/music-jamendo-0103.wav",
+   "samples": 2708368,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0104",
+   "member": "musan/music/jamendo/music-jamendo-0104.wav",
+   "samples": 3070320,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0105",
+   "member": "musan/music/jamendo/music-jamendo-0105.wav",
+   "samples": 1958128,
+   "split": "heldout"
+  },
+  {
+   "artist": "Jos_Carillo",
+   "canonical_artist": "Jos_Carillo",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0106",
+   "member": "musan/music/jamendo/music-jamendo-0106.wav",
+   "samples": 3689312,
+   "split": "heldout"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0107",
+   "member": "musan/music/jamendo/music-jamendo-0107.wav",
+   "samples": 5838048,
+   "split": "excluded"
+  },
+  {
+   "artist": "JPMOUNIER",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "funk,electronica",
+   "id": "music-jamendo-0108",
+   "member": "musan/music/jamendo/music-jamendo-0108.wav",
+   "samples": 5440144,
+   "split": "heldout"
+  },
+  {
+   "artist": "JPMOUNIER",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "jazz,adventure",
+   "id": "music-jamendo-0109",
+   "member": "musan/music/jamendo/music-jamendo-0109.wav",
+   "samples": 5808368,
+   "split": "heldout"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0110",
+   "member": "musan/music/jamendo/music-jamendo-0110.wav",
+   "samples": 4950304,
+   "split": "excluded"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0111",
+   "member": "musan/music/jamendo/music-jamendo-0111.wav",
+   "samples": 3665488,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0112",
+   "member": "musan/music/jamendo/music-jamendo-0112.wav",
+   "samples": 2254048,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0113",
+   "member": "musan/music/jamendo/music-jamendo-0113.wav",
+   "samples": 4035392,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0114",
+   "member": "musan/music/jamendo/music-jamendo-0114.wav",
+   "samples": 2776496,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0115",
+   "member": "musan/music/jamendo/music-jamendo-0115.wav",
+   "samples": 3415552,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0116",
+   "member": "musan/music/jamendo/music-jamendo-0116.wav",
+   "samples": 3922544,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0117",
+   "member": "musan/music/jamendo/music-jamendo-0117.wav",
+   "samples": 4286576,
+   "split": "train"
+  },
+  {
+   "artist": "Katrina",
+   "canonical_artist": "Katrina",
+   "genres": "hiphop,rap",
+   "id": "music-jamendo-0118",
+   "member": "musan/music/jamendo/music-jamendo-0118.wav",
+   "samples": 2019984,
+   "split": "train"
+  },
+  {
+   "artist": "Latasha_Lee",
+   "canonical_artist": "Latasha_Lee",
+   "genres": "pop,rock,soul",
+   "id": "music-jamendo-0119",
+   "member": "musan/music/jamendo/music-jamendo-0119.wav",
+   "samples": 2991744,
+   "split": "heldout"
+  },
+  {
+   "artist": "Lobo_Loco",
+   "canonical_artist": "Lobo_Loco",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0120",
+   "member": "musan/music/jamendo/music-jamendo-0120.wav",
+   "samples": 4555328,
+   "split": "train"
+  },
+  {
+   "artist": "Lobo_Loco",
+   "canonical_artist": "Lobo_Loco",
+   "genres": "blues,jazz,adventure",
+   "id": "music-jamendo-0121",
+   "member": "musan/music/jamendo/music-jamendo-0121.wav",
+   "samples": 4726688,
+   "split": "train"
+  },
+  {
+   "artist": "Lobo_Loco",
+   "canonical_artist": "Lobo_Loco",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0122",
+   "member": "musan/music/jamendo/music-jamendo-0122.wav",
+   "samples": 3519632,
+   "split": "train"
+  },
+  {
+   "artist": "Lobo_Loco",
+   "canonical_artist": "Lobo_Loco",
+   "genres": "pop,jazz,latin",
+   "id": "music-jamendo-0123",
+   "member": "musan/music/jamendo/music-jamendo-0123.wav",
+   "samples": 3328208,
+   "split": "train"
+  },
+  {
+   "artist": "Lollita",
+   "canonical_artist": "Lollita",
+   "genres": "pop,electronica",
+   "id": "music-jamendo-0124",
+   "member": "musan/music/jamendo/music-jamendo-0124.wav",
+   "samples": 3529664,
+   "split": "heldout"
+  },
+  {
+   "artist": "Lollita",
+   "canonical_artist": "Lollita",
+   "genres": "pop",
+   "id": "music-jamendo-0125",
+   "member": "musan/music/jamendo/music-jamendo-0125.wav",
+   "samples": 3265504,
+   "split": "heldout"
+  },
+  {
+   "artist": "Lollita",
+   "canonical_artist": "Lollita",
+   "genres": "pop,electronica,hiphop",
+   "id": "music-jamendo-0126",
+   "member": "musan/music/jamendo/music-jamendo-0126.wav",
+   "samples": 3528400,
+   "split": "heldout"
+  },
+  {
+   "artist": "Lollita",
+   "canonical_artist": "Lollita",
+   "genres": "pop,hiphop",
+   "id": "music-jamendo-0127",
+   "member": "musan/music/jamendo/music-jamendo-0127.wav",
+   "samples": 3279712,
+   "split": "heldout"
+  },
+  {
+   "artist": "Marc_Reeves",
+   "canonical_artist": "Marc_Reeves",
+   "genres": "pop,rock,folk",
+   "id": "music-jamendo-0128",
+   "member": "musan/music/jamendo/music-jamendo-0128.wav",
+   "samples": 3290592,
+   "split": "heldout"
+  },
+  {
+   "artist": "Marc_Reeves",
+   "canonical_artist": "Marc_Reeves",
+   "genres": "pop",
+   "id": "music-jamendo-0129",
+   "member": "musan/music/jamendo/music-jamendo-0129.wav",
+   "samples": 1710704,
+   "split": "heldout"
+  },
+  {
+   "artist": "MattMigma",
+   "canonical_artist": "MattMigma",
+   "genres": "pop",
+   "id": "music-jamendo-0130",
+   "member": "musan/music/jamendo/music-jamendo-0130.wav",
+   "samples": 3489120,
+   "split": "train"
+  },
+  {
+   "artist": "MattMigma",
+   "canonical_artist": "MattMigma",
+   "genres": "pop",
+   "id": "music-jamendo-0131",
+   "member": "musan/music/jamendo/music-jamendo-0131.wav",
+   "samples": 3329040,
+   "split": "train"
+  },
+  {
+   "artist": "MattMigma",
+   "canonical_artist": "MattMigma",
+   "genres": "pop",
+   "id": "music-jamendo-0132",
+   "member": "musan/music/jamendo/music-jamendo-0132.wav",
+   "samples": 2112768,
+   "split": "train"
+  },
+  {
+   "artist": "MattMigma",
+   "canonical_artist": "MattMigma",
+   "genres": "pop",
+   "id": "music-jamendo-0133",
+   "member": "musan/music/jamendo/music-jamendo-0133.wav",
+   "samples": 3905408,
+   "split": "train"
+  },
+  {
+   "artist": "Mau",
+   "canonical_artist": "Mau",
+   "genres": "pop",
+   "id": "music-jamendo-0134",
+   "member": "musan/music/jamendo/music-jamendo-0134.wav",
+   "samples": 5087392,
+   "split": "heldout"
+  },
+  {
+   "artist": "Mau",
+   "canonical_artist": "Mau",
+   "genres": "pop",
+   "id": "music-jamendo-0135",
+   "member": "musan/music/jamendo/music-jamendo-0135.wav",
+   "samples": 4223056,
+   "split": "heldout"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop,folk",
+   "id": "music-jamendo-0136",
+   "member": "musan/music/jamendo/music-jamendo-0136.wav",
+   "samples": 3679712,
+   "split": "train"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop",
+   "id": "music-jamendo-0137",
+   "member": "musan/music/jamendo/music-jamendo-0137.wav",
+   "samples": 3685136,
+   "split": "train"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop",
+   "id": "music-jamendo-0138",
+   "member": "musan/music/jamendo/music-jamendo-0138.wav",
+   "samples": 4006128,
+   "split": "train"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop",
+   "id": "music-jamendo-0139",
+   "member": "musan/music/jamendo/music-jamendo-0139.wav",
+   "samples": 3719408,
+   "split": "train"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop",
+   "id": "music-jamendo-0140",
+   "member": "musan/music/jamendo/music-jamendo-0140.wav",
+   "samples": 3895376,
+   "split": "train"
+  },
+  {
+   "artist": "Melanie_Ungar",
+   "canonical_artist": "Melanie_Ungar",
+   "genres": "country,pop",
+   "id": "music-jamendo-0141",
+   "member": "musan/music/jamendo/music-jamendo-0141.wav",
+   "samples": 3392992,
+   "split": "train"
+  },
+  {
+   "artist": "Mirva",
+   "canonical_artist": "Mirva",
+   "genres": "pop",
+   "id": "music-jamendo-0142",
+   "member": "musan/music/jamendo/music-jamendo-0142.wav",
+   "samples": 2728016,
+   "split": "train"
+  },
+  {
+   "artist": "Mirva",
+   "canonical_artist": "Mirva",
+   "genres": "pop,rock",
+   "id": "music-jamendo-0143",
+   "member": "musan/music/jamendo/music-jamendo-0143.wav",
+   "samples": 3974368,
+   "split": "train"
+  },
+  {
+   "artist": "Mirva",
+   "canonical_artist": "Mirva",
+   "genres": "pop",
+   "id": "music-jamendo-0144",
+   "member": "musan/music/jamendo/music-jamendo-0144.wav",
+   "samples": 2786112,
+   "split": "train"
+  },
+  {
+   "artist": "Mirva",
+   "canonical_artist": "Mirva",
+   "genres": "pop",
+   "id": "music-jamendo-0145",
+   "member": "musan/music/jamendo/music-jamendo-0145.wav",
+   "samples": 3357040,
+   "split": "train"
+  },
+  {
+   "artist": "Mirva",
+   "canonical_artist": "Mirva",
+   "genres": "pop,rock",
+   "id": "music-jamendo-0146",
+   "member": "musan/music/jamendo/music-jamendo-0146.wav",
+   "samples": 2698752,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "rap,hiphop,rock,electronica",
+   "id": "music-jamendo-0147",
+   "member": "musan/music/jamendo/music-jamendo-0147.wav",
+   "samples": 1193264,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0148",
+   "member": "musan/music/jamendo/music-jamendo-0148.wav",
+   "samples": 1984464,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0149",
+   "member": "musan/music/jamendo/music-jamendo-0149.wav",
+   "samples": 1295664,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0150",
+   "member": "musan/music/jamendo/music-jamendo-0150.wav",
+   "samples": 3232496,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0151",
+   "member": "musan/music/jamendo/music-jamendo-0151.wav",
+   "samples": 656192,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0152",
+   "member": "musan/music/jamendo/music-jamendo-0152.wav",
+   "samples": 4516880,
+   "split": "train"
+  },
+  {
+   "artist": "Moe2Smoke",
+   "canonical_artist": "Moe2Smoke",
+   "genres": "pop,rap,rock,hiphop",
+   "id": "music-jamendo-0153",
+   "member": "musan/music/jamendo/music-jamendo-0153.wav",
+   "samples": 3689312,
+   "split": "train"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "jazz",
+   "id": "music-jamendo-0154",
+   "member": "musan/music/jamendo/music-jamendo-0154.wav",
+   "samples": 3713136,
+   "split": "heldout"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "jazz",
+   "id": "music-jamendo-0155",
+   "member": "musan/music/jamendo/music-jamendo-0155.wav",
+   "samples": 4320848,
+   "split": "heldout"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "jazz,electronica",
+   "id": "music-jamendo-0156",
+   "member": "musan/music/jamendo/music-jamendo-0156.wav",
+   "samples": 5838048,
+   "split": "heldout"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "latin",
+   "id": "music-jamendo-0157",
+   "member": "musan/music/jamendo/music-jamendo-0157.wav",
+   "samples": 4408624,
+   "split": "heldout"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "jazz",
+   "id": "music-jamendo-0158",
+   "member": "musan/music/jamendo/music-jamendo-0158.wav",
+   "samples": 4699520,
+   "split": "heldout"
+  },
+  {
+   "artist": "mounier",
+   "canonical_artist": "JPMOUNIER",
+   "genres": "blues,electronica",
+   "id": "music-jamendo-0159",
+   "member": "musan/music/jamendo/music-jamendo-0159.wav",
+   "samples": 5066080,
+   "split": "heldout"
+  },
+  {
+   "artist": "noam_bonatti",
+   "canonical_artist": "noam_bonatti",
+   "genres": "blues,funk",
+   "id": "music-jamendo-0160",
+   "member": "musan/music/jamendo/music-jamendo-0160.wav",
+   "samples": 4175408,
+   "split": "train"
+  },
+  {
+   "artist": "noam_bonatti",
+   "canonical_artist": "noam_bonatti",
+   "genres": "funk,blues,jazz",
+   "id": "music-jamendo-0161",
+   "member": "musan/music/jamendo/music-jamendo-0161.wav",
+   "samples": 3441056,
+   "split": "train"
+  },
+  {
+   "artist": "noam_bonatti",
+   "canonical_artist": "noam_bonatti",
+   "genres": "blues",
+   "id": "music-jamendo-0162",
+   "member": "musan/music/jamendo/music-jamendo-0162.wav",
+   "samples": 3661312,
+   "split": "train"
+  },
+  {
+   "artist": "noam_bonatti",
+   "canonical_artist": "noam_bonatti",
+   "genres": "pop,blues",
+   "id": "music-jamendo-0163",
+   "member": "musan/music/jamendo/music-jamendo-0163.wav",
+   "samples": 4266096,
+   "split": "train"
+  },
+  {
+   "artist": "noam_bonatti",
+   "canonical_artist": "noam_bonatti",
+   "genres": "pop",
+   "id": "music-jamendo-0164",
+   "member": "musan/music/jamendo/music-jamendo-0164.wav",
+   "samples": 3678448,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0165",
+   "member": "musan/music/jamendo/music-jamendo-0165.wav",
+   "samples": 3563936,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0166",
+   "member": "musan/music/jamendo/music-jamendo-0166.wav",
+   "samples": 3994432,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0167",
+   "member": "musan/music/jamendo/music-jamendo-0167.wav",
+   "samples": 4279888,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0168",
+   "member": "musan/music/jamendo/music-jamendo-0168.wav",
+   "samples": 3911248,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0169",
+   "member": "musan/music/jamendo/music-jamendo-0169.wav",
+   "samples": 4271120,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0170",
+   "member": "musan/music/jamendo/music-jamendo-0170.wav",
+   "samples": 3402592,
+   "split": "train"
+  },
+  {
+   "artist": "N_OR",
+   "canonical_artist": "N_OR",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0171",
+   "member": "musan/music/jamendo/music-jamendo-0171.wav",
+   "samples": 3708544,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0172",
+   "member": "musan/music/jamendo/music-jamendo-0172.wav",
+   "samples": 4131520,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0173",
+   "member": "musan/music/jamendo/music-jamendo-0173.wav",
+   "samples": 3592352,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0174",
+   "member": "musan/music/jamendo/music-jamendo-0174.wav",
+   "samples": 5071088,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0175",
+   "member": "musan/music/jamendo/music-jamendo-0175.wav",
+   "samples": 4103936,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica,hiphop",
+   "id": "music-jamendo-0176",
+   "member": "musan/music/jamendo/music-jamendo-0176.wav",
+   "samples": 3679712,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0177",
+   "member": "musan/music/jamendo/music-jamendo-0177.wav",
+   "samples": 3301872,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0178",
+   "member": "musan/music/jamendo/music-jamendo-0178.wav",
+   "samples": 3247952,
+   "split": "train"
+  },
+  {
+   "artist": "Outsider",
+   "canonical_artist": "Outsider",
+   "genres": "electronica",
+   "id": "music-jamendo-0179",
+   "member": "musan/music/jamendo/music-jamendo-0179.wav",
+   "samples": 3841040,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop",
+   "id": "music-jamendo-0180",
+   "member": "musan/music/jamendo/music-jamendo-0180.wav",
+   "samples": 3347424,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop,soul,rnb",
+   "id": "music-jamendo-0181",
+   "member": "musan/music/jamendo/music-jamendo-0181.wav",
+   "samples": 4029952,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop",
+   "id": "music-jamendo-0182",
+   "member": "musan/music/jamendo/music-jamendo-0182.wav",
+   "samples": 4337984,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop,folk",
+   "id": "music-jamendo-0183",
+   "member": "musan/music/jamendo/music-jamendo-0183.wav",
+   "samples": 3996512,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop",
+   "id": "music-jamendo-0184",
+   "member": "musan/music/jamendo/music-jamendo-0184.wav",
+   "samples": 3983136,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop,soul,rnb",
+   "id": "music-jamendo-0185",
+   "member": "musan/music/jamendo/music-jamendo-0185.wav",
+   "samples": 3733200,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop",
+   "id": "music-jamendo-0186",
+   "member": "musan/music/jamendo/music-jamendo-0186.wav",
+   "samples": 4095568,
+   "split": "train"
+  },
+  {
+   "artist": "s_and_y",
+   "canonical_artist": "s_and_y",
+   "genres": "pop",
+   "id": "music-jamendo-0187",
+   "member": "musan/music/jamendo/music-jamendo-0187.wav",
+   "samples": 5464816,
+   "split": "train"
+  },
+  {
+   "artist": "Sim_Band",
+   "canonical_artist": "Sim_Band",
+   "genres": "blues,rock,jazz",
+   "id": "music-jamendo-0188",
+   "member": "musan/music/jamendo/music-jamendo-0188.wav",
+   "samples": 5115392,
+   "split": "heldout"
+  },
+  {
+   "artist": "Sim_Band",
+   "canonical_artist": "Sim_Band",
+   "genres": "blues,rock,jazz",
+   "id": "music-jamendo-0189",
+   "member": "musan/music/jamendo/music-jamendo-0189.wav",
+   "samples": 5565536,
+   "split": "heldout"
+  },
+  {
+   "artist": "Sim_Band",
+   "canonical_artist": "Sim_Band",
+   "genres": "blues,rock,jazz",
+   "id": "music-jamendo-0190",
+   "member": "musan/music/jamendo/music-jamendo-0190.wav",
+   "samples": 5120000,
+   "split": "heldout"
+  },
+  {
+   "artist": "Sim_Band",
+   "canonical_artist": "Sim_Band",
+   "genres": "blues,rock,jazz",
+   "id": "music-jamendo-0191",
+   "member": "musan/music/jamendo/music-jamendo-0191.wav",
+   "samples": 2483088,
+   "split": "heldout"
+  },
+  {
+   "artist": "Sim_Band",
+   "canonical_artist": "Sim_Band",
+   "genres": "blues,rock,jazz",
+   "id": "music-jamendo-0192",
+   "member": "musan/music/jamendo/music-jamendo-0192.wav",
+   "samples": 10143856,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0193",
+   "member": "musan/music/jamendo/music-jamendo-0193.wav",
+   "samples": 2699584,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0194",
+   "member": "musan/music/jamendo/music-jamendo-0194.wav",
+   "samples": 3842704,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0195",
+   "member": "musan/music/jamendo/music-jamendo-0195.wav",
+   "samples": 2942432,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0196",
+   "member": "musan/music/jamendo/music-jamendo-0196.wav",
+   "samples": 3841872,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0197",
+   "member": "musan/music/jamendo/music-jamendo-0197.wav",
+   "samples": 3307728,
+   "split": "heldout"
+  },
+  {
+   "artist": "SRA",
+   "canonical_artist": "SRA",
+   "genres": "rap,hiphop",
+   "id": "music-jamendo-0198",
+   "member": "musan/music/jamendo/music-jamendo-0198.wav",
+   "samples": 3605728,
+   "split": "heldout"
+  },
+  {
+   "artist": "Starfish",
+   "canonical_artist": "Starfish",
+   "genres": "indierock,rock",
+   "id": "music-jamendo-0199",
+   "member": "musan/music/jamendo/music-jamendo-0199.wav",
+   "samples": 3008880,
+   "split": "train"
+  },
+  {
+   "artist": "Starfish",
+   "canonical_artist": "Starfish",
+   "genres": "indierock,pop",
+   "id": "music-jamendo-0200",
+   "member": "musan/music/jamendo/music-jamendo-0200.wav",
+   "samples": 3334464,
+   "split": "train"
+  },
+  {
+   "artist": "Starfish",
+   "canonical_artist": "Starfish",
+   "genres": "indierock",
+   "id": "music-jamendo-0201",
+   "member": "musan/music/jamendo/music-jamendo-0201.wav",
+   "samples": 4369760,
+   "split": "train"
+  },
+  {
+   "artist": "Starfish",
+   "canonical_artist": "Starfish",
+   "genres": "indierock,pop",
+   "id": "music-jamendo-0202",
+   "member": "musan/music/jamendo/music-jamendo-0202.wav",
+   "samples": 3347424,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "blues,pop,folk",
+   "id": "music-jamendo-0203",
+   "member": "musan/music/jamendo/music-jamendo-0203.wav",
+   "samples": 4956160,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "adventure",
+   "id": "music-jamendo-0204",
+   "member": "musan/music/jamendo/music-jamendo-0204.wav",
+   "samples": 5055216,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "funk,rnb,adventure",
+   "id": "music-jamendo-0205",
+   "member": "musan/music/jamendo/music-jamendo-0205.wav",
+   "samples": 5854352,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "funk,rnb,electronica",
+   "id": "music-jamendo-0206",
+   "member": "musan/music/jamendo/music-jamendo-0206.wav",
+   "samples": 2368992,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "pop,funk,adventure",
+   "id": "music-jamendo-0207",
+   "member": "musan/music/jamendo/music-jamendo-0207.wav",
+   "samples": 4959920,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "adventure",
+   "id": "music-jamendo-0208",
+   "member": "musan/music/jamendo/music-jamendo-0208.wav",
+   "samples": 5722272,
+   "split": "train"
+  },
+  {
+   "artist": "The_Down_and_Outs",
+   "canonical_artist": "The_Down_and_Outs",
+   "genres": "folk,pop,funk",
+   "id": "music-jamendo-0209",
+   "member": "musan/music/jamendo/music-jamendo-0209.wav",
+   "samples": 3678864,
+   "split": "train"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0210",
+   "member": "musan/music/jamendo/music-jamendo-0210.wav",
+   "samples": 2441296,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0211",
+   "member": "musan/music/jamendo/music-jamendo-0211.wav",
+   "samples": 4832432,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0212",
+   "member": "musan/music/jamendo/music-jamendo-0212.wav",
+   "samples": 3730688,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0213",
+   "member": "musan/music/jamendo/music-jamendo-0213.wav",
+   "samples": 3226224,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0214",
+   "member": "musan/music/jamendo/music-jamendo-0214.wav",
+   "samples": 2972928,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0215",
+   "member": "musan/music/jamendo/music-jamendo-0215.wav",
+   "samples": 1936816,
+   "split": "excluded"
+  },
+  {
+   "artist": null,
+   "canonical_artist": null,
+   "genres": null,
+   "id": "music-jamendo-0216",
+   "member": "musan/music/jamendo/music-jamendo-0216.wav",
+   "samples": 2324688,
+   "split": "excluded"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0000",
+   "member": "musan/music/rfm/music-rfm-0000.wav",
+   "samples": 2751744,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0001",
+   "member": "musan/music/rfm/music-rfm-0001.wav",
+   "samples": 4922305,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0002",
+   "member": "musan/music/rfm/music-rfm-0002.wav",
+   "samples": 2414132,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0003",
+   "member": "musan/music/rfm/music-rfm-0003.wav",
+   "samples": 741042,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0004",
+   "member": "musan/music/rfm/music-rfm-0004.wav",
+   "samples": 3469056,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0005",
+   "member": "musan/music/rfm/music-rfm-0005.wav",
+   "samples": 4084297,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0006",
+   "member": "musan/music/rfm/music-rfm-0006.wav",
+   "samples": 3654217,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0007",
+   "member": "musan/music/rfm/music-rfm-0007.wav",
+   "samples": 1698168,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0008",
+   "member": "musan/music/rfm/music-rfm-0008.wav",
+   "samples": 2705450,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0009",
+   "member": "musan/music/rfm/music-rfm-0009.wav",
+   "samples": 2584320,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0010",
+   "member": "musan/music/rfm/music-rfm-0010.wav",
+   "samples": 837120,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0011",
+   "member": "musan/music/rfm/music-rfm-0011.wav",
+   "samples": 2496888,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0012",
+   "member": "musan/music/rfm/music-rfm-0012.wav",
+   "samples": 3694759,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0013",
+   "member": "musan/music/rfm/music-rfm-0013.wav",
+   "samples": 2385293,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0014",
+   "member": "musan/music/rfm/music-rfm-0014.wav",
+   "samples": 3161088,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0015",
+   "member": "musan/music/rfm/music-rfm-0015.wav",
+   "samples": 3264679,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0016",
+   "member": "musan/music/rfm/music-rfm-0016.wav",
+   "samples": 3491631,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0017",
+   "member": "musan/music/rfm/music-rfm-0017.wav",
+   "samples": 3964416,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0018",
+   "member": "musan/music/rfm/music-rfm-0018.wav",
+   "samples": 3017665,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0019",
+   "member": "musan/music/rfm/music-rfm-0019.wav",
+   "samples": 3699775,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0020",
+   "member": "musan/music/rfm/music-rfm-0020.wav",
+   "samples": 2330540,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0021",
+   "member": "musan/music/rfm/music-rfm-0021.wav",
+   "samples": 4612544,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0022",
+   "member": "musan/music/rfm/music-rfm-0022.wav",
+   "samples": 1225456,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0023",
+   "member": "musan/music/rfm/music-rfm-0023.wav",
+   "samples": 2185509,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0024",
+   "member": "musan/music/rfm/music-rfm-0024.wav",
+   "samples": 3493721,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0025",
+   "member": "musan/music/rfm/music-rfm-0025.wav",
+   "samples": 862668,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0026",
+   "member": "musan/music/rfm/music-rfm-0026.wav",
+   "samples": 3106691,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0027",
+   "member": "musan/music/rfm/music-rfm-0027.wav",
+   "samples": 3557251,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0028",
+   "member": "musan/music/rfm/music-rfm-0028.wav",
+   "samples": 3436878,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0029",
+   "member": "musan/music/rfm/music-rfm-0029.wav",
+   "samples": 3526322,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0030",
+   "member": "musan/music/rfm/music-rfm-0030.wav",
+   "samples": 3201149,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0031",
+   "member": "musan/music/rfm/music-rfm-0031.wav",
+   "samples": 2348931,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0032",
+   "member": "musan/music/rfm/music-rfm-0032.wav",
+   "samples": 3540532,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0033",
+   "member": "musan/music/rfm/music-rfm-0033.wav",
+   "samples": 2283311,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0034",
+   "member": "musan/music/rfm/music-rfm-0034.wav",
+   "samples": 2838912,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0035",
+   "member": "musan/music/rfm/music-rfm-0035.wav",
+   "samples": 1920522,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0036",
+   "member": "musan/music/rfm/music-rfm-0036.wav",
+   "samples": 3906432,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0037",
+   "member": "musan/music/rfm/music-rfm-0037.wav",
+   "samples": 3758289,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0038",
+   "member": "musan/music/rfm/music-rfm-0038.wav",
+   "samples": 5850593,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0039",
+   "member": "musan/music/rfm/music-rfm-0039.wav",
+   "samples": 2735125,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0040",
+   "member": "musan/music/rfm/music-rfm-0040.wav",
+   "samples": 2656549,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0041",
+   "member": "musan/music/rfm/music-rfm-0041.wav",
+   "samples": 2995096,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0042",
+   "member": "musan/music/rfm/music-rfm-0042.wav",
+   "samples": 3928398,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0043",
+   "member": "musan/music/rfm/music-rfm-0043.wav",
+   "samples": 2327197,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0044",
+   "member": "musan/music/rfm/music-rfm-0044.wav",
+   "samples": 3360810,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0045",
+   "member": "musan/music/rfm/music-rfm-0045.wav",
+   "samples": 2908996,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0046",
+   "member": "musan/music/rfm/music-rfm-0046.wav",
+   "samples": 3606152,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0047",
+   "member": "musan/music/rfm/music-rfm-0047.wav",
+   "samples": 4444160,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0048",
+   "member": "musan/music/rfm/music-rfm-0048.wav",
+   "samples": 2231040,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0049",
+   "member": "musan/music/rfm/music-rfm-0049.wav",
+   "samples": 4292441,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0050",
+   "member": "musan/music/rfm/music-rfm-0050.wav",
+   "samples": 3406367,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0051",
+   "member": "musan/music/rfm/music-rfm-0051.wav",
+   "samples": 3291847,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0052",
+   "member": "musan/music/rfm/music-rfm-0052.wav",
+   "samples": 2279040,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0053",
+   "member": "musan/music/rfm/music-rfm-0053.wav",
+   "samples": 4831608,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0054",
+   "member": "musan/music/rfm/music-rfm-0054.wav",
+   "samples": 4011154,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0055",
+   "member": "musan/music/rfm/music-rfm-0055.wav",
+   "samples": 2814955,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0056",
+   "member": "musan/music/rfm/music-rfm-0056.wav",
+   "samples": 800640,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0057",
+   "member": "musan/music/rfm/music-rfm-0057.wav",
+   "samples": 3040653,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0058",
+   "member": "musan/music/rfm/music-rfm-0058.wav",
+   "samples": 1928464,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0059",
+   "member": "musan/music/rfm/music-rfm-0059.wav",
+   "samples": 4535275,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0060",
+   "member": "musan/music/rfm/music-rfm-0060.wav",
+   "samples": 2277120,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0061",
+   "member": "musan/music/rfm/music-rfm-0061.wav",
+   "samples": 3008470,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0062",
+   "member": "musan/music/rfm/music-rfm-0062.wav",
+   "samples": 2671177,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0063",
+   "member": "musan/music/rfm/music-rfm-0063.wav",
+   "samples": 880640,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0064",
+   "member": "musan/music/rfm/music-rfm-0064.wav",
+   "samples": 3100800,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0065",
+   "member": "musan/music/rfm/music-rfm-0065.wav",
+   "samples": 1894191,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0066",
+   "member": "musan/music/rfm/music-rfm-0066.wav",
+   "samples": 1002266,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0067",
+   "member": "musan/music/rfm/music-rfm-0067.wav",
+   "samples": 3264679,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0068",
+   "member": "musan/music/rfm/music-rfm-0068.wav",
+   "samples": 3870302,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0069",
+   "member": "musan/music/rfm/music-rfm-0069.wav",
+   "samples": 3212016,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0070",
+   "member": "musan/music/rfm/music-rfm-0070.wav",
+   "samples": 2978377,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0071",
+   "member": "musan/music/rfm/music-rfm-0071.wav",
+   "samples": 3211180,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0072",
+   "member": "musan/music/rfm/music-rfm-0072.wav",
+   "samples": 3503752,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0073",
+   "member": "musan/music/rfm/music-rfm-0073.wav",
+   "samples": 6077127,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0074",
+   "member": "musan/music/rfm/music-rfm-0074.wav",
+   "samples": 2643174,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0075",
+   "member": "musan/music/rfm/music-rfm-0075.wav",
+   "samples": 4075102,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0076",
+   "member": "musan/music/rfm/music-rfm-0076.wav",
+   "samples": 4389407,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0077",
+   "member": "musan/music/rfm/music-rfm-0077.wav",
+   "samples": 2656967,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0078",
+   "member": "musan/music/rfm/music-rfm-0078.wav",
+   "samples": 2667416,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0079",
+   "member": "musan/music/rfm/music-rfm-0079.wav",
+   "samples": 853891,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0080",
+   "member": "musan/music/rfm/music-rfm-0080.wav",
+   "samples": 3258240,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0081",
+   "member": "musan/music/rfm/music-rfm-0081.wav",
+   "samples": 6568647,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0082",
+   "member": "musan/music/rfm/music-rfm-0082.wav",
+   "samples": 3797995,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0083",
+   "member": "musan/music/rfm/music-rfm-0083.wav",
+   "samples": 3804682,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0084",
+   "member": "musan/music/rfm/music-rfm-0084.wav",
+   "samples": 1107592,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0085",
+   "member": "musan/music/rfm/music-rfm-0085.wav",
+   "samples": 2830002,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0086",
+   "member": "musan/music/rfm/music-rfm-0086.wav",
+   "samples": 2675328,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0087",
+   "member": "musan/music/rfm/music-rfm-0087.wav",
+   "samples": 2332212,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0088",
+   "member": "musan/music/rfm/music-rfm-0088.wav",
+   "samples": 2705280,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0089",
+   "member": "musan/music/rfm/music-rfm-0089.wav",
+   "samples": 2455092,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0090",
+   "member": "musan/music/rfm/music-rfm-0090.wav",
+   "samples": 2981303,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0091",
+   "member": "musan/music/rfm/music-rfm-0091.wav",
+   "samples": 2587585,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0092",
+   "member": "musan/music/rfm/music-rfm-0092.wav",
+   "samples": 2545371,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0093",
+   "member": "musan/music/rfm/music-rfm-0093.wav",
+   "samples": 2585496,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0094",
+   "member": "musan/music/rfm/music-rfm-0094.wav",
+   "samples": 2584660,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0095",
+   "member": "musan/music/rfm/music-rfm-0095.wav",
+   "samples": 2696673,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0096",
+   "member": "musan/music/rfm/music-rfm-0096.wav",
+   "samples": 1040718,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0097",
+   "member": "musan/music/rfm/music-rfm-0097.wav",
+   "samples": 2489783,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0098",
+   "member": "musan/music/rfm/music-rfm-0098.wav",
+   "samples": 3774589,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0099",
+   "member": "musan/music/rfm/music-rfm-0099.wav",
+   "samples": 1849469,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0100",
+   "member": "musan/music/rfm/music-rfm-0100.wav",
+   "samples": 4090149,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0101",
+   "member": "musan/music/rfm/music-rfm-0101.wav",
+   "samples": 212741,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0102",
+   "member": "musan/music/rfm/music-rfm-0102.wav",
+   "samples": 3213688,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0103",
+   "member": "musan/music/rfm/music-rfm-0103.wav",
+   "samples": 1882488,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0104",
+   "member": "musan/music/rfm/music-rfm-0104.wav",
+   "samples": 3470733,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0105",
+   "member": "musan/music/rfm/music-rfm-0105.wav",
+   "samples": 3511275,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0106",
+   "member": "musan/music/rfm/music-rfm-0106.wav",
+   "samples": 3298944,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0107",
+   "member": "musan/music/rfm/music-rfm-0107.wav",
+   "samples": 3261753,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0108",
+   "member": "musan/music/rfm/music-rfm-0108.wav",
+   "samples": 5332992,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0109",
+   "member": "musan/music/rfm/music-rfm-0109.wav",
+   "samples": 2351020,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0110",
+   "member": "musan/music/rfm/music-rfm-0110.wav",
+   "samples": 1589499,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0111",
+   "member": "musan/music/rfm/music-rfm-0111.wav",
+   "samples": 2231066,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0112",
+   "member": "musan/music/rfm/music-rfm-0112.wav",
+   "samples": 2091886,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0113",
+   "member": "musan/music/rfm/music-rfm-0113.wav",
+   "samples": 3275128,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0114",
+   "member": "musan/music/rfm/music-rfm-0114.wav",
+   "samples": 2842122,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0115",
+   "member": "musan/music/rfm/music-rfm-0115.wav",
+   "samples": 6590798,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0116",
+   "member": "musan/music/rfm/music-rfm-0116.wav",
+   "samples": 3562266,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0117",
+   "member": "musan/music/rfm/music-rfm-0117.wav",
+   "samples": 3445238,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0118",
+   "member": "musan/music/rfm/music-rfm-0118.wav",
+   "samples": 2521130,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0119",
+   "member": "musan/music/rfm/music-rfm-0119.wav",
+   "samples": 1192438,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0120",
+   "member": "musan/music/rfm/music-rfm-0120.wav",
+   "samples": 3660069,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0121",
+   "member": "musan/music/rfm/music-rfm-0121.wav",
+   "samples": 2663654,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0122",
+   "member": "musan/music/rfm/music-rfm-0122.wav",
+   "samples": 1617502,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0123",
+   "member": "musan/music/rfm/music-rfm-0123.wav",
+   "samples": 10464444,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0124",
+   "member": "musan/music/rfm/music-rfm-0124.wav",
+   "samples": 3329463,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0125",
+   "member": "musan/music/rfm/music-rfm-0125.wav",
+   "samples": 5511628,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0126",
+   "member": "musan/music/rfm/music-rfm-0126.wav",
+   "samples": 2149564,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0127",
+   "member": "musan/music/rfm/music-rfm-0127.wav",
+   "samples": 3200731,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0128",
+   "member": "musan/music/rfm/music-rfm-0128.wav",
+   "samples": 394368,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0129",
+   "member": "musan/music/rfm/music-rfm-0129.wav",
+   "samples": 3593856,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0130",
+   "member": "musan/music/rfm/music-rfm-0130.wav",
+   "samples": 3871488,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0131",
+   "member": "musan/music/rfm/music-rfm-0131.wav",
+   "samples": 1222531,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0132",
+   "member": "musan/music/rfm/music-rfm-0132.wav",
+   "samples": 2760620,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0133",
+   "member": "musan/music/rfm/music-rfm-0133.wav",
+   "samples": 4552829,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0134",
+   "member": "musan/music/rfm/music-rfm-0134.wav",
+   "samples": 15792588,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0135",
+   "member": "musan/music/rfm/music-rfm-0135.wav",
+   "samples": 4162873,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0136",
+   "member": "musan/music/rfm/music-rfm-0136.wav",
+   "samples": 2994678,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0137",
+   "member": "musan/music/rfm/music-rfm-0137.wav",
+   "samples": 5069427,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0138",
+   "member": "musan/music/rfm/music-rfm-0138.wav",
+   "samples": 4944457,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0139",
+   "member": "musan/music/rfm/music-rfm-0139.wav",
+   "samples": 830208,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "jazz",
+   "id": "music-rfm-0140",
+   "member": "musan/music/rfm/music-rfm-0140.wav",
+   "samples": 982622,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0141",
+   "member": "musan/music/rfm/music-rfm-0141.wav",
+   "samples": 3413760,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0142",
+   "member": "musan/music/rfm/music-rfm-0142.wav",
+   "samples": 1284389,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0143",
+   "member": "musan/music/rfm/music-rfm-0143.wav",
+   "samples": 4523136,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "blues",
+   "id": "music-rfm-0144",
+   "member": "musan/music/rfm/music-rfm-0144.wav",
+   "samples": 3125760,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "electronica",
+   "id": "music-rfm-0145",
+   "member": "musan/music/rfm/music-rfm-0145.wav",
+   "samples": 2272444,
+   "split": "train"
+  },
+  {
+   "artist": "Kevin_MacLeod",
+   "canonical_artist": "Kevin_MacLeod",
+   "genres": "rock",
+   "id": "music-rfm-0146",
+   "member": "musan/music/rfm/music-rfm-0146.wav",
+   "samples": 1881234,
+   "split": "train"
+  }
+ ]
+}
