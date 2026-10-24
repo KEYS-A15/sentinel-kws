@@ -774,6 +774,40 @@ FALSE_ACTIVATION_SOURCE_ROWS: tuple[Row, ...] = tuple(
     Row(label=subset, task=false_activation_task(subset)) for subset in MUSAN_SUBSETS
 )
 
+#: The held-out side of the MUSAN music split (`data.music_split`), as a subset name.
+#: Its records are derived by `sentinel heldout` from a music run's detail file.
+HELDOUT_SUBSET = "music-heldout"
+
+
+def heldout_task() -> str:
+    return f"false-activation-musan-{HELDOUT_SUBSET}"
+
+
+def _heldout_columns(label: str) -> tuple[Column, ...]:
+    return (
+        Column(header="Tracks", key="audio_files"),
+        *_false_activation_columns(label),
+        Column(header="on", key=f"#fired.{label}:on"),
+        Column(header="Seed", key="@seed"),
+    )
+
+
+def heldout_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
+    """One row per threshold. The only music rate a model trained on MUSAN music
+    can be judged by: every other music row includes tracks it may have heard."""
+    return tuple(
+        Row(
+            label=f"{HELDOUT_SUBSET} @ {threshold_label(t)}",
+            task=heldout_task(),
+            columns=_heldout_columns(threshold_label(t)),
+        )
+        for t in thresholds
+    )
+
+
+HELDOUT_COLUMNS: tuple[Column, ...] = _heldout_columns("1")
+
+
 #: The word and subsets `sentinel breakdown` has been run for. A subset listed here
 #: renders PENDING until its breakdown record exists.
 BREAKDOWN_WORD = "on"
@@ -1062,6 +1096,12 @@ def readme_tables(
             FALSE_ACTIVATION_SOURCE_ROWS,
             materialised,
             label_header="Subset",
+        ),
+        "false_activation_heldout": markdown_table(
+            HELDOUT_COLUMNS,
+            heldout_rows(threshold_sweep),
+            materialised,
+            label_header="Subset @ threshold",
         ),
         "false_activation_breakdown": markdown_table(
             BREAKDOWN_COLUMNS, BREAKDOWN_ROWS, materialised, label_header="Subset / word"

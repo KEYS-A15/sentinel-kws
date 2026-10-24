@@ -25,6 +25,7 @@ from typing import Any
 
 from sentinel_kws import __version__, reporting, results
 from sentinel_kws.config import Config, load_config, to_mapping
+from sentinel_kws.data.music_split import DEFAULT_MANIFEST as DEFAULT_MUSIC_SPLIT
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
 #: Where records land unless `--results-dir` says otherwise. The flag itself is
@@ -145,6 +146,67 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
     finally:
         phases.close()
     print(index)
+    return 0
+
+
+def _cmd_data_musan_split(args: argparse.Namespace) -> int:
+    """Write the MUSAN music split manifest from the archive.
+
+    One MD5-checked pass over the archive, decoding but running no model: the rule
+    reads each track's artist, genres and length (`data.music_split`). Writes nothing
+    the manifest's own checks refuse, and never replaces a manifest that differs
+    without --replace: records name the manifest by digest, and a silently changed
+    split would leave them describing an experiment nobody ran.
+    """
+    from pathlib import PurePosixPath
+
+    from sentinel_kws.data import musan, music_split
+
+    config = load_config(args.config)
+    archive = musan.MusanArchive(args.archive)
+    lengths = {
+        r.name: r.samples.size
+        for r in archive.recordings(config.data.sample_rate)
+        if r.subset == "music"
+    }
+    # All three are set by the exhausted generator above, or it raised.
+    assert archive.artists is not None and archive.genres is not None
+    assert archive.sha256 is not None
+    tracks = []
+    for member, samples in lengths.items():
+        stem = PurePosixPath(member).stem
+        tracks.append(
+            music_split.Track(
+                id=stem,
+                member=member,
+                artist=archive.artists.get(stem),
+                genres=archive.genres.get(stem),
+                samples=samples,
+            )
+        )
+    manifest = music_split.build(tracks, archive.sha256)
+    if found := music_split.problems(manifest):
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+    payload = music_split.encode(manifest)
+    output = Path(args.output)
+    if output.exists() and output.read_bytes().replace(b"\r\n", b"\n") != payload:
+        if not args.replace:
+            print(
+                f"error: {output} exists and is not the split this archive gives; pass "
+                "--replace to replace it. Records name it by digest.",
+                file=sys.stderr,
+            )
+            return 1
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(payload)
+    for side in music_split.SPLITS:
+        rows = [r for r in manifest["tracks"] if r["split"] == side]
+        hours = sum(r["samples"] for r in rows) / config.data.sample_rate / 3600
+        artists = len({r["canonical_artist"] for r in rows if r["canonical_artist"]})
+        print(f"{side:>8}: {len(rows):>4} tracks  {artists:>3} artists  {hours:6.2f} h")
+    print(f"wrote {output}")
     return 0
 
 
@@ -838,6 +900,30 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     return 0
 
 
+def _detail_of(source: results.ResultRecord, record_path: Path) -> bytes | int:
+    """A false-activation record's detail bytes, checked against the digest it names;
+    an exit code instead when it has none or it is not the file that run wrote."""
+    from pathlib import PurePosixPath
+
+    if source.kind != results.KIND_FALSE_ACTIVATION.name or source.detail is None:
+        print(
+            f"error: {source.filename} is not a false-activation record with a detail file",
+            file=sys.stderr,
+        )
+        return 2
+    payload = record_path.parent.joinpath(
+        *PurePosixPath(source.detail.path).parts
+    ).read_bytes()
+    if results.normalised_digest_of(payload) != source.detail.sha256:
+        print(
+            f"error: {source.detail.path} does not have the digest {source.filename} "
+            "names; it is not the file that run wrote",
+            file=sys.stderr,
+        )
+        return 1
+    return payload
+
+
 def _cmd_breakdown(args: argparse.Namespace) -> int:
     """Derive where one word's firings sit in a false-activation record's detail file.
 
@@ -848,27 +934,13 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
     record's name.
     """
     import time
-    from pathlib import PurePosixPath
 
     from sentinel_kws import detail
 
     source = results.load_record(args.record)
-    if source.kind != results.KIND_FALSE_ACTIVATION.name or source.detail is None:
-        print(
-            f"error: {source.filename} is not a false-activation record with a detail file",
-            file=sys.stderr,
-        )
-        return 2
-    payload = args.record.parent.joinpath(
-        *PurePosixPath(source.detail.path).parts
-    ).read_bytes()
-    if results.normalised_digest_of(payload) != source.detail.sha256:
-        print(
-            f"error: {source.detail.path} does not have the digest {source.filename} "
-            "names; it is not the file that run wrote",
-            file=sys.stderr,
-        )
-        return 1
+    payload = _detail_of(source, args.record)
+    if isinstance(payload, int):
+        return payload
 
     clock = time.perf_counter()
     head, rows = detail.decode(payload)
@@ -904,6 +976,118 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
         duration_seconds=duration,
         metrics={"source_record": source.filename, "audio_subset": subset, **derived},
         notes=args.notes,
+    )
+    _write(record, args)
+    return 0
+
+
+def _cmd_heldout(args: argparse.Namespace) -> int:
+    """Derive a music run's false activations over the held-out tracks alone.
+
+    Arithmetic on committed bytes, like `breakdown`. Before anything is summed: the
+    detail file is checked against its digest, the manifest against its own rule, and
+    the manifest's archive and track lengths against the run's. It is how the
+    baseline gets a held-out number without rerunning the old model, and how a
+    retrained model gets one by identical code.
+    """
+    import math
+    from collections import Counter
+
+    from sentinel_kws import detail
+    from sentinel_kws.data import music_split
+    from sentinel_kws.labels import TARGET_WORDS
+
+    source = results.load_record(args.record)
+    payload = _detail_of(source, args.record)
+    if isinstance(payload, int):
+        return payload
+    if source.metrics["audio_subset"] != "music":
+        print(
+            f"error: {source.filename} is the {source.metrics['audio_subset']!r} record; "
+            "held-out tracks are summed from the music record",
+            file=sys.stderr,
+        )
+        return 2
+    if Path(args.results_dir).resolve() != args.record.parent.resolve():
+        print(
+            "error: --results-dir must be the source record's directory: the derived "
+            "record names the same detail file, by a path relative to itself",
+            file=sys.stderr,
+        )
+        return 2
+
+    clock = time.perf_counter()
+    manifest = music_split.load(args.split)
+    found = list(music_split.problems(manifest))
+    if manifest["archive_sha256"] != source.metrics["audio_archive_sha256"]:
+        found.append(
+            f"{args.split} was built from archive {manifest['archive_sha256'][:12]}; "
+            f"{source.filename} measured {source.metrics['audio_archive_sha256'][:12]}"
+        )
+    head, rows = detail.decode(payload)
+    by_name = {r["name"]: r for r in detail.subset_rows(rows, "music")}
+    held = {r["member"]: r for r in manifest["tracks"] if r["split"] == music_split.HELDOUT}
+    if missing := sorted(set(held) - set(by_name)):
+        found.append(f"held-out tracks absent from the detail file: {missing[:5]}")
+    if wrong := sorted(
+        n for n in set(held) & set(by_name) if by_name[n]["samples"] != held[n]["samples"]
+    ):
+        found.append(f"held-out tracks whose length differs from the run's: {wrong[:5]}")
+    if found:
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+
+    chosen = [by_name[name] for name in sorted(held)]
+    labels = head["thresholds"]
+    fired = {
+        t: Counter(d[0] for r in chosen for d in r["detections"].get(t, ())) for t in labels
+    }
+    split_sha256 = results.normalised_digest(args.split)
+    sample_rate = int(source.provenance.config["data"]["sample_rate"])
+    metrics = {
+        **{
+            key: source.metrics[key]
+            for key in (
+                "audio_corpus",
+                "audio_version",
+                "audio_archive_md5",
+                "audio_archive_sha256",
+                "threshold",
+            )
+        },
+        "audio_subset": reporting.HELDOUT_SUBSET,
+        "audio_files": len(chosen),
+        "audio_seconds": sum(r["samples"] for r in chosen) / sample_rate,
+        "scored_seconds": math.fsum(r["scored_seconds"] for r in chosen),
+        "count_by_threshold": {t: sum(fired[t].values()) for t in labels},
+        "labels_by_threshold": {
+            t: {word: fired[t][word] for word in TARGET_WORDS} for t in labels
+        },
+        "source_record": source.filename,
+        "split_sha256": split_sha256,
+        "audio_tracks": [r["name"] for r in chosen],
+    }
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_FALSE_ACTIVATION_DERIVED.name,
+        task=reporting.heldout_task(),
+        provenance=results.build_provenance(
+            config=source.provenance.config,
+            # The split is an input like the audio: a changed manifest is a changed
+            # experiment, and must not hash like the old one.
+            input_hash=results.hash_mapping(
+                {"detail_sha256": source.detail.sha256, "split_sha256": split_sha256}
+            ),
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            seeds=source.provenance.seeds,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes,
+        detail=source.detail,
     )
     _write(record, args)
     return 0
@@ -1100,6 +1284,25 @@ def build_parser() -> argparse.ArgumentParser:
         "digests in the index. Never run on open: it reads the whole cache.",
     )
     cache.set_defaults(handler=_cmd_data_cache)
+    musan_split = data_sub.add_parser(
+        "musan-split", help="write the MUSAN music train/held-out split manifest"
+    )
+    musan_split.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    musan_split.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted",
+    )
+    musan_split.add_argument(
+        "--output", type=Path, default=DEFAULT_MUSIC_SPLIT, help="where the manifest goes"
+    )
+    musan_split.add_argument(
+        "--replace", action="store_true", help="replace an existing manifest that differs"
+    )
+    musan_split.set_defaults(handler=_cmd_data_musan_split)
 
     train = subparsers.add_parser("train", help="train one seed and record its accuracy")
     _add_common(train)
@@ -1289,6 +1492,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     breakdown.add_argument("--notes", default="", help="free text stored in the record")
     breakdown.set_defaults(handler=_cmd_breakdown)
+
+    heldout = subparsers.add_parser(
+        "heldout",
+        help="derive a music false-activation record's counts over the held-out tracks "
+        "of the split manifest, and record them",
+    )
+    heldout.add_argument(
+        "--record", type=Path, required=True, help="the false-activation music record"
+    )
+    heldout.add_argument(
+        "--split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the split manifest"
+    )
+    heldout.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    heldout.add_argument("--overwrite", action="store_true", help="replace a same-day record")
+    heldout.add_argument("--notes", default="", help="free text stored in the record")
+    heldout.set_defaults(handler=_cmd_heldout)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"

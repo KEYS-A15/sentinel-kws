@@ -558,6 +558,7 @@ def test_readme_tables_render_all_pending_with_no_records():
         "false_activation",
         "false_activation_labels",
         "false_activation_source",
+        "false_activation_heldout",
         "false_activation_breakdown",
         "false_activation_genre",
         "export_parity",

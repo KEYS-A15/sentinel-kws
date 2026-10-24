@@ -251,6 +251,30 @@ not at all for a genre of a few tracks.
 | music-vocals / soul | 3 | 0.19 | 0.85 | 0 | none fired |
 <!-- sentinel:report false_activation_genre end -->
 
+**Held-out music.** Training on MUSAN music as `_unknown_` would turn the music
+rate into a rate on audio the model has heard. So the music is split by artist
+before any training uses it. The split is in `manifests/musan-music-split.json`,
+written by `sentinel data musan-split` under a hash rule in
+`src/sentinel_kws/data/music_split.py`. It is stratified on western art music and
+never reads a firing rate. Its own rows are re-checked in CI. No artist is on both
+sides, two spellings of one artist are merged, and the 15 tracks without an artist
+are on neither side. The rows below are summed by `sentinel heldout` from a music
+run's detail file, over the held-out tracks alone. A model trained on the other
+side is judged on these rows only, against the same tracks under the baseline.
+
+<!-- sentinel:report false_activation_heldout begin -->
+| Subset @ threshold | Tracks | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as | on | Seed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| music-heldout @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report false_activation_heldout end -->
+
 **The pass is deterministic.** The 2026-10-14 records below (commit `679c0df`)
 reproduce two independent earlier passes exactly: equal counts, per-word counts and
 durations at every threshold, on the same archive, ONNX Runtime version, thread

@@ -140,9 +140,21 @@ def problems(directory: Path | str) -> tuple[str, ...]:
                 "does not have: it is not the file this run wrote"
             )
             continue
+        metrics = raw["metrics"]
         if raw["kind"] == results.KIND_FALSE_ACTIVATION.name:
             found += _false_activation_disagreements(
-                record_path.name, raw["metrics"], decode(payload)[1]
+                record_path.name,
+                metrics,
+                subset_rows(decode(payload)[1], metrics["audio_subset"]),
+            )
+        elif raw["kind"] == results.KIND_FALSE_ACTIVATION_DERIVED.name:
+            # Summed over the recordings it names, not a subset label: a held-out
+            # set is the split manifest's choice, and the record carries that choice.
+            named = set(metrics["audio_tracks"])
+            found += _false_activation_disagreements(
+                record_path.name,
+                metrics,
+                [r for r in decode(payload)[1] if r["name"] in named],
             )
     for orphan in sorted(root.rglob(f"*{results.DETAIL_SUFFIX}")):
         if orphan.resolve() not in bound:
@@ -154,10 +166,9 @@ def problems(directory: Path | str) -> tuple[str, ...]:
 
 
 def _false_activation_disagreements(
-    name: str, metrics: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
+    name: str, metrics: Mapping[str, Any], mine: Sequence[Mapping[str, Any]]
 ) -> list[str]:
-    """Where a false-activation record and the detail rows of its subset disagree."""
-    mine = subset_rows(rows, metrics["audio_subset"])
+    """Where a false-activation record and the detail rows it covers disagree."""
     found = []
     if len(mine) != metrics["audio_files"]:
         found.append(
