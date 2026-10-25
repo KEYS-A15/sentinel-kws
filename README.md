@@ -37,7 +37,7 @@ its measurement duration and a confidence interval.
 | Streaming daemon | Not started |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
 | Detection rate on command audio, per threshold | Implemented, tested, measured |
-| MUSAN music as `_unknown_` (artist split, retrain) | Criteria committed, not trained |
+| MUSAN music as `_unknown_` (artist split, retrain) | Measured: fails 2 of 4 pre-registered criteria |
 
 ## Results
 
@@ -594,6 +594,23 @@ The intervention passes only if all four hold:
 
 Failing any one fails the intervention.
 
+#### Verdict: the intervention fails
+
+It fails two of the four criteria, at 0.85, on the `[music0.25]` rows above.
+
+- **2. Detection: fails.** Seeds 0 and 1 hit 0.5812 and 0.5928, below the worst
+  baseline seed's 0.6021. Seed 2 hits 0.6220.
+- **4. No collateral damage: fails.** Seed 2's noise rate is 75.38 per scored hour,
+  above the worst baseline seed's 67.23. `yes` makes up 283 of its 444 firings.
+  Speech passes, at 26.64 / 31.32 / 24.20 against 40.90.
+- **1. Primary: passes.** Held-out music is 0.65 / 0.97 / 1.22 per scored hour,
+  against a bar of 36.14.
+- **3. Accuracy: passes.** The interval [0.9361, 0.9474] overlaps the baseline's
+  [0.9411, 0.9501].
+
+The noise failure is one seed, on the smallest of the three MUSAN subsets (5.89
+scored hours). Seed 2 was also the worst baseline seed there.
+
 Whether it passes or fails, this README shows the full trade-off for both models.
 That is held-out false-activation rate against hit rate at all eight thresholds,
 so the two can be compared at matched detection, not only at 0.85.
@@ -623,6 +640,16 @@ hit rate (from `sentinel detection`), per seed, baseline first. Rows tagged
 | 0.99 | 12.34 | 0.08 / 0.32 / 0.97 | 0 / 1 / 2 | 4074 | 0.0358 / 0.0209 / 0.0238 | 0 / 1 / 2 |
 | 0.99 [music0.25] | 12.34 | 0.00 / 0.08 / 0.00 | 0 / 1 / 2 | 4074 | 0.0336 / 0.0216 / 0.0380 | 0 / 1 / 2 |
 <!-- sentinel:report tradeoff end -->
+
+#### At matched detection: a reading, not a verdict
+
+At 0.5 the intervention hits 0.887–0.903, with held-out music at 21–28 per scored
+hour. The baseline, at its shipped 0.85, hits 0.602–0.629 at 36–57 per scored hour.
+
+Training on music shifted the posteriors, so one fixed threshold puts the two models
+at different operating points. But 0.5 was read off these rows: test-split detection
+and held-out music. Choosing it from them would be choosing an operating point on the
+evaluation set, so no operating point is claimed here, and the verdict above stands.
 
 ## Install
 
