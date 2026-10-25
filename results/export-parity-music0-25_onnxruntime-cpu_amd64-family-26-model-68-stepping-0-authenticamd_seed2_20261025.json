@@ -1,0 +1,118 @@
+{
+  "duration_seconds": 0.5338948999997228,
+  "kind": "export-parity",
+  "metrics": {
+    "max_abs_diff": 4.9173831939697266e-06,
+    "windows": 11
+  },
+  "notes": "opset 17, tolerance 0.001, checkpoint checkpoints\\best_seed2-music0.25.pt",
+  "provenance": {
+    "config": {
+      "augment": {
+        "music_unknown_share": 0.25,
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "25ea106ee6397275fcba5ab441fe868ae06935c1b4eaf69e60967a42869e6d7f",
+    "device": {
+      "backend": "onnxruntime-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "2abc2dd3696702d6792e69581036a6e7b1792922",
+    "git_dirty": false,
+    "input_hash": "04444d48e3fb278511e9780ed8b62a58186ec8d70ecc1ba43f286b23f525d31f",
+    "runtime": {
+      "backend_version": "1.30.0",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      2
+    ],
+    "timestamp": "2026-10-25T07:18:53+00:00"
+  },
+  "schema_version": 4,
+  "task": "export-parity-music0.25"
+}

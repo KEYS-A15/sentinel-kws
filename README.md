@@ -50,7 +50,7 @@ render time. The Seeds and Runs columns name the records that went in.
 | Model | Params | Test accuracy | 95% interval | Seeds | Runs | Commit |
 | --- | --- | --- | --- | --- | --- | --- |
 | DS-CNN | 23180 | 0.9456 | [0.9411, 0.9501] | 0 / 1 / 2 | 3 | 7e58d92 / 7e58d92-dirty |
-| DS-CNN [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| DS-CNN [music0.25] | 23180 | 0.9417 | [0.9361, 0.9474] | 0 / 1 / 2 | 3 | 2abc2dd |
 <!-- sentinel:report accuracy end -->
 
 Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
@@ -105,7 +105,7 @@ failing parity check is a finding, not something the tolerance is loosened aroun
 | Model | Checkpoint seed | Max abs diff | Windows | Notes | Commit | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | DS-CNN | 0 / 1 / 2 | 0.000002 / 0.000007 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed1.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed2.pt | 7bcb8af / 81d9462 | export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json / export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / export-parity_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261024.json |
-| DS-CNN [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| DS-CNN [music0.25] | 0 / 1 / 2 | 0.000005 / 0.000004 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0-music0.25.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed1-music0.25.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed2-music0.25.pt | 2abc2dd | export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 <!-- sentinel:report export_parity end -->
 
 ### End-to-end streaming latency
@@ -276,21 +276,21 @@ side is judged on these rows only, against the same tracks under the baseline.
 | Subset @ threshold | Tracks | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as | on | Seed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | music-heldout @ 0.5 | 172 | 12.34 | 8794 / 7070 / 9548 | 712.69 / 572.97 / 773.79 | [697.79, 727.58] / [559.61, 586.32] / [758.27, 789.31] | on 4081, down 1703, no 1242, go 925, off 234, stop 205, up 159, yes 142, right 77, left 26 / down 2042, go 1806, on 1288, no 1001, stop 341, right 149, yes 140, up 114, left 110, off 79 / down 2723, go 2342, on 1970, no 1601, off 258, up 208, right 156, stop 125, yes 123, left 42 | 4081 / 1288 / 1970 | 0 / 1 / 2 |
-| music-heldout @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.5 [music0.25] | 172 | 12.34 | 292 / 351 / 257 | 23.66 / 28.45 / 20.83 | [20.95, 26.38] / [25.47, 31.42] / [18.28, 23.37] | on 117, down 68, no 26, yes 18, go 16, up 15, off 12, stop 8, left 6, right 6 / down 81, on 75, no 51, go 46, stop 23, up 20, yes 18, off 16, left 13, right 8 / on 59, no 47, down 31, up 28, yes 28, go 26, right 20, stop 9, off 8, left 1 | 117 / 75 / 59 | 0 / 1 / 2 |
 | music-heldout @ 0.6 | 172 | 12.34 | 4972 / 3748 / 5382 | 402.94 / 303.75 / 436.17 | [391.74, 414.14] / [294.02, 313.47] / [424.52, 447.82] | on 2415, down 890, no 662, go 541, off 129, stop 113, up 88, yes 76, right 49, left 9 / go 1141, down 931, on 671, no 506, stop 195, right 91, yes 70, left 55, up 49, off 39 / down 1538, go 1528, on 1011, no 801, off 161, up 112, right 93, yes 63, stop 56, left 19 | 2415 / 671 / 1011 | 0 / 1 / 2 |
-| music-heldout @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.6 [music0.25] | 172 | 12.34 | 132 / 166 / 125 | 10.70 / 13.45 / 10.13 | [8.87, 12.52] / [11.41, 15.50] / [8.35, 11.91] | on 46, down 35, no 14, yes 10, off 7, up 7, go 6, right 4, stop 2, left 1 / down 49, on 32, no 26, go 20, up 14, stop 9, yes 6, right 4, left 3, off 3 / on 28, no 21, up 17, down 16, yes 14, right 9, go 8, stop 7, off 4, left 1 | 46 / 32 / 28 | 0 / 1 / 2 |
 | music-heldout @ 0.7 | 172 | 12.34 | 2497 / 1857 / 2763 | 202.36 / 150.50 / 223.92 | [194.43, 210.30] / [143.65, 157.34] / [215.57, 232.27] | on 1302, down 385, no 308, go 281, off 63, stop 57, up 43, yes 35, right 19, left 4 / go 664, down 401, on 300, no 229, stop 103, right 51, yes 34, up 31, left 28, off 16 / go 946, down 766, on 430, no 368, off 94, up 51, right 47, stop 27, yes 23, left 11 | 1302 / 300 / 430 | 0 / 1 / 2 |
-| music-heldout @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.7 [music0.25] | 172 | 12.34 | 49 / 71 / 64 | 3.97 / 5.75 / 5.19 | [2.86, 5.08] / [4.42, 7.09] / [3.92, 6.46] | on 15, down 14, no 5, off 5, up 3, go 2, right 2, yes 2, stop 1 / down 18, no 15, go 11, up 9, on 7, stop 6, off 2, left 1, right 1, yes 1 / on 13, up 13, down 10, no 9, yes 6, off 4, go 3, right 3, stop 3 | 15 / 7 / 13 | 0 / 1 / 2 |
 | music-heldout @ 0.8 | 172 | 12.34 | 1049 / 763 / 1215 | 85.01 / 61.84 / 98.47 | [79.87, 90.16] / [57.45, 66.22] / [92.93, 104.00] | on 575, down 153, no 125, go 109, off 30, stop 23, up 12, yes 12, right 7, left 3 / go 307, down 176, on 99, no 78, stop 38, right 20, up 14, left 13, yes 12, off 6 / go 493, down 321, on 148, no 131, off 47, up 24, right 22, stop 11, yes 11, left 7 | 575 / 99 / 148 | 0 / 1 / 2 |
-| music-heldout @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.8 [music0.25] | 172 | 12.34 | 19 / 27 | 1.54 / 2.19 | [0.85, 2.23] / [1.36, 3.01] | on 7, down 6, no 2, up 2, go 1, off 1 / down 8, no 7, up 5, go 3, on 2, off 1, right 1 / up 7, no 5, down 4, off 3, on 3, yes 3, right 1, stop 1 | 7 / 2 / 3 | 0 / 1 / 2 |
 | music-heldout @ 0.85 | 172 | 12.34 | 567 / 446 / 707 | 45.95 / 36.14 / 57.30 | [42.17, 49.73] / [32.79, 39.50] / [53.07, 61.52] | on 335, down 77, no 62, go 49, off 16, stop 13, up 8, right 3, yes 3, left 1 / go 182, down 113, on 48, no 43, stop 26, right 11, up 9, yes 7, left 5, off 2 / go 321, down 176, no 68, on 64, off 34, up 15, right 12, yes 8, stop 7, left 2 | 335 / 48 / 64 | 0 / 1 / 2 |
-| music-heldout @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.85 [music0.25] | 172 | 12.34 | 8 / 12 / 15 | 0.65 / 0.97 / 1.22 | [0.20, 1.10] / [0.42, 1.52] / [0.60, 1.83] | on 5, down 2, go 1 / down 4, no 3, up 2, go 1, off 1, on 1 / up 4, no 3, down 2, on 2, yes 2, off 1, right 1 | 5 / 1 / 2 | 0 / 1 / 2 |
 | music-heldout @ 0.9 | 172 | 12.34 | 276 / 207 / 352 | 22.37 / 16.78 / 28.53 | [19.73, 25.01] / [14.49, 19.06] / [25.55, 31.51] | on 166, down 36, no 33, go 21, stop 10, up 6, off 4 / go 87, down 58, on 21, stop 15, no 13, up 5, right 4, yes 2, left 1, off 1 / go 186, down 78, no 28, on 22, off 19, up 8, right 6, stop 4, yes 1 | 166 / 21 / 22 | 0 / 1 / 2 |
-| music-heldout @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.9 [music0.25] | 172 | 12.34 | 2 / 4 / 3 | 0.16 / 0.32 / 0.24 | [0.00, 0.39] / [0.01, 0.64] / [0.00, 0.52] | down 1, on 1 / down 1, go 1, no 1, up 1 / no 1, right 1, up 1 | 1 / 0 | 0 / 1 / 2 |
 | music-heldout @ 0.95 | 172 | 12.34 | 74 / 75 / 122 | 6.00 / 6.08 / 9.89 | [4.63, 7.36] / [4.70, 7.45] / [8.13, 11.64] | on 44, down 10, no 8, go 7, stop 3, up 2 / go 40, down 23, on 4, no 3, stop 2, up 2, yes 1 / go 74, down 21, no 9, off 6, on 5, right 3, up 3, stop 1 | 44 / 4 / 5 | 0 / 1 / 2 |
-| music-heldout @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.95 [music0.25] | 172 | 12.34 | 1 | 0.08 | [0.00, 0.24] | down 1 / up 1 / no 1 | 0 | 0 / 1 / 2 |
 | music-heldout @ 0.99 | 172 | 12.34 | 1 / 4 / 12 | 0.08 / 0.32 / 0.97 | [0.00, 0.24] / [0.01, 0.64] / [0.42, 1.52] | down 1 / go 3, down 1 / go 10, down 1, up 1 | 0 | 0 / 1 / 2 |
-| music-heldout @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-heldout @ 0.99 [music0.25] | 172 | 12.34 | 0 / 1 | 0.00 / 0.08 | [0.00, 0.24] | none / up 1 | 0 | 0 / 1 / 2 |
 <!-- sentinel:report false_activation_heldout end -->
 
 **The pass is deterministic.** The 2026-10-14 records below (commit `679c0df`)
@@ -326,21 +326,21 @@ false-activation figure.
 | Split @ threshold | Clips | Hits | Hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | test @ 0.5 | 4074 | 3646 / 3672 / 3689 | 0.8949 / 0.9013 / 0.9055 | [0.8852, 0.9040] / [0.8918, 0.9101] / [0.8961, 0.9141] | 63 / 59 / 45 | 365 / 343 / 340 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.5 [music0.25] | 4074 | 3612 / 3647 / 3679 | 0.8866 / 0.8952 / 0.9030 | [0.8765, 0.8960] / [0.8854, 0.9042] / [0.8936, 0.9118] | 53 / 67 / 59 | 409 / 360 / 336 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.6 | 4074 | 3490 / 3509 / 3535 | 0.8567 / 0.8613 / 0.8677 | [0.8456, 0.8671] / [0.8504, 0.8716] / [0.8569, 0.8778] | 36 / 30 / 25 | 548 / 535 / 514 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.6 [music0.25] | 4074 | 3423 / 3498 / 3499 | 0.8402 / 0.8586 / 0.8589 | [0.8286, 0.8511] / [0.8476, 0.8690] / [0.8478, 0.8692] | 30 / 37 / 29 | 621 / 539 / 546 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.7 | 4074 | 3254 / 3285 / 3257 | 0.7987 / 0.8063 / 0.7995 | [0.7861, 0.8108] / [0.7939, 0.8182] / [0.7869, 0.8115] | 21 / 18 / 11 | 799 / 771 / 806 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.7 [music0.25] | 4074 | 3152 / 3221 / 3250 | 0.7737 / 0.7906 / 0.7977 | [0.7606, 0.7863] / [0.7779, 0.8028] / [0.7851, 0.8098] | 17 / 18 / 14 | 905 / 835 / 810 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.8 | 4074 | 2849 / 2877 / 2823 | 0.6993 / 0.7062 / 0.6929 | [0.6850, 0.7132] / [0.6920, 0.7200] / [0.6786, 0.7069] | 9 / 5 / 3 | 1216 / 1192 / 1248 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.8 [music0.25] | 4074 | 2698 / 2768 / 2818 | 0.6622 / 0.6794 / 0.6917 | [0.6476, 0.6766] / [0.6649, 0.6936] / [0.6773, 0.7057] | 7 / 3 / 10 | 1369 / 1303 / 1246 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.85 | 4074 | 2530 / 2562 / 2453 | 0.6210 / 0.6289 / 0.6021 | [0.6060, 0.6358] / [0.6139, 0.6436] / [0.5870, 0.6170] | 4 / 3 / 2 | 1540 / 1509 / 1619 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.85 [music0.25] | 4074 | 2368 / 2415 / 2534 | 0.5812 / 0.5928 / 0.6220 | [0.5660, 0.5963] / [0.5776, 0.6078] / [0.6070, 0.6368] | 5 / 1 | 1701 / 1658 / 1535 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.9 | 4074 | 2052 / 2042 / 1932 | 0.5037 / 0.5012 / 0.4742 | [0.4883, 0.5190] / [0.4859, 0.5166] / [0.4589, 0.4896] | 2 / 0 / 1 | 2020 / 2032 / 2141 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.9 [music0.25] | 4074 | 1844 / 1930 / 2036 | 0.4526 / 0.4737 / 0.4998 | [0.4374, 0.4679] / [0.4584, 0.4891] / [0.4844, 0.5151] | 3 / 1 | 2227 / 2143 / 2037 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.95 | 4074 | 1261 / 1197 / 1092 | 0.3095 / 0.2938 / 0.2680 | [0.2955, 0.3239] / [0.2800, 0.3080] / [0.2547, 0.2819] | 0 | 2813 / 2877 / 2982 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.95 [music0.25] | 4074 | 1072 / 1055 / 1258 | 0.2631 / 0.2590 / 0.3088 | [0.2498, 0.2769] / [0.2457, 0.2726] / [0.2948, 0.3231] | 1 / 0 | 3001 / 3018 / 2816 | 0 | 1.13 | 0 / 1 / 2 |
 | test @ 0.99 | 4074 | 146 / 85 / 97 | 0.0358 / 0.0209 / 0.0238 | [0.0306, 0.0420] / [0.0169, 0.0257] / [0.0196, 0.0290] | 0 | 3928 / 3989 / 3977 | 0 | 1.13 | 0 / 1 / 2 |
-| test @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.99 [music0.25] | 4074 | 137 / 88 / 155 | 0.0336 / 0.0216 / 0.0380 | [0.0285, 0.0396] / [0.0176, 0.0265] / [0.0326, 0.0444] | 0 | 3937 / 3986 / 3919 | 0 | 1.13 | 0 / 1 / 2 |
 <!-- sentinel:report detection end -->
 
 At 0.85 the trigger hits 60–63% of test commands against 94.6% isolated-clip
@@ -351,101 +351,101 @@ lost.
 | Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |
 | --- | --- | --- | --- | --- | --- |
 | speech @ 0.5 | 60.29 | 14054 / 19174 / 17804 | 233.11 / 318.03 / 295.31 | [229.26, 236.96] / [313.53, 322.54] / [290.97, 299.65] | right 3328, yes 1650, left 1605, on 1600, stop 1469, up 1248, no 1198, go 832, down 714, off 410 / right 5050, left 3943, stop 2467, yes 2423, on 1631, up 994, down 985, no 826, go 594, off 261 / right 4175, stop 2995, left 1923, on 1864, yes 1560, up 1355, go 1190, no 1189, down 1129, off 424 |
-| speech @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.5 [music0.25] | 60.29 | 13644 / 15819 / 12476 | 226.31 / 262.39 / 206.94 | [222.51, 230.11] / [258.30, 266.47] / [203.30, 210.57] | right 5281, left 2323, go 1092, no 1019, on 990, up 792, stop 770, yes 655, down 484, off 238 / left 3522, right 2962, stop 2443, yes 1392, on 1153, up 1118, no 1116, go 980, down 813, off 320 / right 2719, left 2314, yes 1460, stop 1197, on 1133, no 1080, up 935, go 668, down 602, off 368 |
 | speech @ 0.6 | 60.29 | 8610 / 12140 / 11082 | 142.81 / 201.36 / 183.81 | [139.79, 145.83] / [197.78, 204.94] / [180.39, 187.24] | right 2131, yes 1008, on 996, left 941, stop 893, up 762, no 761, go 469, down 399, off 250 / right 3283, left 2474, stop 1633, yes 1533, on 1033, up 613, down 553, no 520, go 352, off 146 / right 2696, stop 1948, left 1167, on 1108, yes 1006, up 840, no 729, go 698, down 645, off 245 |
-| speech @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.6 [music0.25] | 60.29 | 8334 / 9733 / 7700 | 138.23 / 161.44 / 127.72 | [135.27, 141.20] / [158.23, 164.65] / [124.86, 130.57] | right 3369, left 1422, go 663, no 660, on 577, stop 441, up 441, yes 374, down 262, off 125 / left 2195, right 1806, stop 1605, yes 853, no 725, up 677, on 648, go 580, down 460, off 184 / right 1767, left 1405, yes 916, stop 716, on 713, no 697, up 566, go 391, down 321, off 208 |
 | speech @ 0.7 | 60.29 | 4905 / 7224 / 6492 | 81.36 / 119.82 / 107.68 | [79.08, 83.63] / [117.06, 122.59] / [105.06, 110.30] | right 1280, yes 583, on 519, left 503, stop 491, no 470, up 446, go 265, down 205, off 143 / right 2031, left 1457, stop 988, yes 961, on 564, up 361, no 290, down 289, go 197, off 86 / right 1651, stop 1247, left 630, on 612, yes 575, up 521, no 415, go 375, down 328, off 138 |
-| speech @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.7 [music0.25] | 60.29 | 4782 / 5685 / 4519 | 79.32 / 94.30 / 74.96 | [77.07, 81.57] / [91.84, 96.75] / [72.77, 77.14] | right 1988, left 801, no 390, go 376, on 305, stop 250, up 245, yes 208, down 149, off 70 / left 1288, right 1036, stop 984, yes 486, no 451, up 401, on 364, go 330, down 251, off 94 / right 1136, left 835, yes 528, no 432, stop 391, on 388, up 306, go 217, down 164, off 122 |
 | speech @ 0.8 | 60.29 | 2497 / 3796 / 3294 | 41.42 / 62.96 / 54.64 | [39.79, 43.04] / [60.96, 64.97] / [52.77, 56.50] | right 694, yes 298, stop 260, no 248, up 241, left 237, on 216, go 148, down 91, off 64 / right 1125, left 745, stop 561, yes 518, on 242, up 187, no 169, down 116, go 94, off 39 / right 888, stop 717, left 303, yes 272, up 271, on 264, no 210, go 163, down 148, off 58 |
-| speech @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.8 [music0.25] | 60.29 | 2477 / 2917 / 2258 | 41.09 / 48.38 / 37.45 | [39.47, 42.70] / [46.63, 50.14] / [35.91, 39.00] | right 1061, left 442, no 215, go 205, up 131, on 124, stop 107, yes 93, down 63, off 36 / left 618, stop 582, right 531, yes 253, no 249, up 204, go 181, on 152, down 108, off 39 / right 616, left 415, yes 271, no 222, stop 191, on 161, up 157, go 96, off 69, down 60 |
 | speech @ 0.85 | 60.29 | 1607 / 2466 / 2158 | 26.65 / 40.90 / 35.79 | [25.35, 27.96] / [39.29, 42.52] / [34.28, 37.30] | right 477, yes 201, stop 173, up 164, no 162, left 141, on 117, go 83, down 45, off 44 / right 770, left 476, stop 387, yes 341, on 128, up 124, no 97, down 66, go 51, off 26 / right 581, stop 499, left 196, up 180, yes 175, on 147, no 141, go 105, down 95, off 39 |
-| speech @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.85 [music0.25] | 60.29 | 1606 / 1888 / 1459 | 26.64 / 31.32 / 24.20 | [25.34, 27.94] / [29.90, 32.73] / [22.96, 25.44] | right 707, left 279, no 151, go 136, up 88, on 68, stop 66, yes 57, down 36, off 18 / left 397, stop 385, right 352, no 172, yes 169, up 136, go 109, on 85, down 61, off 22 / right 407, left 269, yes 166, no 136, stop 118, up 116, on 106, go 57, off 47, down 37 |
 | speech @ 0.9 | 60.29 | 909 / 1388 / 1206 | 15.08 / 23.02 / 20.00 | [14.10, 16.06] / [21.81, 24.23] / [18.87, 21.13] | right 286, yes 120, stop 102, up 93, no 87, left 78, on 51, go 48, down 22, off 22 / right 431, left 259, stop 241, yes 190, up 74, on 59, no 56, down 35, go 25, off 18 / right 350, stop 294, up 114, yes 101, left 96, no 76, go 54, on 52, down 46, off 23 |
-| speech @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.9 [music0.25] | 60.29 | 850 / 989 / 831 | 14.10 / 16.40 / 13.78 | [13.15, 15.05] / [15.38, 17.43] / [12.85, 14.72] | right 404, left 155, no 75, go 55, up 46, on 34, stop 29, yes 26, down 18, off 8 / left 208, stop 193, right 191, no 97, yes 95, up 71, go 53, down 36, on 33, off 12 / right 245, left 158, yes 93, no 78, up 69, stop 65, on 43, go 32, off 27, down 21 |
 | speech @ 0.95 | 60.29 | 363 / 566 / 458 | 6.02 / 9.39 / 7.60 | [5.40, 6.64] / [8.61, 10.16] / [6.90, 8.29] | right 123, up 45, yes 42, stop 41, no 37, left 34, go 16, on 11, off 8, down 6 / right 196, stop 101, left 92, yes 74, up 42, no 17, down 15, on 12, go 9, off 8 / right 157, stop 111, up 55, yes 33, left 32, no 20, go 18, down 15, on 13, off 4 |
-| speech @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.95 [music0.25] | 60.29 | 328 / 388 / 323 | 5.44 / 6.44 / 5.36 | [4.85, 6.03] / [5.80, 7.08] / [4.77, 5.94] | right 161, left 70, no 26, up 19, go 17, stop 12, down 9, yes 6, off 4, on 4 / left 82, right 78, stop 78, yes 40, up 39, no 37, go 14, down 8, on 7, off 5 / right 107, left 58, yes 36, up 34, no 29, stop 18, on 14, off 12, go 9, down 6 |
 | speech @ 0.99 | 60.29 | 42 / 77 / 45 | 0.70 / 1.28 / 0.75 | [0.49, 0.91] / [0.99, 1.56] / [0.53, 0.96] | right 16, up 10, no 4, yes 3, go 2, left 2, stop 2, down 1, off 1, on 1 / right 31, up 16, stop 11, left 8, yes 8, no 2, down 1 / right 19, up 15, stop 8, go 1, no 1, off 1 |
-| speech @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.99 [music0.25] | 60.29 | 31 / 41 / 40 | 0.51 / 0.68 / 0.66 | [0.33, 0.70] / [0.47, 0.89] / [0.46, 0.87] | right 17, up 5, left 4, go 2, no 2, down 1 / up 16, left 6, right 6, stop 6, no 2, yes 2, down 1, go 1, off 1 / up 14, right 12, left 6, go 2, no 2, down 1, off 1, stop 1, yes 1 |
 | music @ 0.5 | 42.37 | 31222 / 24156 / 35568 | 736.94 / 570.16 / 839.52 | [728.77, 745.12] / [562.97, 577.35] / [830.80, 848.25] | on 14958, down 5892, no 3560, go 3308, off 1088, stop 880, up 624, yes 460, right 353, left 99 / down 6263, go 6146, on 5339, no 2655, stop 1031, right 678, up 604, yes 531, off 477, left 432 / down 10061, go 9553, on 6619, no 5593, up 1013, off 913, right 636, stop 624, yes 354, left 202 |
-| music @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.5 [music0.25] | 42.37 | 1001 / 1274 / 970 | 23.63 / 30.07 / 22.90 | [22.16, 25.09] / [28.42, 31.72] / [21.45, 24.34] | on 248, down 211, go 116, no 93, right 81, up 60, stop 50, off 49, left 48, yes 45 / on 238, down 227, go 190, no 156, stop 125, up 124, off 75, right 58, left 45, yes 36 / on 164, go 142, up 126, no 125, down 112, right 89, yes 75, stop 63, left 37, off 37 |
 | music @ 0.6 | 42.37 | 18200 / 12810 / 20805 | 429.58 / 302.36 / 491.07 | [423.34, 435.82] / [297.12, 307.59] / [484.39, 497.74] | on 9055, down 3282, go 1978, no 1963, off 550, stop 492, up 361, yes 252, right 220, left 47 / go 3736, down 2923, on 2818, no 1288, stop 592, right 414, up 333, yes 284, off 212, left 210 / go 6397, down 5804, on 3367, no 3046, up 626, off 514, right 406, stop 364, yes 173, left 108 |
-| music @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.6 [music0.25] | 42.37 | 484 / 647 / 489 | 11.42 / 15.27 / 11.54 | [10.41, 12.44] / [14.09, 16.45] / [10.52, 12.57] | down 111, on 91, go 57, right 52, no 44, up 36, stop 26, left 23, off 22, yes 22 / down 127, on 106, go 92, up 83, no 76, stop 70, off 32, right 30, left 19, yes 12 / go 70, up 70, on 67, down 61, no 60, right 47, stop 40, yes 40, off 18, left 16 |
 | music @ 0.7 | 42.37 | 9509 / 6344 / 11320 | 224.44 / 149.74 / 267.19 | [219.93, 228.96] / [146.05, 153.42] / [262.27, 272.11] | on 4849, down 1706, go 1059, no 951, stop 261, off 236, up 200, yes 119, right 111, left 17 / go 2079, on 1305, down 1279, no 579, stop 323, right 246, up 203, yes 139, left 98, off 93 / go 4082, down 3084, no 1481, on 1478, up 354, off 269, right 242, stop 203, yes 75, left 52 |
-| music @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.7 [music0.25] | 42.37 | 226 / 321 / 253 | 5.33 / 7.58 / 5.97 | [4.64, 6.03] / [6.75, 8.41] / [5.24, 6.71] | down 57, right 35, on 28, go 26, up 22, stop 19, no 15, off 12, left 9, yes 3 / down 65, up 59, go 48, no 40, stop 40, on 28, right 18, off 11, left 8, yes 4 / up 42, go 38, down 34, on 30, right 30, no 26, stop 23, yes 16, off 8, left 6 |
 | music @ 0.8 | 42.37 | 4132 / 2572 / 5206 | 97.53 / 60.71 / 122.88 | [94.56, 100.50] / [58.36, 63.05] / [119.54, 126.22] | on 2068, down 772, go 490, no 368, stop 138, up 104, off 92, right 51, yes 43, left 6 / go 927, down 518, on 424, no 206, stop 149, right 110, up 105, yes 51, left 46, off 36 / go 2214, down 1352, no 589, on 493, up 177, right 121, off 109, stop 98, yes 32, left 21 |
-| music @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.8 [music0.25] | 42.37 | 89 / 156 / 119 | 2.10 / 3.68 / 2.81 | [1.66, 2.54] / [3.10, 4.26] / [2.30, 3.31] | down 27, up 14, right 12, go 11, on 9, stop 7, no 5, off 3, left 1 / up 35, down 32, stop 25, go 24, no 18, right 8, on 6, off 5, left 3 / up 22, go 20, down 18, stop 13, right 12, yes 10, no 9, on 9, left 3, off 3 |
 | music @ 0.85 | 42.37 | 2299 / 1487 / 3156 | 54.26 / 35.10 / 74.49 | [52.05, 56.48] / [33.31, 36.88] / [71.89, 77.09] | on 1132, down 444, go 280, no 195, stop 87, up 66, off 43, right 30, yes 20, left 2 / go 568, down 319, on 193, no 103, stop 95, up 73, right 63, yes 33, left 23, off 17 / go 1478, down 802, no 291, on 231, up 120, off 76, right 75, stop 53, yes 21, left 9 |
-| music @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.85 [music0.25] | 42.37 | 53 / 94 / 75 | 1.25 / 2.22 / 1.77 | [0.91, 1.59] / [1.77, 2.67] / [1.37, 2.17] | down 15, right 10, up 8, go 6, stop 6, on 5, off 2, no 1 / up 26, stop 20, down 14, go 10, no 8, right 6, on 5, off 3, left 2 / up 15, go 12, down 11, stop 10, right 9, no 6, yes 6, on 4, left 1, off 1 |
 | music @ 0.9 | 42.37 | 1108 / 736 / 1600 | 26.15 / 17.37 / 37.77 | [24.61, 27.69] / [16.12, 18.63] / [35.91, 39.62] | on 505, down 222, go 159, no 81, stop 52, up 44, right 19, off 17, yes 9 / go 286, down 174, on 77, stop 56, up 39, right 37, no 34, yes 14, left 11, off 8 / go 834, down 375, no 123, on 75, up 72, right 44, off 38, stop 28, yes 8, left 3 |
-| music @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.9 [music0.25] | 42.37 | 29 / 50 / 33 | 0.68 / 1.18 / 0.78 | [0.44, 0.93] / [0.85, 1.51] / [0.51, 1.04] | down 10, right 6, up 6, go 5, on 1, stop 1 / stop 16, up 15, down 7, go 6, off 2, right 2, left 1, no 1 / up 10, stop 8, go 5, down 4, right 2, left 1, no 1, on 1, yes 1 |
 | music @ 0.95 | 42.37 | 319 / 247 / 548 | 7.53 / 5.83 / 12.93 | [6.70, 8.36] / [5.10, 6.56] / [11.85, 14.02] | on 104, down 81, go 65, stop 21, up 20, no 19, right 6, yes 2, off 1 / go 103, down 64, up 23, stop 20, on 12, right 10, yes 7, no 6, left 2 / go 315, down 118, up 44, no 20, right 16, off 13, on 10, stop 10, yes 2 |
-| music @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.95 [music0.25] | 42.37 | 10 / 33 / 19 | 0.24 / 0.78 / 0.45 | [0.09, 0.38] / [0.51, 1.04] / [0.25, 0.65] | down 4, go 2, right 2, up 2 / stop 13, up 13, down 3, go 3, off 1 / up 8, stop 5, down 2, go 2, left 1, no 1 |
 | music @ 0.99 | 42.37 | 23 / 32 / 55 | 0.54 / 0.76 / 1.30 | [0.32, 0.76] / [0.49, 1.02] / [0.96, 1.64] | down 8, go 6, stop 4, up 4, on 1 / down 9, up 8, go 6, stop 4, yes 4, right 1 / go 24, up 20, down 10, stop 1 |
-| music @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.99 [music0.25] | 42.37 | 0 / 7 / 3 | 0.00 / 0.17 / 0.07 | [0.00, 0.07] / [0.04, 0.29] / [0.00, 0.15] | none / stop 4, up 3 / up 2, down 1 |
 | music-vocals @ 0.5 | 14.07 | 9236 / 7608 / 9820 | 656.51 / 540.79 / 698.02 | [643.12, 669.90] / [528.64, 552.94] / [684.21, 711.83] | on 3286, down 2275, no 1329, go 629, stop 473, yes 409, off 339, right 318, up 131, left 47 / down 2242, on 1253, go 1172, no 814, right 587, stop 587, yes 458, left 297, up 117, off 81 / down 3336, on 2294, no 1416, go 1152, right 529, stop 295, yes 281, off 251, up 142, left 124 |
-| music-vocals @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.5 [music0.25] | 14.07 | 511 / 563 / 463 | 36.32 / 40.02 / 32.91 | [33.17, 39.47] / [36.71, 43.32] / [29.91, 35.91] | down 141, on 101, right 59, no 48, left 39, yes 31, go 30, off 24, stop 22, up 16 / down 149, go 79, no 67, stop 55, right 54, on 48, left 31, off 27, up 27, yes 26 / right 74, on 68, yes 68, down 55, no 54, go 48, stop 35, up 25, left 24, off 12 |
 | music-vocals @ 0.6 | 14.07 | 5424 / 4140 / 5637 | 385.55 / 294.28 / 400.69 | [375.29, 395.81] / [285.31, 303.24] / [390.23, 411.15] | on 1965, down 1301, no 776, go 400, stop 268, yes 230, right 202, off 186, up 70, left 26 / down 1176, go 707, on 677, no 400, right 362, stop 338, yes 248, left 153, up 52, off 27 / down 1909, on 1271, no 810, go 684, right 340, stop 174, off 152, yes 150, up 79, left 68 |
-| music-vocals @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.6 [music0.25] | 14.07 | 274 / 278 / 253 | 19.48 / 19.76 / 17.98 | [17.17, 21.78] / [17.44, 22.08] / [15.77, 20.20] | down 73, on 52, right 37, no 26, left 21, yes 17, go 16, off 13, stop 10, up 9 / down 88, go 39, no 34, right 29, stop 24, on 17, left 15, up 12, off 10, yes 10 / right 43, on 37, yes 36, down 33, go 31, no 28, stop 20, up 12, left 10, off 3 |
 | music-vocals @ 0.7 | 14.07 | 2858 / 2205 / 2964 | 203.15 / 156.73 / 210.69 | [195.70, 210.60] / [150.19, 163.28] / [203.10, 218.27] | on 1040, down 685, no 406, go 234, stop 151, yes 111, right 105, off 77, up 37, left 12 / down 613, go 431, on 326, right 212, no 187, stop 183, yes 132, left 81, up 32, off 8 / down 1047, on 602, no 407, go 392, right 197, stop 99, off 76, yes 72, up 39, left 33 |
-| music-vocals @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.7 [music0.25] | 14.07 | 123 / 132 / 128 | 8.74 / 9.38 / 9.10 | [7.20, 10.29] / [7.78, 10.98] / [7.52, 10.67] | down 34, right 24, on 20, go 9, no 9, left 7, off 7, stop 7, up 3, yes 3 / down 39, go 26, no 18, right 17, stop 11, up 7, left 6, on 3, yes 3, off 2 / right 27, go 21, on 17, down 15, yes 15, no 13, stop 9, left 5, up 5, off 1 |
 | music-vocals @ 0.8 | 14.07 | 1276 / 998 / 1283 | 90.70 / 70.94 / 91.20 | [85.72, 95.68] / [66.54, 75.34] / [86.21, 96.19] | on 458, down 308, no 168, go 125, stop 71, right 47, yes 40, off 38, up 16, left 5 / down 286, go 240, on 118, right 98, stop 78, no 73, yes 48, left 42, up 14, off 1 / down 464, on 220, go 183, no 173, right 99, stop 47, off 40, yes 30, up 14, left 13 |
-| music-vocals @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.8 [music0.25] | 14.07 | 44 / 58 / 60 | 3.13 / 4.12 / 4.26 | [2.20, 4.05] / [3.06, 5.18] / [3.19, 5.34] | down 13, on 8, right 8, go 7, no 4, stop 2, off 1, up 1 / down 17, go 13, no 11, right 7, stop 5, left 3, up 2 / go 14, right 12, yes 9, down 7, no 6, left 3, on 3, stop 3, up 2, off 1 |
 | music-vocals @ 0.85 | 14.07 | 754 / 624 / 736 | 53.60 / 44.35 / 52.32 | [49.77, 57.42] / [40.87, 47.83] / [48.54, 56.10] | on 278, down 180, no 99, go 87, stop 41, right 26, yes 19, off 17, up 5, left 2 / down 186, go 172, on 59, right 56, stop 51, no 35, yes 31, left 23, up 10, off 1 / down 275, on 121, go 106, no 83, right 62, off 31, stop 27, yes 20, up 6, left 5 |
-| music-vocals @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.85 [music0.25] | 14.07 | 23 / 30 / 36 | 1.63 / 2.13 / 2.56 | [0.97, 2.30] / [1.37, 2.90] / [1.72, 3.39] | down 6, right 6, go 4, on 4, stop 2, no 1 / no 7, down 6, go 6, right 5, stop 3, left 2, up 1 / right 9, go 7, yes 6, no 5, down 3, on 2, left 1, off 1, stop 1, up 1 |
 | music-vocals @ 0.9 | 14.07 | 386 / 336 | 27.44 / 23.88 | [24.70, 30.17] / [21.33, 26.44] | on 154, down 84, go 49, no 40, stop 25, right 15, yes 9, off 7, up 3 / down 105, go 98, right 32, stop 30, on 29, no 14, yes 14, left 11, up 3 / down 115, go 60, on 48, right 35, no 31, off 18, stop 16, yes 8, up 4, left 1 |
-| music-vocals @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.9 [music0.25] | 14.07 | 12 / 11 | 0.85 / 0.78 | [0.37, 1.34] / [0.32, 1.24] | down 4, go 3, right 3, on 1, stop 1 / go 4, right 2, stop 2, down 1, left 1, no 1 / go 3, right 2, down 1, left 1, no 1, on 1, stop 1, yes 1 |
 | music-vocals @ 0.95 | 14.07 | 112 / 127 / 96 | 7.96 / 9.03 / 6.82 | [6.49, 9.44] / [7.46, 10.60] / [5.46, 8.19] | on 37, down 28, go 27, no 7, stop 7, right 4, yes 2 / go 54, down 41, right 8, on 7, stop 7, yes 7, left 2, no 1 / down 36, go 22, right 11, stop 8, off 6, on 6, no 5, yes 2 |
-| music-vocals @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.95 [music0.25] | 14.07 | 3 / 4 / 5 | 0.21 / 0.28 / 0.36 | [0.00, 0.45] / [0.01, 0.56] / [0.04, 0.67] | down 2, go 1 / go 2, stop 2 / down 1, go 1, left 1, no 1, stop 1 |
 | music-vocals @ 0.99 | 14.07 | 5 / 13 | 0.36 / 0.92 | [0.04, 0.67] / [0.42, 1.43] | go 4, stop 1 / go 5, yes 4, down 2, right 1, stop 1 / down 3, go 1, stop 1 |
-| music-vocals @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.99 [music0.25] | 14.07 | 0 | 0.00 | [0.00, 0.21] | none |
 | music-instrumental @ 0.5 | 27.40 | 21373 / 16105 / 25077 | 779.95 / 587.71 / 915.12 | [769.49, 790.40] / [578.63, 596.78] / [903.79, 926.44] | on 11473, down 3565, go 2520, no 2078, off 716, up 488, stop 404, yes 50, left 45, right 34 / go 4803, on 4034, down 3936, no 1760, up 479, stop 436, off 391, left 114, right 85, yes 67 / go 8205, down 6567, on 4215, no 4025, up 864, off 635, stop 324, right 103, yes 70, left 69 |
-| music-instrumental @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.5 [music0.25] | 27.40 | 449 / 659 / 476 | 16.39 / 24.05 / 17.37 | [14.87, 17.90] / [22.21, 25.88] / [15.81, 18.93] | on 142, go 73, down 69, up 44, no 36, stop 24, right 21, off 19, yes 14, left 7 / on 190, up 97, no 82, go 79, down 74, stop 69, off 43, left 11, yes 10, right 4 / up 98, on 94, go 80, no 68, down 57, stop 28, off 24, right 14, yes 7, left 6 |
 | music-instrumental @ 0.6 | 27.40 | 12412 / 8420 / 14757 | 452.94 / 307.26 / 538.52 | [444.97, 460.91] / [300.70, 313.83] / [529.83, 547.20] | on 6966, down 1958, go 1471, no 1103, off 348, up 289, stop 222, yes 22, right 18, left 15 / go 2916, on 2109, down 1706, no 842, up 278, stop 249, off 185, left 52, right 49, yes 34 / go 5570, down 3802, no 2149, on 2035, up 545, off 348, stop 188, right 64, left 34, yes 22 |
-| music-instrumental @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.6 [music0.25] | 27.40 | 188 / 344 / 226 | 6.86 / 12.55 / 8.25 | [5.88, 7.84] / [11.23, 13.88] / [7.17, 9.32] | on 39, down 38, go 33, up 27, right 14, stop 14, no 13, off 5, yes 5 / on 89, up 71, stop 45, no 40, down 38, go 34, off 21, left 3, yes 2, right 1 / up 57, go 34, no 32, on 30, down 28, stop 20, off 14, right 4, yes 4, left 3 |
 | music-instrumental @ 0.7 | 27.40 | 6446 / 4010 / 8143 | 235.23 / 146.33 / 297.16 | [229.49, 240.97] / [141.80, 150.86] / [290.70, 303.61] | on 3731, down 1011, go 760, no 504, up 163, off 152, stop 109, yes 8, right 6, left 2 / go 1583, on 965, down 649, no 368, up 171, stop 137, off 85, right 31, left 15, yes 6 / go 3604, down 1995, no 1035, on 845, up 314, off 185, stop 103, right 43, left 16, yes 3 |
-| music-instrumental @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.7 [music0.25] | 27.40 | 92 / 174 / 121 | 3.36 / 6.35 / 4.42 | [2.67, 4.04] / [5.41, 7.29] / [3.63, 5.20] | down 23, up 19, go 14, right 10, stop 10, on 8, no 5, off 3 / up 52, stop 29, down 26, on 25, no 20, go 11, off 8, left 1, right 1, yes 1 / up 37, down 19, go 14, stop 14, no 13, on 13, off 7, right 3, yes 1 |
 | music-instrumental @ 0.8 | 27.40 | 2754 / 1516 / 3822 | 100.50 / 55.32 / 139.47 | [96.75, 104.25] / [52.54, 58.11] / [135.05, 143.89] | on 1575, down 459, go 325, no 181, up 88, stop 66, off 52, right 4, yes 3, left 1 / go 658, on 300, down 224, no 121, up 91, stop 70, off 35, right 11, left 3, yes 3 / go 1985, down 869, no 402, on 256, up 163, off 66, stop 51, right 21, left 7, yes 2 |
-| music-instrumental @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.8 [music0.25] | 27.40 | 43 / 90 / 59 | 1.57 / 3.28 / 2.15 | [1.10, 2.04] / [2.61, 3.96] / [1.60, 2.70] | down 14, up 13, stop 5, right 4, go 3, off 2, no 1, on 1 / up 33, stop 20, down 15, no 7, on 6, go 4, off 4, right 1 / up 20, down 11, stop 10, go 6, on 6, no 3, off 2, yes 1 |
 | music-instrumental @ 0.85 | 27.40 | 1482 / 830 / 2356 | 54.08 / 30.29 / 85.98 | [51.33, 56.83] / [28.23, 32.35] / [82.50, 89.45] | on 831, down 261, go 169, no 83, up 61, stop 46, off 26, right 4, yes 1 / go 378, down 130, on 130, up 63, no 61, stop 44, off 16, right 6, yes 2 / go 1342, down 517, no 198, up 114, on 98, off 45, stop 26, right 12, left 3, yes 1 |
-| music-instrumental @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.85 [music0.25] | 27.40 | 29 / 59 / 39 | 1.06 / 2.15 / 1.42 | [0.67, 1.44] / [1.60, 2.70] / [0.98, 1.87] | down 9, up 8, right 4, stop 4, off 2, go 1, on 1 / up 25, stop 17, down 8, on 5, off 2, no 1, right 1 / up 14, stop 9, down 8, go 5, on 2, no 1 |
 | music-instrumental @ 0.9 | 27.40 | 686 / 386 / 1229 | 25.03 / 14.09 / 44.85 | [23.16, 26.91] / [12.68, 15.49] / [42.34, 47.36] | on 342, down 135, go 93, up 41, no 34, stop 27, off 10, right 4 / go 180, down 68, on 48, up 36, stop 26, no 16, off 8, right 4 / go 756, down 253, no 88, up 68, on 23, off 20, stop 12, right 8, left 1 |
-| music-instrumental @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.9 [music0.25] | 27.40 | 16 / 36 / 22 | 0.58 / 1.31 / 0.80 | [0.30, 0.87] / [0.88, 1.74] / [0.47, 1.14] | down 6, up 6, right 3, go 1 / up 15, stop 14, down 6, off 1 / up 10, stop 7, down 3, go 2 |
 | music-instrumental @ 0.95 | 27.40 | 192 / 116 / 440 | 7.01 / 4.23 / 16.06 | [6.02, 8.00] / [3.46, 5.00] / [14.56, 17.56] | on 64, down 51, go 29, up 20, stop 14, no 11, right 2, off 1 / go 46, down 23, up 23, stop 13, on 5, no 4, right 2 / go 284, down 79, up 44, no 15, off 7, right 5, on 4, stop 2 |
-| music-instrumental @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.95 [music0.25] | 27.40 | 7 / 27 / 14 | 0.26 / 0.99 / 0.51 | [0.07, 0.44] / [0.61, 1.36] / [0.24, 0.78] | down 2, right 2, up 2, go 1 / up 13, stop 11, down 3 / up 8, stop 4, down 1, go 1 |
 | music-instrumental @ 0.99 | 27.40 | 17 / 19 / 49 | 0.62 / 0.69 / 1.79 | [0.33, 0.92] / [0.38, 1.01] / [1.29, 2.29] | down 7, up 4, stop 3, go 2, on 1 / up 8, down 7, stop 3, go 1 / go 22, up 20, down 7 |
-| music-instrumental @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.99 [music0.25] | 27.40 | 0 / 7 / 3 | 0.00 / 0.26 / 0.11 | [0.00, 0.11] / [0.07, 0.44] / [0.00, 0.23] | none / stop 4, up 3 / up 2, down 1 |
 | music-unannotated @ 0.5 | 0.90 | 613 / 443 / 671 | 684.56 / 494.71 / 749.33 | [630.36, 738.75] / [448.64, 540.78] / [692.63, 806.02] | on 199, go 159, no 153, down 52, off 33, left 7, up 5, stop 3, right 1, yes 1 / go 171, down 85, no 81, on 52, left 21, stop 8, up 8, right 6, yes 6, off 5 / go 196, down 158, no 152, on 110, off 27, left 9, up 7, stop 5, right 4, yes 3 |
-| music-unannotated @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.5 [music0.25] | 0.90 | 41 / 52 / 31 | 45.79 / 58.07 / 34.62 | [31.77, 59.80] / [42.29, 73.85] / [22.43, 46.81] | go 13, no 9, off 6, on 5, stop 4, left 2, down 1, right 1 / go 32, no 7, off 5, down 4, left 3, stop 1 / go 14, left 7, no 3, up 3, on 2, off 1, right 1 |
 | music-unannotated @ 0.6 | 0.90 | 364 / 250 / 411 | 406.49 / 279.18 / 458.98 | [364.73, 448.25] / [244.58, 313.79] / [414.60, 503.35] | on 124, go 107, no 84, down 23, off 16, left 6, stop 2, up 2 / go 113, no 46, down 41, on 32, left 5, stop 5, right 3, up 3, yes 2 / go 143, down 93, no 87, on 61, off 14, left 6, right 2, stop 2, up 2, yes 1 |
-| music-unannotated @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.6 [music0.25] | 0.90 | 22 / 25 / 10 | 24.57 / 27.92 / 11.17 | [14.30, 34.83] / [16.97, 38.86] / [4.25, 18.09] | go 8, no 5, off 4, left 2, stop 2, right 1 / go 19, no 2, down 1, left 1, off 1, stop 1 / go 5, left 3, off 1, up 1 |
 | music-unannotated @ 0.7 | 0.90 | 205 / 129 / 213 | 228.93 / 144.06 / 237.86 | [197.59, 260.27] / [119.20, 168.92] / [205.92, 269.81] | on 78, go 65, no 41, down 10, off 7, left 3, stop 1 / go 65, no 24, down 17, on 14, right 3, stop 3, left 2, yes 1 / go 86, down 42, no 39, on 31, off 8, left 3, right 2, stop 1, up 1 |
-| music-unannotated @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.7 [music0.25] | 0.90 | 11 / 15 / 4 | 12.28 / 16.75 / 4.47 | [5.02, 19.54] / [8.27, 25.23] / [0.09, 8.84] | go 3, left 2, off 2, stop 2, no 1, right 1 / go 11, no 2, left 1, off 1 / go 3, left 1 |
 | music-unannotated @ 0.8 | 0.90 | 102 / 58 / 101 | 113.91 / 64.77 / 112.79 | [91.80, 136.01] / [48.10, 81.44] / [90.79, 134.79] | go 40, on 35, no 19, down 5, off 2, stop 1 / go 29, no 12, down 8, on 6, left 1, right 1, stop 1 / go 46, down 19, on 17, no 14, off 3, left 1, right 1 |
-| music-unannotated @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.8 [music0.25] | 0.90 | 2 / 8 / 0 | 2.23 / 8.93 / 0.00 | [0.00, 5.33] / [2.74, 15.12] / [0.00, 3.35] | go 1, left 1 / go 7, off 1 / none |
 | music-unannotated @ 0.85 | 0.90 | 63 / 33 / 64 | 70.35 / 36.85 / 71.47 | [52.98, 87.73] / [24.28, 49.43] / [53.96, 88.98] | go 24, on 23, no 13, down 3 / go 18, no 7, on 4, down 3, right 1 / go 30, on 12, down 10, no 10, left 1, right 1 |
-| music-unannotated @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.85 [music0.25] | 0.90 | 1 / 5 / 0 | 1.12 / 5.58 / 0.00 | [0.00, 3.31] / [0.69, 10.48] / [0.00, 3.35] | go 1 / go 4, off 1 / none |
 | music-unannotated @ 0.9 | 0.90 | 36 / 14 / 35 | 40.20 / 15.63 / 39.09 | [27.07, 53.33] / [7.44, 23.82] / [26.14, 52.03] | go 17, on 9, no 7, down 3 / go 8, no 4, down 1, right 1 / go 18, down 7, no 4, on 4, left 1, right 1 |
-| music-unannotated @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.9 [music0.25] | 0.90 | 1 / 3 / 0 | 1.12 / 3.35 / 0.00 | [0.00, 3.31] / [0.00, 7.14] / [0.00, 3.35] | go 1 / go 2, off 1 / none |
 | music-unannotated @ 0.95 | 0.90 | 15 / 4 / 12 | 16.75 / 4.47 / 13.40 | [8.27, 25.23] / [0.09, 8.84] / [5.82, 20.98] | go 9, on 3, down 2, no 1 / go 3, no 1 / go 9, down 3 |
-| music-unannotated @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.95 [music0.25] | 0.90 | 0 / 2 | 0.00 / 2.23 | [0.00, 3.35] / [0.00, 5.33] | none / go 1, off 1 |
 | music-unannotated @ 0.99 | 0.90 | 1 / 0 | 1.12 / 0.00 | [0.00, 3.31] / [0.00, 3.35] | down 1 / none / go 1 |
-| music-unannotated @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.99 [music0.25] | 0.90 | 0 | 0.00 | [0.00, 3.35] | none |
 | noise @ 0.5 | 5.89 | 1770 / 1372 / 2300 | 300.49 / 232.92 / 390.46 | [286.49, 314.49] / [220.60, 245.25] / [374.51, 406.42] | off 502, on 310, stop 302, up 226, go 110, no 104, yes 88, down 82, right 26, left 20 / yes 315, go 293, up 186, on 158, off 144, stop 129, down 57, no 33, left 31, right 26 / yes 513, off 360, on 330, no 299, go 271, up 270, stop 105, down 95, left 33, right 24 |
-| noise @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.5 [music0.25] | 5.89 | 1143 / 961 / 1227 | 194.04 / 163.15 / 208.30 | [182.79, 205.29] / [152.83, 173.46] / [196.65, 219.96] | yes 436, stop 259, off 156, up 93, go 83, right 35, down 33, on 24, left 16, no 8 / yes 239, up 200, off 137, stop 135, go 99, on 61, left 38, right 37, down 9, no 6 / yes 478, stop 220, up 220, off 93, left 80, right 60, go 32, on 23, down 14, no 7 |
 | noise @ 0.6 | 5.89 | 1089 / 823 / 1571 | 184.88 / 139.72 / 266.70 | [173.90, 195.86] / [130.17, 149.26] / [253.52, 279.89] | off 321, stop 192, on 181, up 161, go 75, no 50, yes 47, down 41, right 15, left 6 / go 189, yes 184, up 132, on 93, off 91, stop 59, down 27, left 18, no 15, right 15 / yes 380, off 249, on 249, no 209, go 179, up 174, down 49, stop 47, left 18, right 17 |
-| noise @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.6 [music0.25] | 5.89 | 730 / 531 / 920 | 123.93 / 90.15 / 156.19 | [114.94, 132.92] / [82.48, 97.81] / [146.09, 166.28] | yes 281, stop 164, off 100, up 63, go 59, down 22, right 19, left 8, on 8, no 6 / up 142, yes 102, off 96, stop 70, go 56, right 28, left 23, on 10, down 2, no 2 / yes 423, up 156, stop 147, left 54, right 52, off 47, go 21, down 9, on 8, no 3 |
 | noise @ 0.7 | 5.89 | 603 / 458 / 1053 | 102.37 / 77.75 / 178.76 | [94.20, 110.54] / [70.63, 84.87] / [167.97, 189.56] | off 146, stop 123, up 112, on 104, go 49, down 23, no 17, yes 17, right 10, left 2 / go 124, up 100, yes 79, off 58, on 33, stop 30, down 10, left 9, no 8, right 7 / yes 273, off 176, on 163, no 138, up 124, go 106, down 26, stop 24, left 15, right 8 |
-| noise @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.7 [music0.25] | 5.89 | 436 / 293 / 705 | 74.02 / 49.74 / 119.69 | [67.07, 80.97] / [44.05, 55.44] / [110.85, 128.52] | yes 153, stop 102, off 62, up 45, go 43, down 12, right 12, no 5, left 1, on 1 / up 97, off 50, stop 41, go 37, yes 35, right 20, left 10, on 3 / yes 360, up 103, stop 97, left 49, right 42, off 26, go 15, down 7, on 5, no 1 |
 | noise @ 0.8 | 5.89 | 268 / 247 / 556 | 45.50 / 41.93 / 94.39 | [40.05, 50.94] / [36.70, 47.16] / [86.54, 102.24] | stop 76, up 73, on 46, off 34, go 25, yes 6, down 5, left 1, no 1, right 1 / go 92, up 57, off 35, yes 18, on 17, stop 17, no 5, left 3, down 2, right 1 / yes 142, no 91, off 88, up 76, on 67, go 66, down 15, right 5, stop 5, left 1 |
-| noise @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.8 [music0.25] | 5.89 | 242 / 159 / 545 | 41.08 / 26.99 / 92.52 | [35.91, 46.26] / [22.80, 31.19] / [84.76, 100.29] | stop 59, yes 58, off 38, go 36, up 33, down 8, right 6, no 3, on 1 / up 65, off 21, go 20, stop 18, right 16, yes 14, left 3, on 2 / yes 315, stop 72, up 58, left 45, right 31, off 14, down 5, go 3, on 2 |
 | noise @ 0.85 | 5.89 | 188 / 172 / 396 | 31.92 / 29.20 / 67.23 | [27.35, 36.48] / [24.84, 33.56] / [60.61, 73.85] | up 62, stop 53, on 31, off 18, go 13, yes 5, down 4, left 1, right 1 / go 74, up 43, off 28, stop 12, on 8, no 4, yes 2, down 1 / yes 95, off 64, on 64, no 58, go 53, up 45, down 12, right 4, stop 1 |
-| noise @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.85 [music0.25] | 5.89 | 172 / 106 / 444 | 29.20 / 18.00 / 75.38 | [24.84, 33.56] / [14.57, 21.42] / [68.37, 82.39] | stop 43, yes 39, go 27, off 26, up 25, down 6, no 3, right 3 / up 46, go 13, right 13, stop 13, off 10, yes 10, left 1 / yes 283, stop 50, left 43, up 35, right 23, down 4, off 4, go 1, on 1 |
 | noise @ 0.9 | 5.89 | 115 / 261 | 19.52 / 44.31 | [15.96, 23.09] / [38.93, 49.68] | up 43, stop 31, on 19, off 9, go 6, yes 3, down 2, left 1, right 1 / go 54, up 36, off 15, stop 7, on 2, no 1 / on 58, off 47, yes 44, go 38, up 34, no 31, down 8, right 1 |
-| noise @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.9 [music0.25] | 5.89 | 92 / 72 / 349 | 15.62 / 12.22 / 59.25 | [12.43, 18.81] / [9.40, 15.05] / [53.03, 65.46] | go 21, up 18, off 17, yes 17, stop 13, down 4, no 2 / up 35, go 11, right 9, stop 6, yes 6, off 4, left 1 / yes 227, left 43, stop 31, up 29, right 17, down 2 |
 | noise @ 0.95 | 5.89 | 60 / 72 / 90 | 10.19 / 12.22 / 15.28 | [7.61, 12.76] / [9.40, 15.05] / [12.12, 18.44] | up 31, stop 16, on 9, off 2, go 1, yes 1 / go 35, up 25, off 8, stop 3, on 1 / go 23, off 20, up 20, on 10, yes 8, no 6, down 3 |
-| noise @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.95 [music0.25] | 5.89 | 35 / 46 / 209 | 5.94 / 7.81 / 35.48 | [3.97, 7.91] / [5.55, 10.07] / [30.67, 40.29] | go 12, up 11, off 5, yes 4, stop 3 / up 28, go 7, right 5, stop 3, off 2, yes 1 / yes 133, left 38, up 18, stop 11, right 9 |
 | noise @ 0.99 | 5.89 | 19 / 14 | 3.23 / 2.38 | [1.78, 4.68] / [1.13, 3.62] | up 13, stop 3, on 2, yes 1 / up 8, stop 3, off 2, go 1 / go 6, up 6, off 1, on 1 |
-| noise @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.99 [music0.25] | 5.89 | 4 / 7 / 28 | 0.68 / 1.19 / 4.75 | [0.01, 1.34] / [0.31, 2.07] / [2.99, 6.51] | up 3, go 1 / up 7 / left 18, right 4, up 4, yes 2 |
 <!-- sentinel:report false_activation end -->
 
 The same counts, one column per command word. A word that never fired reads `0`:
@@ -454,101 +454,101 @@ The same counts, one column per command word. A word that never fired reads `0`:
 | Subset @ threshold | Scored audio (h) | Count | yes | no | up | down | left | right | on | off | stop | go |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | speech @ 0.5 | 60.29 | 14054 / 19174 / 17804 | 1650 / 2423 / 1560 | 1198 / 826 / 1189 | 1248 / 994 / 1355 | 714 / 985 / 1129 | 1605 / 3943 / 1923 | 3328 / 5050 / 4175 | 1600 / 1631 / 1864 | 410 / 261 / 424 | 1469 / 2467 / 2995 | 832 / 594 / 1190 |
-| speech @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.5 [music0.25] | 60.29 | 13644 / 15819 / 12476 | 655 / 1392 / 1460 | 1019 / 1116 / 1080 | 792 / 1118 / 935 | 484 / 813 / 602 | 2323 / 3522 / 2314 | 5281 / 2962 / 2719 | 990 / 1153 / 1133 | 238 / 320 / 368 | 770 / 2443 / 1197 | 1092 / 980 / 668 |
 | speech @ 0.6 | 60.29 | 8610 / 12140 / 11082 | 1008 / 1533 / 1006 | 761 / 520 / 729 | 762 / 613 / 840 | 399 / 553 / 645 | 941 / 2474 / 1167 | 2131 / 3283 / 2696 | 996 / 1033 / 1108 | 250 / 146 / 245 | 893 / 1633 / 1948 | 469 / 352 / 698 |
-| speech @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.6 [music0.25] | 60.29 | 8334 / 9733 / 7700 | 374 / 853 / 916 | 660 / 725 / 697 | 441 / 677 / 566 | 262 / 460 / 321 | 1422 / 2195 / 1405 | 3369 / 1806 / 1767 | 577 / 648 / 713 | 125 / 184 / 208 | 441 / 1605 / 716 | 663 / 580 / 391 |
 | speech @ 0.7 | 60.29 | 4905 / 7224 / 6492 | 583 / 961 / 575 | 470 / 290 / 415 | 446 / 361 / 521 | 205 / 289 / 328 | 503 / 1457 / 630 | 1280 / 2031 / 1651 | 519 / 564 / 612 | 143 / 86 / 138 | 491 / 988 / 1247 | 265 / 197 / 375 |
-| speech @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.7 [music0.25] | 60.29 | 4782 / 5685 / 4519 | 208 / 486 / 528 | 390 / 451 / 432 | 245 / 401 / 306 | 149 / 251 / 164 | 801 / 1288 / 835 | 1988 / 1036 / 1136 | 305 / 364 / 388 | 70 / 94 / 122 | 250 / 984 / 391 | 376 / 330 / 217 |
 | speech @ 0.8 | 60.29 | 2497 / 3796 / 3294 | 298 / 518 / 272 | 248 / 169 / 210 | 241 / 187 / 271 | 91 / 116 / 148 | 237 / 745 / 303 | 694 / 1125 / 888 | 216 / 242 / 264 | 64 / 39 / 58 | 260 / 561 / 717 | 148 / 94 / 163 |
-| speech @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.8 [music0.25] | 60.29 | 2477 / 2917 / 2258 | 93 / 253 / 271 | 215 / 249 / 222 | 131 / 204 / 157 | 63 / 108 / 60 | 442 / 618 / 415 | 1061 / 531 / 616 | 124 / 152 / 161 | 36 / 39 / 69 | 107 / 582 / 191 | 205 / 181 / 96 |
 | speech @ 0.85 | 60.29 | 1607 / 2466 / 2158 | 201 / 341 / 175 | 162 / 97 / 141 | 164 / 124 / 180 | 45 / 66 / 95 | 141 / 476 / 196 | 477 / 770 / 581 | 117 / 128 / 147 | 44 / 26 / 39 | 173 / 387 / 499 | 83 / 51 / 105 |
-| speech @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.85 [music0.25] | 60.29 | 1606 / 1888 / 1459 | 57 / 169 / 166 | 151 / 172 / 136 | 88 / 136 / 116 | 36 / 61 / 37 | 279 / 397 / 269 | 707 / 352 / 407 | 68 / 85 / 106 | 18 / 22 / 47 | 66 / 385 / 118 | 136 / 109 / 57 |
 | speech @ 0.9 | 60.29 | 909 / 1388 / 1206 | 120 / 190 / 101 | 87 / 56 / 76 | 93 / 74 / 114 | 22 / 35 / 46 | 78 / 259 / 96 | 286 / 431 / 350 | 51 / 59 / 52 | 22 / 18 / 23 | 102 / 241 / 294 | 48 / 25 / 54 |
-| speech @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.9 [music0.25] | 60.29 | 850 / 989 / 831 | 26 / 95 / 93 | 75 / 97 / 78 | 46 / 71 / 69 | 18 / 36 / 21 | 155 / 208 / 158 | 404 / 191 / 245 | 34 / 33 / 43 | 8 / 12 / 27 | 29 / 193 / 65 | 55 / 53 / 32 |
 | speech @ 0.95 | 60.29 | 363 / 566 / 458 | 42 / 74 / 33 | 37 / 17 / 20 | 45 / 42 / 55 | 6 / 15 | 34 / 92 / 32 | 123 / 196 / 157 | 11 / 12 / 13 | 8 / 4 | 41 / 101 / 111 | 16 / 9 / 18 |
-| speech @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.95 [music0.25] | 60.29 | 328 / 388 / 323 | 6 / 40 / 36 | 26 / 37 / 29 | 19 / 39 / 34 | 9 / 8 / 6 | 70 / 82 / 58 | 161 / 78 / 107 | 4 / 7 / 14 | 4 / 5 / 12 | 12 / 78 / 18 | 17 / 14 / 9 |
 | speech @ 0.99 | 60.29 | 42 / 77 / 45 | 3 / 8 / 0 | 4 / 2 / 1 | 10 / 16 / 15 | 1 / 0 | 2 / 8 / 0 | 16 / 31 / 19 | 1 / 0 | 1 / 0 | 2 / 11 / 8 | 2 / 0 / 1 |
-| speech @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech @ 0.99 [music0.25] | 60.29 | 31 / 41 / 40 | 0 / 2 / 1 | 2 | 5 / 16 / 14 | 1 | 4 / 6 | 17 / 6 / 12 | 0 | 0 / 1 | 0 / 6 / 1 | 2 / 1 |
 | music @ 0.5 | 42.37 | 31222 / 24156 / 35568 | 460 / 531 / 354 | 3560 / 2655 / 5593 | 624 / 604 / 1013 | 5892 / 6263 / 10061 | 99 / 432 / 202 | 353 / 678 / 636 | 14958 / 5339 / 6619 | 1088 / 477 / 913 | 880 / 1031 / 624 | 3308 / 6146 / 9553 |
-| music @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.5 [music0.25] | 42.37 | 1001 / 1274 / 970 | 45 / 36 / 75 | 93 / 156 / 125 | 60 / 124 / 126 | 211 / 227 / 112 | 48 / 45 / 37 | 81 / 58 / 89 | 248 / 238 / 164 | 49 / 75 / 37 | 50 / 125 / 63 | 116 / 190 / 142 |
 | music @ 0.6 | 42.37 | 18200 / 12810 / 20805 | 252 / 284 / 173 | 1963 / 1288 / 3046 | 361 / 333 / 626 | 3282 / 2923 / 5804 | 47 / 210 / 108 | 220 / 414 / 406 | 9055 / 2818 / 3367 | 550 / 212 / 514 | 492 / 592 / 364 | 1978 / 3736 / 6397 |
-| music @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.6 [music0.25] | 42.37 | 484 / 647 / 489 | 22 / 12 / 40 | 44 / 76 / 60 | 36 / 83 / 70 | 111 / 127 / 61 | 23 / 19 / 16 | 52 / 30 / 47 | 91 / 106 / 67 | 22 / 32 / 18 | 26 / 70 / 40 | 57 / 92 / 70 |
 | music @ 0.7 | 42.37 | 9509 / 6344 / 11320 | 119 / 139 / 75 | 951 / 579 / 1481 | 200 / 203 / 354 | 1706 / 1279 / 3084 | 17 / 98 / 52 | 111 / 246 / 242 | 4849 / 1305 / 1478 | 236 / 93 / 269 | 261 / 323 / 203 | 1059 / 2079 / 4082 |
-| music @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.7 [music0.25] | 42.37 | 226 / 321 / 253 | 3 / 4 / 16 | 15 / 40 / 26 | 22 / 59 / 42 | 57 / 65 / 34 | 9 / 8 / 6 | 35 / 18 / 30 | 28 / 30 | 12 / 11 / 8 | 19 / 40 / 23 | 26 / 48 / 38 |
 | music @ 0.8 | 42.37 | 4132 / 2572 / 5206 | 43 / 51 / 32 | 368 / 206 / 589 | 104 / 105 / 177 | 772 / 518 / 1352 | 6 / 46 / 21 | 51 / 110 / 121 | 2068 / 424 / 493 | 92 / 36 / 109 | 138 / 149 / 98 | 490 / 927 / 2214 |
-| music @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.8 [music0.25] | 42.37 | 89 / 156 / 119 | 0 / 10 | 5 / 18 / 9 | 14 / 35 / 22 | 27 / 32 / 18 | 1 / 3 | 12 / 8 | 9 / 6 | 3 / 5 | 7 / 25 / 13 | 11 / 24 / 20 |
 | music @ 0.85 | 42.37 | 2299 / 1487 / 3156 | 20 / 33 / 21 | 195 / 103 / 291 | 66 / 73 / 120 | 444 / 319 / 802 | 2 / 23 / 9 | 30 / 63 / 75 | 1132 / 193 / 231 | 43 / 17 / 76 | 87 / 95 / 53 | 280 / 568 / 1478 |
-| music @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.85 [music0.25] | 42.37 | 53 / 94 / 75 | 0 / 6 | 1 / 8 / 6 | 8 / 26 / 15 | 15 / 14 / 11 | 0 / 2 / 1 | 10 / 6 / 9 | 5 / 4 | 2 / 3 / 1 | 6 / 20 / 10 | 6 / 10 / 12 |
 | music @ 0.9 | 42.37 | 1108 / 736 / 1600 | 9 / 14 / 8 | 81 / 34 / 123 | 44 / 39 / 72 | 222 / 174 / 375 | 0 / 11 / 3 | 19 / 37 / 44 | 505 / 77 / 75 | 17 / 8 / 38 | 52 / 56 / 28 | 159 / 286 / 834 |
-| music @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.9 [music0.25] | 42.37 | 29 / 50 / 33 | 0 / 1 | 0 / 1 | 6 / 15 / 10 | 10 / 7 / 4 | 0 / 1 | 6 / 2 | 1 / 0 | 0 / 2 | 1 / 16 / 8 | 5 / 6 |
 | music @ 0.95 | 42.37 | 319 / 247 / 548 | 2 / 7 | 19 / 6 / 20 | 20 / 23 / 44 | 81 / 64 / 118 | 0 / 2 | 6 / 10 / 16 | 104 / 12 / 10 | 1 / 0 / 13 | 21 / 20 / 10 | 65 / 103 / 315 |
-| music @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.95 [music0.25] | 42.37 | 10 / 33 / 19 | 0 | 0 / 1 | 2 / 13 / 8 | 4 / 3 / 2 | 0 / 1 | 2 / 0 | 0 | 0 / 1 | 0 / 13 / 5 | 2 / 3 |
 | music @ 0.99 | 42.37 | 23 / 32 / 55 | 0 / 4 | 0 | 4 / 8 / 20 | 8 / 9 / 10 | 0 | 0 / 1 | 1 / 0 | 0 | 4 / 1 | 6 / 24 |
-| music @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music @ 0.99 [music0.25] | 42.37 | 0 / 7 / 3 | 0 | 0 | 0 / 3 / 2 | 0 / 1 | 0 | 0 | 0 | 0 | 0 / 4 | 0 |
 | music-vocals @ 0.5 | 14.07 | 9236 / 7608 / 9820 | 409 / 458 / 281 | 1329 / 814 / 1416 | 131 / 117 / 142 | 2275 / 2242 / 3336 | 47 / 297 / 124 | 318 / 587 / 529 | 3286 / 1253 / 2294 | 339 / 81 / 251 | 473 / 587 / 295 | 629 / 1172 / 1152 |
-| music-vocals @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.5 [music0.25] | 14.07 | 511 / 563 / 463 | 31 / 26 / 68 | 48 / 67 / 54 | 16 / 27 / 25 | 141 / 149 / 55 | 39 / 31 / 24 | 59 / 54 / 74 | 101 / 48 / 68 | 24 / 27 / 12 | 22 / 55 / 35 | 30 / 79 / 48 |
 | music-vocals @ 0.6 | 14.07 | 5424 / 4140 / 5637 | 230 / 248 / 150 | 776 / 400 / 810 | 70 / 52 / 79 | 1301 / 1176 / 1909 | 26 / 153 / 68 | 202 / 362 / 340 | 1965 / 677 / 1271 | 186 / 27 / 152 | 268 / 338 / 174 | 400 / 707 / 684 |
-| music-vocals @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.6 [music0.25] | 14.07 | 274 / 278 / 253 | 17 / 10 / 36 | 26 / 34 / 28 | 9 / 12 | 73 / 88 / 33 | 21 / 15 / 10 | 37 / 29 / 43 | 52 / 17 / 37 | 13 / 10 / 3 | 10 / 24 / 20 | 16 / 39 / 31 |
 | music-vocals @ 0.7 | 14.07 | 2858 / 2205 / 2964 | 111 / 132 / 72 | 406 / 187 / 407 | 37 / 32 / 39 | 685 / 613 / 1047 | 12 / 81 / 33 | 105 / 212 / 197 | 1040 / 326 / 602 | 77 / 8 / 76 | 151 / 183 / 99 | 234 / 431 / 392 |
-| music-vocals @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.7 [music0.25] | 14.07 | 123 / 132 / 128 | 3 / 15 | 9 / 18 / 13 | 3 / 7 / 5 | 34 / 39 / 15 | 7 / 6 / 5 | 24 / 17 / 27 | 20 / 3 / 17 | 7 / 2 / 1 | 7 / 11 / 9 | 9 / 26 / 21 |
 | music-vocals @ 0.8 | 14.07 | 1276 / 998 / 1283 | 40 / 48 / 30 | 168 / 73 / 173 | 16 / 14 | 308 / 286 / 464 | 5 / 42 / 13 | 47 / 98 / 99 | 458 / 118 / 220 | 38 / 1 / 40 | 71 / 78 / 47 | 125 / 240 / 183 |
-| music-vocals @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.8 [music0.25] | 14.07 | 44 / 58 / 60 | 0 / 9 | 4 / 11 / 6 | 1 / 2 | 13 / 17 / 7 | 0 / 3 | 8 / 7 / 12 | 8 / 0 / 3 | 1 / 0 | 2 / 5 / 3 | 7 / 13 / 14 |
 | music-vocals @ 0.85 | 14.07 | 754 / 624 / 736 | 19 / 31 / 20 | 99 / 35 / 83 | 5 / 10 / 6 | 180 / 186 / 275 | 2 / 23 / 5 | 26 / 56 / 62 | 278 / 59 / 121 | 17 / 1 / 31 | 41 / 51 / 27 | 87 / 172 / 106 |
-| music-vocals @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.85 [music0.25] | 14.07 | 23 / 30 / 36 | 0 / 6 | 1 / 7 / 5 | 0 / 1 | 6 / 3 | 0 / 2 / 1 | 6 / 5 / 9 | 4 / 0 / 2 | 0 / 1 | 2 / 3 / 1 | 4 / 6 / 7 |
 | music-vocals @ 0.9 | 14.07 | 386 / 336 | 9 / 14 / 8 | 40 / 14 / 31 | 3 / 4 | 84 / 105 / 115 | 0 / 11 / 1 | 15 / 32 / 35 | 154 / 29 / 48 | 7 / 0 / 18 | 25 / 30 / 16 | 49 / 98 / 60 |
-| music-vocals @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.9 [music0.25] | 14.07 | 12 / 11 | 0 / 1 | 0 / 1 | 0 | 4 / 1 | 0 / 1 | 3 / 2 | 1 / 0 | 0 | 1 / 2 | 3 / 4 |
 | music-vocals @ 0.95 | 14.07 | 112 / 127 / 96 | 2 / 7 | 7 / 1 / 5 | 0 | 28 / 41 / 36 | 0 / 2 | 4 / 8 / 11 | 37 / 7 / 6 | 0 / 6 | 7 / 8 | 27 / 54 / 22 |
-| music-vocals @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.95 [music0.25] | 14.07 | 3 / 4 / 5 | 0 | 0 / 1 | 0 | 2 / 0 / 1 | 0 / 1 | 0 | 0 | 0 | 0 / 2 / 1 | 1 / 2 |
 | music-vocals @ 0.99 | 14.07 | 5 / 13 | 0 / 4 | 0 | 0 | 0 / 2 / 3 | 0 | 0 / 1 | 0 | 0 | 1 | 4 / 5 / 1 |
-| music-vocals @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals @ 0.99 [music0.25] | 14.07 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | music-instrumental @ 0.5 | 27.40 | 21373 / 16105 / 25077 | 50 / 67 / 70 | 2078 / 1760 / 4025 | 488 / 479 / 864 | 3565 / 3936 / 6567 | 45 / 114 / 69 | 34 / 85 / 103 | 11473 / 4034 / 4215 | 716 / 391 / 635 | 404 / 436 / 324 | 2520 / 4803 / 8205 |
-| music-instrumental @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.5 [music0.25] | 27.40 | 449 / 659 / 476 | 14 / 10 / 7 | 36 / 82 / 68 | 44 / 97 / 98 | 69 / 74 / 57 | 7 / 11 / 6 | 21 / 4 / 14 | 142 / 190 / 94 | 19 / 43 / 24 | 24 / 69 / 28 | 73 / 79 / 80 |
 | music-instrumental @ 0.6 | 27.40 | 12412 / 8420 / 14757 | 22 / 34 | 1103 / 842 / 2149 | 289 / 278 / 545 | 1958 / 1706 / 3802 | 15 / 52 / 34 | 18 / 49 / 64 | 6966 / 2109 / 2035 | 348 / 185 | 222 / 249 / 188 | 1471 / 2916 / 5570 |
-| music-instrumental @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.6 [music0.25] | 27.40 | 188 / 344 / 226 | 5 / 2 / 4 | 13 / 40 / 32 | 27 / 71 / 57 | 38 / 28 | 0 / 3 | 14 / 1 / 4 | 39 / 89 / 30 | 5 / 21 / 14 | 14 / 45 / 20 | 33 / 34 |
 | music-instrumental @ 0.7 | 27.40 | 6446 / 4010 / 8143 | 8 / 6 / 3 | 504 / 368 / 1035 | 163 / 171 / 314 | 1011 / 649 / 1995 | 2 / 15 / 16 | 6 / 31 / 43 | 3731 / 965 / 845 | 152 / 85 / 185 | 109 / 137 / 103 | 760 / 1583 / 3604 |
-| music-instrumental @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.7 [music0.25] | 27.40 | 92 / 174 / 121 | 0 / 1 | 5 / 20 / 13 | 19 / 52 / 37 | 23 / 26 / 19 | 0 / 1 | 10 / 1 / 3 | 8 / 25 / 13 | 3 / 8 / 7 | 10 / 29 / 14 | 14 / 11 |
 | music-instrumental @ 0.8 | 27.40 | 2754 / 1516 / 3822 | 3 / 2 | 181 / 121 / 402 | 88 / 91 / 163 | 459 / 224 / 869 | 1 / 3 / 7 | 4 / 11 / 21 | 1575 / 300 / 256 | 52 / 35 / 66 | 66 / 70 / 51 | 325 / 658 / 1985 |
-| music-instrumental @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.8 [music0.25] | 27.40 | 43 / 90 / 59 | 0 / 1 | 1 / 7 / 3 | 13 / 33 / 20 | 14 / 15 / 11 | 0 | 4 / 1 / 0 | 1 / 6 | 2 / 4 | 5 / 20 / 10 | 3 / 4 / 6 |
 | music-instrumental @ 0.85 | 27.40 | 1482 / 830 / 2356 | 1 / 2 | 83 / 61 / 198 | 61 / 63 / 114 | 261 / 130 / 517 | 0 / 3 | 4 / 6 / 12 | 831 / 130 / 98 | 26 / 16 / 45 | 46 / 44 / 26 | 169 / 378 / 1342 |
-| music-instrumental @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.85 [music0.25] | 27.40 | 29 / 59 / 39 | 0 | 0 / 1 | 8 / 25 / 14 | 9 / 8 | 0 | 4 / 1 / 0 | 1 / 5 / 2 | 2 / 0 | 4 / 17 / 9 | 1 / 0 / 5 |
 | music-instrumental @ 0.9 | 27.40 | 686 / 386 / 1229 | 0 | 34 / 16 / 88 | 41 / 36 / 68 | 135 / 68 / 253 | 0 / 1 | 4 / 8 | 342 / 48 / 23 | 10 / 8 / 20 | 27 / 26 / 12 | 93 / 180 / 756 |
-| music-instrumental @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.9 [music0.25] | 27.40 | 16 / 36 / 22 | 0 | 0 | 6 / 15 / 10 | 6 / 3 | 0 | 3 / 0 | 0 | 0 / 1 | 0 / 14 / 7 | 1 / 0 / 2 |
 | music-instrumental @ 0.95 | 27.40 | 192 / 116 / 440 | 0 | 11 / 4 / 15 | 20 / 23 / 44 | 51 / 23 / 79 | 0 | 2 / 5 | 64 / 5 / 4 | 1 / 0 / 7 | 14 / 13 / 2 | 29 / 46 / 284 |
-| music-instrumental @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.95 [music0.25] | 27.40 | 7 / 27 / 14 | 0 | 0 | 2 / 13 / 8 | 2 / 3 / 1 | 0 | 2 / 0 | 0 | 0 | 0 / 11 / 4 | 1 / 0 |
 | music-instrumental @ 0.99 | 27.40 | 17 / 19 / 49 | 0 | 0 | 4 / 8 / 20 | 7 | 0 | 0 | 1 / 0 | 0 | 3 / 0 | 2 / 1 / 22 |
-| music-instrumental @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental @ 0.99 [music0.25] | 27.40 | 0 / 7 / 3 | 0 | 0 | 0 / 3 / 2 | 0 / 1 | 0 | 0 | 0 | 0 | 0 / 4 | 0 |
 | music-unannotated @ 0.5 | 0.90 | 613 / 443 / 671 | 1 / 6 / 3 | 153 / 81 / 152 | 5 / 8 / 7 | 52 / 85 / 158 | 7 / 21 / 9 | 1 / 6 / 4 | 199 / 52 / 110 | 33 / 5 / 27 | 3 / 8 / 5 | 159 / 171 / 196 |
-| music-unannotated @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.5 [music0.25] | 0.90 | 41 / 52 / 31 | 0 | 9 / 7 / 3 | 0 / 3 | 1 / 4 / 0 | 2 / 3 / 7 | 1 / 0 | 5 / 0 / 2 | 6 / 5 / 1 | 4 / 1 / 0 | 13 / 32 / 14 |
 | music-unannotated @ 0.6 | 0.90 | 364 / 250 / 411 | 0 / 2 / 1 | 84 / 46 / 87 | 2 / 3 | 23 / 41 / 93 | 6 / 5 | 0 / 3 / 2 | 124 / 32 / 61 | 16 / 0 / 14 | 2 / 5 | 107 / 113 / 143 |
-| music-unannotated @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.6 [music0.25] | 0.90 | 22 / 25 / 10 | 0 | 5 / 2 / 0 | 0 / 1 | 0 / 1 | 2 / 1 / 3 | 1 / 0 | 0 | 4 / 1 | 2 / 1 / 0 | 8 / 19 / 5 |
 | music-unannotated @ 0.7 | 0.90 | 205 / 129 / 213 | 0 / 1 | 41 / 24 / 39 | 0 / 1 | 10 / 17 / 42 | 3 / 2 | 0 / 3 / 2 | 78 / 14 / 31 | 7 / 0 / 8 | 1 / 3 | 65 / 86 |
-| music-unannotated @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.7 [music0.25] | 0.90 | 11 / 15 / 4 | 0 | 1 / 2 / 0 | 0 | 0 | 2 / 1 | 1 / 0 | 0 | 2 / 1 / 0 | 2 / 0 | 3 / 11 |
 | music-unannotated @ 0.8 | 0.90 | 102 / 58 / 101 | 0 | 19 / 12 / 14 | 0 | 5 / 8 / 19 | 0 / 1 | 0 / 1 | 35 / 6 / 17 | 2 / 0 / 3 | 1 / 0 | 40 / 29 / 46 |
-| music-unannotated @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.8 [music0.25] | 0.90 | 2 / 8 / 0 | 0 | 0 | 0 | 0 | 1 / 0 | 0 | 0 | 0 / 1 | 0 | 1 / 7 / 0 |
 | music-unannotated @ 0.85 | 0.90 | 63 / 33 / 64 | 0 | 13 / 7 / 10 | 0 | 3 / 10 | 0 / 1 | 0 / 1 | 23 / 4 / 12 | 0 | 0 | 24 / 18 / 30 |
-| music-unannotated @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.85 [music0.25] | 0.90 | 1 / 5 / 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 1 | 0 | 1 / 4 / 0 |
 | music-unannotated @ 0.9 | 0.90 | 36 / 14 / 35 | 0 | 7 / 4 | 0 | 3 / 1 / 7 | 0 / 1 | 0 / 1 | 9 / 0 / 4 | 0 | 0 | 17 / 8 / 18 |
-| music-unannotated @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.9 [music0.25] | 0.90 | 1 / 3 / 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 1 | 0 | 1 / 2 / 0 |
 | music-unannotated @ 0.95 | 0.90 | 15 / 4 / 12 | 0 | 1 / 0 | 0 | 2 / 0 / 3 | 0 | 0 | 3 / 0 | 0 | 0 | 9 / 3 |
-| music-unannotated @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.95 [music0.25] | 0.90 | 0 / 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 1 | 0 | 0 / 1 |
 | music-unannotated @ 0.99 | 0.90 | 1 / 0 | 0 | 0 | 0 | 1 / 0 | 0 | 0 | 0 | 0 | 0 | 0 / 1 |
-| music-unannotated @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated @ 0.99 [music0.25] | 0.90 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | noise @ 0.5 | 5.89 | 1770 / 1372 / 2300 | 88 / 315 / 513 | 104 / 33 / 299 | 226 / 186 / 270 | 82 / 57 / 95 | 20 / 31 / 33 | 26 / 24 | 310 / 158 / 330 | 502 / 144 / 360 | 302 / 129 / 105 | 110 / 293 / 271 |
-| noise @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.5 [music0.25] | 5.89 | 1143 / 961 / 1227 | 436 / 239 / 478 | 8 / 6 / 7 | 93 / 200 / 220 | 33 / 9 / 14 | 16 / 38 / 80 | 35 / 37 / 60 | 24 / 61 / 23 | 156 / 137 / 93 | 259 / 135 / 220 | 83 / 99 / 32 |
 | noise @ 0.6 | 5.89 | 1089 / 823 / 1571 | 47 / 184 / 380 | 50 / 15 / 209 | 161 / 132 / 174 | 41 / 27 / 49 | 6 / 18 | 15 / 17 | 181 / 93 / 249 | 321 / 91 / 249 | 192 / 59 / 47 | 75 / 189 / 179 |
-| noise @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.6 [music0.25] | 5.89 | 730 / 531 / 920 | 281 / 102 / 423 | 6 / 2 / 3 | 63 / 142 / 156 | 22 / 2 / 9 | 8 / 23 / 54 | 19 / 28 / 52 | 8 / 10 | 100 / 96 / 47 | 164 / 70 / 147 | 59 / 56 / 21 |
 | noise @ 0.7 | 5.89 | 603 / 458 / 1053 | 17 / 79 / 273 | 17 / 8 / 138 | 112 / 100 / 124 | 23 / 10 / 26 | 2 / 9 / 15 | 10 / 7 / 8 | 104 / 33 / 163 | 146 / 58 / 176 | 123 / 30 / 24 | 49 / 124 / 106 |
-| noise @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.7 [music0.25] | 5.89 | 436 / 293 / 705 | 153 / 35 / 360 | 5 / 0 / 1 | 45 / 97 / 103 | 12 / 0 / 7 | 1 / 10 / 49 | 12 / 20 / 42 | 1 / 3 / 5 | 62 / 50 / 26 | 102 / 41 / 97 | 43 / 37 / 15 |
 | noise @ 0.8 | 5.89 | 268 / 247 / 556 | 6 / 18 / 142 | 1 / 5 / 91 | 73 / 57 / 76 | 5 / 2 / 15 | 1 / 3 | 1 / 5 | 46 / 17 / 67 | 34 / 35 / 88 | 76 / 17 / 5 | 25 / 92 / 66 |
-| noise @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.8 [music0.25] | 5.89 | 242 / 159 / 545 | 58 / 14 / 315 | 3 / 0 | 33 / 65 / 58 | 8 / 0 / 5 | 0 / 3 / 45 | 6 / 16 / 31 | 1 / 2 | 38 / 21 / 14 | 59 / 18 / 72 | 36 / 20 / 3 |
 | noise @ 0.85 | 5.89 | 188 / 172 / 396 | 5 / 2 / 95 | 0 / 4 / 58 | 62 / 43 / 45 | 4 / 1 / 12 | 1 / 0 | 1 / 0 / 4 | 31 / 8 / 64 | 18 / 28 / 64 | 53 / 12 / 1 | 13 / 74 / 53 |
-| noise @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.85 [music0.25] | 5.89 | 172 / 106 / 444 | 39 / 10 / 283 | 3 / 0 | 25 / 46 / 35 | 6 / 0 / 4 | 0 / 1 / 43 | 3 / 13 / 23 | 0 / 1 | 26 / 10 / 4 | 43 / 13 / 50 | 27 / 13 / 1 |
 | noise @ 0.9 | 5.89 | 115 / 261 | 3 / 0 / 44 | 0 / 1 / 31 | 43 / 36 / 34 | 2 / 0 / 8 | 1 / 0 | 1 / 0 | 19 / 2 / 58 | 9 / 15 / 47 | 31 / 7 / 0 | 6 / 54 / 38 |
-| noise @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.9 [music0.25] | 5.89 | 92 / 72 / 349 | 17 / 6 / 227 | 2 / 0 | 18 / 35 / 29 | 4 / 0 / 2 | 0 / 1 / 43 | 0 / 9 / 17 | 0 | 17 / 4 / 0 | 13 / 6 / 31 | 21 / 11 / 0 |
 | noise @ 0.95 | 5.89 | 60 / 72 / 90 | 1 / 0 / 8 | 0 / 6 | 31 / 25 / 20 | 0 / 3 | 0 | 0 | 9 / 1 / 10 | 2 / 8 / 20 | 16 / 3 / 0 | 1 / 35 / 23 |
-| noise @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.95 [music0.25] | 5.89 | 35 / 46 / 209 | 4 / 1 / 133 | 0 | 11 / 28 / 18 | 0 | 0 / 38 | 0 / 5 / 9 | 0 | 5 / 2 / 0 | 3 / 11 | 12 / 7 / 0 |
 | noise @ 0.99 | 5.89 | 19 / 14 | 1 / 0 | 0 | 13 / 8 / 6 | 0 | 0 | 0 | 2 / 0 / 1 | 0 / 2 / 1 | 3 / 0 | 0 / 1 / 6 |
-| noise @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise @ 0.99 [music0.25] | 5.89 | 4 / 7 / 28 | 0 / 2 | 0 | 3 / 7 / 4 | 0 | 0 / 18 | 0 / 4 | 0 | 0 | 0 | 1 / 0 |
 <!-- sentinel:report false_activation_labels end -->
 
 Where each subset's rows came from:
@@ -557,17 +557,17 @@ Where each subset's rows came from:
 | Subset | Corpus | Version | Files | Audio (h) | Scored audio (h) | Configured threshold | Archive MD5 (publisher) | Archive SHA-256 (local) | Runtime | Runtime version | Threads | Commit | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | speech | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-speech_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| speech [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| speech [music0.25] | MUSAN | openslr-17 | 426 | 60.45 | 60.29 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-speech-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-speech-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-speech-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | music | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-music_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| music [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music [music0.25] | MUSAN | openslr-17 | 660 | 42.61 | 42.37 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-music-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-music-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-music-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | music-vocals | MUSAN | openslr-17 | 226 | 14.15 | 14.07 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-music-vocals_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| music-vocals [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-vocals [music0.25] | MUSAN | openslr-17 | 226 | 14.15 | 14.07 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-music-vocals-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-music-vocals-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-music-vocals-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | music-instrumental | MUSAN | openslr-17 | 419 | 27.56 | 27.40 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-music-instrumental_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-music-instrumental_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-music-instrumental_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| music-instrumental [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-instrumental [music0.25] | MUSAN | openslr-17 | 419 | 27.56 | 27.40 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-music-instrumental-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-music-instrumental-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-music-instrumental-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | music-unannotated | MUSAN | openslr-17 | 15 | 0.90 | 0.90 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| music-unannotated [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| music-unannotated [music0.25] | MUSAN | openslr-17 | 15 | 0.90 | 0.90 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-music-unannotated-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-music-unannotated-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-music-unannotated-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
-| noise [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| noise [music0.25] | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 2abc2dd | false-activation-musan-noise-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / false-activation-musan-noise-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / false-activation-musan-noise-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 <!-- sentinel:report false_activation_source end -->
 
 ### Music as `_unknown_`: pass/fail, fixed before retraining
@@ -607,21 +607,21 @@ hit rate (from `sentinel detection`), per seed, baseline first. Rows tagged
 | Threshold | Held-out scored (h) | Held-out rate (per scored h) | Held-out seeds | Clips | Hit rate | Detection seeds |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0.5 | 12.34 | 712.69 / 572.97 / 773.79 | 0 / 1 / 2 | 4074 | 0.8949 / 0.9013 / 0.9055 | 0 / 1 / 2 |
-| 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.5 [music0.25] | 12.34 | 23.66 / 28.45 / 20.83 | 0 / 1 / 2 | 4074 | 0.8866 / 0.8952 / 0.9030 | 0 / 1 / 2 |
 | 0.6 | 12.34 | 402.94 / 303.75 / 436.17 | 0 / 1 / 2 | 4074 | 0.8567 / 0.8613 / 0.8677 | 0 / 1 / 2 |
-| 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.6 [music0.25] | 12.34 | 10.70 / 13.45 / 10.13 | 0 / 1 / 2 | 4074 | 0.8402 / 0.8586 / 0.8589 | 0 / 1 / 2 |
 | 0.7 | 12.34 | 202.36 / 150.50 / 223.92 | 0 / 1 / 2 | 4074 | 0.7987 / 0.8063 / 0.7995 | 0 / 1 / 2 |
-| 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.7 [music0.25] | 12.34 | 3.97 / 5.75 / 5.19 | 0 / 1 / 2 | 4074 | 0.7737 / 0.7906 / 0.7977 | 0 / 1 / 2 |
 | 0.8 | 12.34 | 85.01 / 61.84 / 98.47 | 0 / 1 / 2 | 4074 | 0.6993 / 0.7062 / 0.6929 | 0 / 1 / 2 |
-| 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.8 [music0.25] | 12.34 | 1.54 / 2.19 | 0 / 1 / 2 | 4074 | 0.6622 / 0.6794 / 0.6917 | 0 / 1 / 2 |
 | 0.85 | 12.34 | 45.95 / 36.14 / 57.30 | 0 / 1 / 2 | 4074 | 0.6210 / 0.6289 / 0.6021 | 0 / 1 / 2 |
-| 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.85 [music0.25] | 12.34 | 0.65 / 0.97 / 1.22 | 0 / 1 / 2 | 4074 | 0.5812 / 0.5928 / 0.6220 | 0 / 1 / 2 |
 | 0.9 | 12.34 | 22.37 / 16.78 / 28.53 | 0 / 1 / 2 | 4074 | 0.5037 / 0.5012 / 0.4742 | 0 / 1 / 2 |
-| 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.9 [music0.25] | 12.34 | 0.16 / 0.32 / 0.24 | 0 / 1 / 2 | 4074 | 0.4526 / 0.4737 / 0.4998 | 0 / 1 / 2 |
 | 0.95 | 12.34 | 6.00 / 6.08 / 9.89 | 0 / 1 / 2 | 4074 | 0.3095 / 0.2938 / 0.2680 | 0 / 1 / 2 |
-| 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.95 [music0.25] | 12.34 | 0.08 | 0 / 1 / 2 | 4074 | 0.2631 / 0.2590 / 0.3088 | 0 / 1 / 2 |
 | 0.99 | 12.34 | 0.08 / 0.32 / 0.97 | 0 / 1 / 2 | 4074 | 0.0358 / 0.0209 / 0.0238 | 0 / 1 / 2 |
-| 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| 0.99 [music0.25] | 12.34 | 0.00 / 0.08 | 0 / 1 / 2 | 4074 | 0.0336 / 0.0216 / 0.0380 | 0 / 1 / 2 |
 <!-- sentinel:report tradeoff end -->
 
 ## Install
