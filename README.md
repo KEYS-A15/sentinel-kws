@@ -687,6 +687,42 @@ figure at 0.85, from the tables above. The variant passes only if all three hold
 Accuracy does not depend on the threshold and was already read above, so it is not
 restated here.
 
+Validation-split detection is the rule's only input. Each row gives the per-seed hits
+and hit rates and the 3-seed mean the rule compares:
+
+<!-- sentinel:report detection_val begin -->
+| Split @ threshold | Clips | Hits | Hit rate | Mean hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| val @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report detection_val end -->
+
+The rule's outcome, then each model's numbers at its threshold. The criteria are read
+from the `[music0.25]` row; the baseline row is at 0.85, where the bars come from:
+
+<!-- sentinel:report threshold_selection begin -->
+The [music0.25] threshold is PENDING: no committed selection record.
+
+| Model @ threshold | Held-out scored (h) | Held-out rate (per scored h) | Test hit rate | Speech scored (h) | Speech rate (per scored h) | Noise scored (h) | Noise rate (per scored h) | Seeds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| baseline | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report threshold_selection end -->
+
 ## Install
 
 ```bash
@@ -727,6 +763,10 @@ uv run sentinel false-activation --checkpoint checkpoints/best_seed0.pt --runtim
 uv run sentinel data music-bank     # decode the music split's train tracks into data/cache/music
 uv run sentinel train --config configs/music-unknown.yaml --seed 0
                                     # the music variant; writes checkpoints/best_seed0-music0.25.pt
+uv run sentinel detection --split val --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # validation-split detection, filed as detection-val
+uv run sentinel select-threshold --config configs/music-unknown.yaml
+                                    # apply the committed threshold rule to the six detection-val records
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

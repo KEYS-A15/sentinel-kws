@@ -68,6 +68,7 @@ from typing import Any
 
 import numpy as np
 
+from sentinel_kws import selection
 from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, TARGET_WORDS
 
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
@@ -828,6 +829,55 @@ KIND_DETECTION = RecordKind(
     check=_check_detection,
 )
 
+def _check_threshold_selection(metrics: Mapping[str, Any]) -> None:
+    """Refuse a selection that its own stored counts do not produce."""
+    clips = metrics["clips"]
+    seeds = metrics["seeds"]
+    if not _is_count(clips) or clips < 1:
+        raise ValueError(f"clips must be a positive count, got {clips!r}")
+    if len(metrics["source_records"]) != 2 * len(seeds):
+        raise ValueError("source_records must name one record per model per seed")
+    for key in ("baseline_hits_by_threshold", "variant_hits_by_threshold"):
+        for label, hits in metrics[key].items():
+            if len(hits) != len(seeds) or any(not _is_count(h) or h > clips for h in hits):
+                raise ValueError(f"{key} at {label} must be one count per seed, each <= clips")
+    selected = selection.select(
+        metrics["baseline_hits_by_threshold"],
+        metrics["variant_hits_by_threshold"],
+        metrics["reference_threshold"],
+    )
+    if selected != metrics["selected_threshold"]:
+        raise ValueError(
+            f"the stored counts select {selected}, the record says "
+            f"{metrics['selected_threshold']}"
+        )
+
+
+KIND_THRESHOLD_SELECTION = RecordKind(
+    name="threshold-selection",
+    # Derived, not measured: `sentinel select-threshold` applies `selection.RULE` to
+    # six validation detection records and stores the hit counts it compared, so the
+    # check above can re-apply the rule. `selected_threshold` is None when no
+    # threshold qualifies, which fails the variant.
+    metrics=frozenset(
+        {
+            "rule",
+            "split",
+            "seeds",
+            "clips",
+            "reference_threshold",
+            "selected_threshold",
+            "source_records",
+        }
+    ),
+    variable_metrics=frozenset({"baseline_hits_by_threshold", "variant_hits_by_threshold"}),
+    variable_key_check=_threshold_condition,
+    condition_groups=(
+        frozenset({"baseline_hits_by_threshold", "variant_hits_by_threshold"}),
+    ),
+    check=_check_threshold_selection,
+)
+
 #: Where a record's detail file lives, relative to the record's own directory, so a
 #: record and its detail move to `superseded/` together and still resolve.
 DETAIL_DIR = "detail"
@@ -878,6 +928,7 @@ KINDS: dict[str, RecordKind] = {
         KIND_FALSE_ACTIVATION_BREAKDOWN,
         KIND_FALSE_ACTIVATION_DERIVED,
         KIND_DETECTION,
+        KIND_THRESHOLD_SELECTION,
     )
 }
 

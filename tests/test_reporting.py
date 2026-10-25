@@ -603,6 +603,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "false_activation_source",
         "false_activation_heldout",
         "detection",
+        "detection_val",
+        "threshold_selection",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",

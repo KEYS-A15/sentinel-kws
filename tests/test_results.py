@@ -110,6 +110,17 @@ KIND_METRICS: dict[str, dict] = {
             for t, n in (("0.5", 2), ("0.85", 1))
         },
     },
+    "threshold-selection": {
+        "rule": "invented",
+        "split": "val",
+        "seeds": [0, 1, 2],
+        "clips": 3,
+        "reference_threshold": "0.85",
+        "selected_threshold": "0.5",
+        "baseline_hits_by_threshold": {"0.5": [3, 3, 3], "0.85": [2, 2, 2]},
+        "variant_hits_by_threshold": {"0.5": [2, 2, 2], "0.85": [1, 1, 1]},
+        "source_records": ["a.json", "b.json", "c.json", "d.json", "e.json", "f.json"],
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -128,6 +139,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "false-activation-breakdown": _TORCH_ONLY,
     "false-activation-derived": _TORCH_ONLY,
     "detection": _WITH_BACKEND,
+    "threshold-selection": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation", "detection")

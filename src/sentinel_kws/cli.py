@@ -901,7 +901,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
 
 
 def _cmd_detection(args: argparse.Namespace) -> int:
-    """Score every test-split command clip in one stream, at every threshold.
+    """Score every command clip of `--split` in one stream, at every threshold.
 
     One inference pass over the stream (`replay.window_posteriors`), the trigger
     replayed per threshold of `eval.threshold_sweep`, every firing attributed to the
@@ -979,7 +979,7 @@ def _cmd_detection(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_DETECTION.name,
-        task=reporting.TASK_DETECTION + variant,
+        task=reporting.detection_task(args.split) + variant,
         provenance=results.build_provenance(
             config=to_mapping(config),
             # The plan names every clip, gap recording, offset and gain: the stream
@@ -1003,6 +1003,75 @@ def _cmd_detection(args: argparse.Namespace) -> int:
     print(
         f"at {configured}: {metrics['hits_by_threshold'][configured]} of "
         f"{metrics['clips']} clips hit, {len(times)} windows in {duration:.1f} s"
+    )
+    return 0
+
+
+# --- sentinel select-threshold --------------------------------------------------
+
+
+def _cmd_select_threshold(args: argparse.Namespace) -> int:
+    """Apply `selection.RULE` to the committed validation detection records.
+
+    Arithmetic on committed records, like `heldout`. Reads the baseline's and
+    `--config`'s variant's `detection-val` records, seeds 0-2, and writes one record
+    naming the rule, the six records it read, the counts it compared and the
+    threshold it chose -- or that none qualifies.
+    """
+    from sentinel_kws import selection
+
+    config = load_config(args.config)
+    variant = variant_suffix(to_mapping(config))
+    if not variant:
+        print(
+            f"error: {config.source} is the baseline; pass the variant's config, whose "
+            "threshold the rule selects",
+            file=sys.stderr,
+        )
+        return 2
+    clock = time.perf_counter()
+    records = results.load_records(args.results_dir)
+    task = reporting.detection_task(selection.SPLIT)
+    try:
+        metrics = selection.gather(records, task, variant)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    expected = results.hash_mapping(to_mapping(config))
+    if stray := [
+        r.filename
+        for r in records
+        if r.filename in metrics["source_records"]
+        and r.task.endswith(variant)
+        and r.provenance.config_hash != expected
+    ]:
+        print(f"error: {stray} ran under another config than {config.source}", file=sys.stderr)
+        return 1
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_THRESHOLD_SELECTION.name,
+        task=reporting.TASK_THRESHOLD_SELECTION + variant,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=results.hash_mapping(
+                {
+                    name: results.normalised_digest(Path(args.results_dir) / name)
+                    for name in metrics["source_records"]
+                }
+            ),
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes,
+    )
+    _write(record, args)
+    selected = metrics["selected_threshold"]
+    print(
+        f"baseline keeps {metrics['reference_threshold']}; {variant[1:]} "
+        + (f"takes {selected}" if selected else "has no qualifying threshold and fails")
     )
     return 0
 
@@ -1691,8 +1760,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     detection_cmd = subparsers.add_parser(
         "detection",
-        help="score every test-split command clip in one continuous stream at every "
-        "threshold in eval.threshold_sweep, and record the hits",
+        help="score every command clip of a split (test, or val for threshold "
+        "selection) in one continuous stream at every threshold in "
+        "eval.threshold_sweep, and record the hits",
     )
     _add_common(detection_cmd)
     detection_cmd.add_argument(
@@ -1783,6 +1853,21 @@ def build_parser() -> argparse.ArgumentParser:
     heldout.add_argument("--overwrite", action="store_true", help="replace a same-day record")
     heldout.add_argument("--notes", default="", help="free text stored in the record")
     heldout.set_defaults(handler=_cmd_heldout)
+
+    select = subparsers.add_parser(
+        "select-threshold",
+        help="choose the variant's one threshold from the committed validation "
+        "detection records, by the rule committed before they ran, and record it",
+    )
+    select.add_argument(
+        "--config", type=Path, required=True, help="the variant's config"
+    )
+    select.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    select.add_argument("--overwrite", action="store_true", help="replace a same-day record")
+    select.add_argument("--notes", default="", help="free text stored in the record")
+    select.set_defaults(handler=_cmd_select_threshold)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"
