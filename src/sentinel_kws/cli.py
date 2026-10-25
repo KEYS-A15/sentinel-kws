@@ -798,6 +798,111 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- sentinel detection ---------------------------------------------------------
+
+
+def _cmd_detection(args: argparse.Namespace) -> int:
+    """Score every test-split command clip in one stream, at every threshold.
+
+    One inference pass over the stream (`replay.window_posteriors`), the trigger
+    replayed per threshold of `eval.threshold_sweep`, every firing attributed to the
+    clip whose tolerance it falls in (`detection.score`). The runtime, the stream
+    settings and the sweep are chosen as `false-activation` chooses them, so the two
+    halves of a threshold's trade-off are measured by the same machinery.
+    """
+    from sentinel_kws import detection, export
+    from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+    from sentinel_kws.replay import (
+        activations_by_threshold,
+        stream_config_from,
+        window_posteriors,
+    )
+    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
+
+    if args.runtime == "onnxruntime" and args.onnx is None:
+        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+        return 2
+    config = load_config(args.config)
+    checkpoint = load_checkpoint(args.checkpoint)
+    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
+    if drifted and not args.allow_config_drift:
+        print(
+            f"error: {args.checkpoint} was trained under a different {drifted} section "
+            f"than {config.source}; pass --allow-config-drift if you know why",
+            file=sys.stderr,
+        )
+        return 2
+
+    if args.runtime == "pytorch":
+        import torch
+
+        torch.set_num_threads(args.threads)
+        runtime: Any = export.PyTorchRuntime(checkpoint.model)
+        backend, backend_package = "pytorch-cpu", "torch"
+    else:
+        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+
+    splits = _splits_for(config)
+    cache = WaveformCache.open(
+        args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
+    )
+    backgrounds = BackgroundBank.open(cache.directory, splits, args.split)
+    stream = stream_config_from(config)
+    thresholds = [float(t) for t in config.eval.threshold_sweep]
+
+    clock = time.perf_counter()
+    plan = detection.build_plan(
+        splits,
+        backgrounds,
+        stream,
+        config.data.clip_samples,
+        split=args.split,
+        eval_seed=config.data.seed,
+    )
+    waveform = detection.render(plan, cache, backgrounds)
+    print(
+        f"{len(plan.clip_keys)} clips, {waveform.size / config.data.sample_rate:.0f} s "
+        "of stream",
+        flush=True,
+    )
+    times, posteriors = window_posteriors(
+        waveform, config.data.sample_rate, config.features, stream, runtime
+    )
+    swept = activations_by_threshold(times, posteriors, stream, thresholds)
+    metrics = detection.score(plan, times, swept, stream)
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_DETECTION.name,
+        task=reporting.TASK_DETECTION,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            # The plan names every clip, gap recording, offset and gain: the stream
+            # is a pure function of it, so its hash is the input's identity.
+            input_hash=results.hash_mapping(
+                {"manifest_hash": manifest_hash(splits), "plan": plan.to_dict()}
+            ),
+            device=results.DeviceInfo(
+                description=results.describe_cpu(), backend=backend, threads=args.threads
+            ),
+            seeds=(checkpoint.seed,),
+            backend_package=backend_package,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes or f"checkpoint {args.checkpoint}",
+    )
+    _write(record, args)
+    configured = results.threshold_label(stream.threshold)
+    print(
+        f"at {configured}: {metrics['hits_by_threshold'][configured]} of "
+        f"{metrics['clips']} clips hit, {len(times)} windows in {duration:.1f} s"
+    )
+    return 0
+
+
 # --- sentinel reproduce ---------------------------------------------------------
 
 
@@ -1455,6 +1560,46 @@ def build_parser() -> argparse.ArgumentParser:
         "--notes", default="", help="free text stored in every record"
     )
     false_activation.set_defaults(handler=_cmd_false_activation)
+
+    detection_cmd = subparsers.add_parser(
+        "detection",
+        help="score every test-split command clip in one continuous stream at every "
+        "threshold in eval.threshold_sweep, and record the hits",
+    )
+    _add_common(detection_cmd)
+    detection_cmd.add_argument(
+        "--checkpoint", type=Path, required=True, help="the .pt whose model is measured"
+    )
+    detection_cmd.add_argument(
+        "--split", default="test", choices=("val", "test"), help="split to score"
+    )
+    detection_cmd.add_argument(
+        "--runtime", choices=("pytorch", "onnxruntime"), default="pytorch"
+    )
+    detection_cmd.add_argument(
+        "--onnx", type=Path, default=None, help="the .onnx export; required with "
+        "--runtime onnxruntime"
+    )
+    detection_cmd.add_argument(
+        "--threads",
+        type=int,
+        required=True,
+        help="thread count to run with; recorded, so named rather than auto-detected",
+    )
+    detection_cmd.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="run even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    detection_cmd.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    detection_cmd.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    detection_cmd.add_argument("--notes", default="", help="free text stored in the record")
+    detection_cmd.set_defaults(handler=_cmd_detection)
 
     reproduce = subparsers.add_parser(
         "reproduce",

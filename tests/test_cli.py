@@ -932,3 +932,44 @@ def test_musan_split_never_silently_replaces_a_different_manifest(split_run, cap
         ["data", "musan-split", "--archive", str(archive), "--output", str(manifest_path)]
     ) == 1
     assert "pass --replace" in capsys.readouterr().err
+
+
+# --- sentinel detection -------------------------------------------------------
+
+
+def test_detection_writes_one_record_that_partitions_the_test_clips(
+    trained, smoke_config_path, smoke_config, smoke_cache_dir, built_splits, tmp_path
+):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "detection-results"
+    code = cli.main(
+        [
+            "detection",
+            "--checkpoint", str(checkpoint),
+            "--config", str(smoke_config_path),
+            "--cache-dir", str(smoke_cache_dir),
+            "--runtime", "pytorch",
+            "--threads", "1",
+            "--results-dir", str(results_dir),
+        ]
+    )
+    assert code == 0
+    (record,) = results.load_records(results_dir)
+    assert record.kind == results.KIND_DETECTION.name
+    assert record.task == reporting.TASK_DETECTION
+    assert record.provenance.device.threads == 1
+    metrics = record.metrics
+    assert metrics["clips"] == len(built_splits.targets("test"))
+    expected = {results.threshold_label(t) for t in smoke_config.eval.threshold_sweep}
+    assert set(metrics["hits_by_threshold"]) == expected
+    for t in expected:
+        assert (
+            metrics["hits_by_threshold"][t]
+            + metrics["substitutions_by_threshold"][t]
+            + metrics["misses_by_threshold"][t]
+            == metrics["clips"]
+        )
+    assert "PENDING" not in reporting.readme_tables(
+        [record], [None], smoke_config.eval.threshold_sweep
+    )["detection"].splitlines()[2]

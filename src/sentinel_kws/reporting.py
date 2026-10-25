@@ -278,6 +278,22 @@ def _genre_rate(record: ResultRecord, genre: str) -> float | str:
     )
 
 
+def _hits(record: ResultRecord, threshold: str) -> int | None:
+    hits = record.metrics.get("hits_by_threshold", {}).get(threshold)
+    return None if hits is None else int(hits)
+
+
+def _hit_rate(record: ResultRecord, threshold: str) -> float | None:
+    hits = _hits(record, threshold)
+    return None if hits is None else hits / int(record.metrics["clips"])
+
+
+def _hit_interval(record: ResultRecord, threshold: str) -> tuple[float, float] | None:
+    """Wilson interval on one record's hit rate: the clips are the trials."""
+    hits = _hits(record, threshold)
+    return None if hits is None else binomial_interval(hits, int(record.metrics["clips"]))
+
+
 _DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
@@ -296,6 +312,9 @@ _DERIVED: dict[str, Callable[..., Any]] = {
     "#genre_hours": _genre_hours,
     "#genre_count": _genre_count,
     "#genre_rate": _genre_rate,
+    "#hit_rate": _hit_rate,
+    "#hit_interval": _hit_interval,
+    "#gap_scored_hours": lambda r: float(r.metrics["gap_scored_seconds"]) / 3600.0,
 }
 
 
@@ -808,6 +827,48 @@ def heldout_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
 HELDOUT_COLUMNS: tuple[Column, ...] = _heldout_columns("1")
 
 
+TASK_DETECTION = "detection"
+
+
+def _detection_columns(label: str) -> tuple[Column, ...]:
+    return (
+        Column(header="Clips", key="clips"),
+        Column(header="Hits", key=f"hits_by_threshold.{label}"),
+        Column(header="Hit rate", key=f"#hit_rate.{label}", precision=4),
+        Column(
+            header="95% interval",
+            key=f"#hit_interval.{label}",
+            precision=4,
+            aggregate="interval",
+        ),
+        Column(header="Substitutions", key=f"substitutions_by_threshold.{label}"),
+        Column(header="Misses", key=f"misses_by_threshold.{label}"),
+        Column(header="Gap firings", key=f"gap_fires_by_threshold.{label}"),
+        Column(header="Gap scored (h)", key="#gap_scored_hours", precision=2),
+        Column(header="Seed", key="@seed"),
+    )
+
+
+def detection_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
+    """One row per threshold of the sweep, the false-activation table's other half.
+
+    Each seed's interval is its own Wilson interval over the clips, shown side by
+    side: the clips are one fixed set, so the spread between seeds is the model's,
+    and pooling the seeds into one binomial would hide it.
+    """
+    return tuple(
+        Row(
+            label=f"test @ {threshold_label(t)}",
+            task=TASK_DETECTION,
+            columns=_detection_columns(threshold_label(t)),
+        )
+        for t in thresholds
+    )
+
+
+DETECTION_COLUMNS: tuple[Column, ...] = _detection_columns("1")
+
+
 #: The word and subsets `sentinel breakdown` has been run for. A subset listed here
 #: renders PENDING until its breakdown record exists.
 BREAKDOWN_WORD = "on"
@@ -1096,6 +1157,12 @@ def readme_tables(
             FALSE_ACTIVATION_SOURCE_ROWS,
             materialised,
             label_header="Subset",
+        ),
+        "detection": markdown_table(
+            DETECTION_COLUMNS,
+            detection_rows(threshold_sweep),
+            materialised,
+            label_header="Split @ threshold",
         ),
         "false_activation_heldout": markdown_table(
             HELDOUT_COLUMNS,

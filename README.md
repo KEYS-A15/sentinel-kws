@@ -284,12 +284,38 @@ The three music groups were first measured on 2026-10-10 and match that pass, tw
 runs on two dates. The earlier records are in `results/superseded/`, kept as the
 other side of that comparison and cited for nothing else.
 
-**What a threshold costs is not in this table yet.** A threshold of 1.0 almost never
-fires and would look perfect here. The other half is the detection rate on command
-audio at each threshold, which needs its own record and its own run: a lone
-one-second clip never fills the five-window smoothing buffer, so isolated test clips
-would report no detections at any threshold. Until that lands, a low rate at a high
-threshold says nothing about whether the trigger still fires on commands.
+**What a threshold costs is in the detection table, not this one.** A threshold of
+1.0 almost never fires and would look perfect here. The other half is how often the
+trigger fires on a command at each threshold. A lone one-second clip never fills the
+five-window smoothing buffer, so isolated test clips would score no detections at
+any threshold. `sentinel detection` therefore lays every test-split command clip
+end to end in one stream instead. Between clips go gaps of the test split's own
+background noise, at the level `_silence_` is trained at. The stream runs through
+the same windowing and trigger as the MUSAN runs.
+
+Two lengths come from the stream settings, not from a typed constant. A detection
+belongs to a clip if it falls within *clip + window + (smoothing − 1) × hop* of the
+clip's start, 2.4 s at the shipped settings: past that point the clip can no longer
+reach the trigger. Each gap is that influence plus the cooldown, also 2.4 s, so one
+clip's cooldown ends exactly when the next clip starts and cannot mask it. A clip
+scores a hit if its own word fires within that window. It scores a substitution if
+only another command fires, and a miss if nothing does. The cooldown ignores which
+word fired, so a wrong word can suppress the right one, and that counts as the
+daemon would count it. Gap firings are a rate on low-level test noise, not a
+false-activation figure.
+
+<!-- sentinel:report detection begin -->
+| Split @ threshold | Clips | Hits | Hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| test @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report detection end -->
 
 <!-- sentinel:report false_activation begin -->
 | Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |

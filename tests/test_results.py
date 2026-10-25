@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from sentinel_kws import results
+from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.results import (
     KINDS,
     DeviceInfo,
@@ -90,6 +91,25 @@ KIND_METRICS: dict[str, dict] = {
         "split_sha256": "d" * 64,
         "audio_tracks": ["t1", "t2", "t3"],
     },
+    "detection": {
+        "split": "test",
+        "clips": 3,
+        "clips_by_word": {w: (3 if w == "yes" else 0) for w in TARGET_WORDS},
+        "audio_seconds": 12.6,
+        "tolerance_seconds": 2.4,
+        "gap_seconds": 2.4,
+        "gap_scored_seconds": 3.0,
+        "threshold": 0.85,
+        "hits_by_threshold": {"0.5": 2, "0.85": 1},
+        "substitutions_by_threshold": {"0.5": 1, "0.85": 0},
+        "misses_by_threshold": {"0.5": 0, "0.85": 2},
+        "fires_in_tolerance_by_threshold": {"0.5": 3, "0.85": 1},
+        "gap_fires_by_threshold": {"0.5": 1, "0.85": 0},
+        "hits_by_word_by_threshold": {
+            t: {w: (n if w == "yes" else 0) for w in TARGET_WORDS}
+            for t, n in (("0.5", 2), ("0.85", 1))
+        },
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -107,9 +127,10 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "reproduction": _TORCH_ONLY,
     "false-activation-breakdown": _TORCH_ONLY,
     "false-activation-derived": _TORCH_ONLY,
+    "detection": _WITH_BACKEND,
 }
 
-_TIMED_KINDS = ("latency", "false-activation")
+_TIMED_KINDS = ("latency", "false-activation", "detection")
 
 
 def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:
