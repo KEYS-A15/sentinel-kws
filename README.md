@@ -307,14 +307,14 @@ false-activation figure.
 <!-- sentinel:report detection begin -->
 | Split @ threshold | Clips | Hits | Hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| test @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| test @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| test @ 0.5 | 4074 | 3646 / 3672 / 3689 | 0.8949 / 0.9013 / 0.9055 | [0.8852, 0.9040] / [0.8918, 0.9101] / [0.8961, 0.9141] | 63 / 59 / 45 | 365 / 343 / 340 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.6 | 4074 | 3490 / 3509 / 3535 | 0.8567 / 0.8613 / 0.8677 | [0.8456, 0.8671] / [0.8504, 0.8716] / [0.8569, 0.8778] | 36 / 30 / 25 | 548 / 535 / 514 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.7 | 4074 | 3254 / 3285 / 3257 | 0.7987 / 0.8063 / 0.7995 | [0.7861, 0.8108] / [0.7939, 0.8182] / [0.7869, 0.8115] | 21 / 18 / 11 | 799 / 771 / 806 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.8 | 4074 | 2849 / 2877 / 2823 | 0.6993 / 0.7062 / 0.6929 | [0.6850, 0.7132] / [0.6920, 0.7200] / [0.6786, 0.7069] | 9 / 5 / 3 | 1216 / 1192 / 1248 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.85 | 4074 | 2530 / 2562 / 2453 | 0.6210 / 0.6289 / 0.6021 | [0.6060, 0.6358] / [0.6139, 0.6436] / [0.5870, 0.6170] | 4 / 3 / 2 | 1540 / 1509 / 1619 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.9 | 4074 | 2052 / 2042 / 1932 | 0.5037 / 0.5012 / 0.4742 | [0.4883, 0.5190] / [0.4859, 0.5166] / [0.4589, 0.4896] | 2 / 0 / 1 | 2020 / 2032 / 2141 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.95 | 4074 | 1261 / 1197 / 1092 | 0.3095 / 0.2938 / 0.2680 | [0.2955, 0.3239] / [0.2800, 0.3080] / [0.2547, 0.2819] | 0 | 2813 / 2877 / 2982 | 0 | 1.13 | 0 / 1 / 2 |
+| test @ 0.99 | 4074 | 146 / 85 / 97 | 0.0358 / 0.0209 / 0.0238 | [0.0306, 0.0420] / [0.0169, 0.0257] / [0.0196, 0.0290] | 0 | 3928 / 3989 / 3977 | 0 | 1.13 | 0 / 1 / 2 |
 <!-- sentinel:report detection end -->
 
 <!-- sentinel:report false_activation begin -->
