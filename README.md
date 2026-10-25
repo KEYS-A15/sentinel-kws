@@ -37,7 +37,7 @@ its measurement duration and a confidence interval.
 | Streaming daemon | Not started |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
 | Detection rate on command audio, per threshold | Implemented, tested, measured |
-| MUSAN music as `_unknown_` (artist split, retrain) | Measured: fails 2 of 4 pre-registered criteria |
+| MUSAN music as `_unknown_` (artist split, retrain) | Measured: fails 2 of 4 pre-registered criteria. Threshold follow-up: rule and criteria committed, not measured |
 
 ## Results
 
@@ -650,6 +650,42 @@ Training on music shifted the posteriors, so one fixed threshold puts the two mo
 at different operating points. But 0.5 was read off these rows: test-split detection
 and held-out music. Choosing it from them would be choosing an operating point on the
 evaluation set, so no operating point is claimed here, and the verdict above stands.
+
+### Follow-up: one threshold per model, chosen on validation
+
+The rule and criteria below were committed before any validation run.
+
+**This is not a blind test.** The test-split detection rows and the held-out music,
+speech and noise rows were published at all eight thresholds before this rule was
+written. What it adds is a rule fixed in advance and applied mechanically to data
+none of those rows use: validation-split detection.
+
+**The rule.**
+
+- For each model, take the 3-seed mean validation hit rate at each of the eight
+  thresholds in `eval.threshold_sweep`, from `sentinel detection --split val`. The
+  grid is those eight and no others.
+- The baseline's operating point stays 0.85.
+- The variant's is the highest threshold whose 3-seed mean validation hit rate is at
+  least the baseline's 3-seed mean validation hit rate at 0.85.
+- One threshold per model, not per seed: a deployed model gets one threshold.
+- If no threshold qualifies, the rule says so and the variant fails.
+
+`sentinel select-threshold` applies the rule and writes a record. The record names
+the rule and the validation records it read.
+
+**The criteria,** applied at the variant's selected threshold. Each bar is a baseline
+figure at 0.85, from the tables above. The variant passes only if all three hold:
+
+1. Every variant seed's held-out music rate is below the best baseline seed's,
+   36.14 per scored hour.
+2. Every variant seed's test hit rate is at or above the worst baseline seed's,
+   0.6021.
+3. Every variant seed's speech and noise rates are at or below the worst baseline
+   seed's: 40.90 per scored hour on speech and 67.23 on noise.
+
+Accuracy does not depend on the threshold and was already read above, so it is not
+restated here.
 
 ## Install
 
