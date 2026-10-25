@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from sentinel_kws import results
 from sentinel_kws.config import (
     AugmentConfig,
     DataConfig,
@@ -152,21 +153,43 @@ def test_augment_config_validates():
         AugmentConfig(100, 0.8, [0, 20], 1.0)
 
 
-def test_the_variant_config_is_the_base_config_with_one_key_changed():
+def test_the_variant_config_is_the_base_config_with_one_key_added():
     base = to_mapping(load_config())
     variant = to_mapping(load_config(intervention_config_path()))
+    assert "music_unknown_share" not in base["augment"]
     assert variant["augment"].pop("music_unknown_share") == 0.25
-    assert base["augment"].pop("music_unknown_share") == 0.0
     assert variant == base
 
 
-def test_the_variant_suffix_is_empty_for_the_baseline_and_every_older_config():
+def test_the_variant_suffix_is_empty_for_the_baseline():
+    assert load_config().augment.music_unknown_share is None
     assert variant_suffix(to_mapping(load_config())) == ""
     assert variant_suffix(to_mapping(load_config(intervention_config_path()))) == "-music0.25"
-    older = to_mapping(load_config())
-    del older["augment"]["music_unknown_share"]
-    assert variant_suffix(older) == ""
-    assert from_mapping(older).augment.music_unknown_share is None
+
+
+def test_an_unset_or_zero_share_serializes_as_if_the_key_did_not_exist(tmp_path):
+    raw = yaml.safe_load(default_config_path().read_text(encoding="utf-8"))
+    raw["augment"]["music_unknown_share"] = 0.0
+    zero = tmp_path / "zero.yaml"
+    zero.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert to_mapping(load_config(zero)) == to_mapping(load_config())
+
+
+def test_the_baseline_config_still_hashes_as_its_committed_records():
+    """A config change that would orphan the baseline's records fails here, not when
+    `sentinel reproduce` or a comparison refuses them later. The records pinned are
+    the measurement passes run under `--config configs/base.yaml`; accuracy and
+    export records carry the config of an older checkpoint instead."""
+    path = default_config_path()
+    measured = [
+        r
+        for r in results.load_records(path.parents[1] / "results")
+        if r.kind in (results.KIND_DETECTION.name, results.KIND_FALSE_ACTIVATION.name)
+        and not variant_suffix(r.provenance.config)
+    ]
+    assert measured
+    expected = results.hash_mapping(to_mapping(load_config(path)))
+    assert {r.provenance.config_hash for r in measured} == {expected}
 
 
 # --- eval.threshold_sweep -----------------------------------------------------

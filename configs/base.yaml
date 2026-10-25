@@ -25,9 +25,6 @@ augment:
   time_shift_ms: 100
   noise_prob: 0.8
   snr_db_range: [0, 20]
-  # Share of _unknown_ drawn from the training side of manifests/musan-music-split.json.
-  # 0 is the baseline; configs/music-unknown.yaml is the one variant.
-  music_unknown_share: 0.0
 
 model:
   # DS-CNN after Zhang et al. (2017), Hello Edge. Kernels and strides are

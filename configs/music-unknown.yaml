@@ -1,4 +1,4 @@
-# The music-as-_unknown_ variant: base.yaml with augment.music_unknown_share set.
+# The music-as-_unknown_ variant: base.yaml plus augment.music_unknown_share.
 # Nothing else may differ (tests/test_config.py); every other edit goes in both.
 #
 # Values here are defaults for machinery, not measured results. Any number that
@@ -27,7 +27,7 @@ augment:
   noise_prob: 0.8
   snr_db_range: [0, 20]
   # Share of _unknown_ drawn from the training side of manifests/musan-music-split.json.
-  # 0 is the baseline; configs/music-unknown.yaml is the one variant.
+  # Absent from base.yaml: absent is the baseline, and is left out of the config hash.
   music_unknown_share: 0.25
 
 model:

@@ -131,8 +131,7 @@ class AugmentConfig:
     noise_prob: float
     snr_db_range: list[float]
     #: Share of `_unknown_` drawn from the training side of the MUSAN music split.
-    #: `None` only in a config rebuilt from a checkpoint trained before the key
-    #: existed, all of which used no music.
+    #: `None` is the baseline: no music. See :data:`_OMITTED_WHEN_UNSET`.
     music_unknown_share: float | None
 
     def __post_init__(self) -> None:
@@ -337,6 +336,20 @@ _ADDED_AFTER_FIRST_CHECKPOINTS: dict[str, frozenset[str]] = {
 }
 
 
+#: Keys a config file may leave out, and that serialization leaves out when unset
+#: (absent, None or zero), by section.
+#:
+#: The exception to "a config file must declare every key", for one reason: a key
+#: that every earlier run lacked, if `base.yaml` declared it or `to_mapping` emitted
+#: its default, would change the baseline's config hash, and every committed
+#: baseline record would stop matching a config that still means exactly what it
+#: meant. Unset is the baseline, so it hashes as the baseline did; only a variant
+#: config that sets the key hashes differently.
+_OMITTED_WHEN_UNSET: dict[str, frozenset[str]] = {
+    "augment": frozenset({"music_unknown_share"}),
+}
+
+
 def variant_suffix(config: Mapping[str, Any]) -> str:
     """The suffix a run's checkpoint and every record task carry, from its config.
 
@@ -397,6 +410,10 @@ def load_config(path: Path | str | None = None) -> Config:
     if unknown:
         raise KeyError(f"config file {config_path} has unknown section(s) {unknown}")
 
+    for name, keys in _OMITTED_WHEN_UNSET.items():
+        if isinstance(raw[name], dict):
+            for key in keys:
+                raw[name].setdefault(key, None)
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()}
     if sections["eval"].threshold_sweep is None:
         raise KeyError(
@@ -443,7 +460,11 @@ def to_mapping(config: Config) -> dict[str, Any]:
     so two runs that used identical settings would look like they did not.
     """
     return {
-        name: {f.name: _plain(getattr(section, f.name)) for f in fields(section)}
+        name: {
+            f.name: _plain(getattr(section, f.name))
+            for f in fields(section)
+            if getattr(section, f.name) or f.name not in _OMITTED_WHEN_UNSET.get(name, ())
+        }
         for name, section in ((n, getattr(config, n)) for n in _SECTIONS)
     }
 
