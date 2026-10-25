@@ -18,6 +18,7 @@ import numpy as np
 import pytest
 
 from sentinel_kws import results
+from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.results import (
     KINDS,
     DeviceInfo,
@@ -32,6 +33,20 @@ TIMESTAMP = "2026-09-12T14:30:00+00:00"
 CONFIG = {"model": {"name": "dscnn", "width": 64}}
 INPUT_HASH = "a" * 64
 
+_FA_METRICS = {
+    "audio_corpus": "MUSAN",
+    "audio_subset": "noise",
+    "audio_version": "openslr-17",
+    "audio_archive_md5": "b" * 32,
+    "audio_archive_sha256": "c" * 64,
+    "audio_files": 3,
+    "audio_seconds": 4000.0,
+    "scored_seconds": 3600.0,
+    "threshold": 0.85,
+    "count_by_threshold": {"0.5": 5, "0.85": 2},
+    "labels_by_threshold": {"0.5": {"on": 4, "go": 1}, "0.85": {"on": 2}},
+}
+
 #: Metric payloads that satisfy each kind exactly. Invented, not measured.
 KIND_METRICS: dict[str, dict] = {
     "accuracy": {"test_accuracy": 0.5, "val_accuracy": 0.5, "parameters": 1234},
@@ -41,19 +56,7 @@ KIND_METRICS: dict[str, dict] = {
         "unknown_clips_by_snr": {"clean": 20, "0": 20},
     },
     "latency": {"p50_ms": 1.0, "p95_ms": 2.0, "p99_ms": 3.0, "windows": 100},
-    "false-activation": {
-        "audio_corpus": "MUSAN",
-        "audio_subset": "noise",
-        "audio_version": "openslr-17",
-        "audio_archive_md5": "b" * 32,
-        "audio_archive_sha256": "c" * 64,
-        "audio_files": 3,
-        "audio_seconds": 4000.0,
-        "scored_seconds": 3600.0,
-        "threshold": 0.85,
-        "count_by_threshold": {"0.5": 5, "0.85": 2},
-        "labels_by_threshold": {"0.5": {"on": 4, "go": 1}, "0.85": {"on": 2}},
-    },
+    "false-activation": _FA_METRICS,
     "export-parity": {"max_abs_diff": 0.001, "windows": 64},
     "reproduction": {
         "reference_source": "accuracy_pytorch-cpu_invented_seed0_20260913.json",
@@ -80,6 +83,33 @@ KIND_METRICS: dict[str, dict] = {
         "top_tracks_by_threshold": {"0.5": [["t1", 3, 1200.0], ["t2", 1, 1200.0]]},
         "genre_count_by_threshold": {"0.5": {"(none)": 4}},
     },
+    "false-activation-derived": {
+        **{k: v for k, v in _FA_METRICS.items() if k != "audio_files"},
+        "audio_subset": "music-heldout",
+        "audio_files": 3,
+        "source_record": "false-activation-musan-music_invented_seed0_20261014.json",
+        "split_sha256": "d" * 64,
+        "audio_tracks": ["t1", "t2", "t3"],
+    },
+    "detection": {
+        "split": "test",
+        "clips": 3,
+        "clips_by_word": {w: (3 if w == "yes" else 0) for w in TARGET_WORDS},
+        "audio_seconds": 12.6,
+        "tolerance_seconds": 2.4,
+        "gap_seconds": 2.4,
+        "gap_scored_seconds": 3.0,
+        "threshold": 0.85,
+        "hits_by_threshold": {"0.5": 2, "0.85": 1},
+        "substitutions_by_threshold": {"0.5": 1, "0.85": 0},
+        "misses_by_threshold": {"0.5": 0, "0.85": 2},
+        "fires_in_tolerance_by_threshold": {"0.5": 3, "0.85": 1},
+        "gap_fires_by_threshold": {"0.5": 1, "0.85": 0},
+        "hits_by_word_by_threshold": {
+            t: {w: (n if w == "yes" else 0) for w in TARGET_WORDS}
+            for t, n in (("0.5", 2), ("0.85", 1))
+        },
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -96,9 +126,11 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "export-parity": _WITH_BACKEND,
     "reproduction": _TORCH_ONLY,
     "false-activation-breakdown": _TORCH_ONLY,
+    "false-activation-derived": _TORCH_ONLY,
+    "detection": _WITH_BACKEND,
 }
 
-_TIMED_KINDS = ("latency", "false-activation")
+_TIMED_KINDS = ("latency", "false-activation", "detection")
 
 
 def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:

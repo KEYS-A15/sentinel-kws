@@ -147,6 +147,30 @@ def _accuracy_at(seed: int, value: float) -> ResultRecord:
     )
 
 
+_MUSIC = {**CONFIG, "augment": {"music_unknown_share": 0.25}}
+
+
+def _music_accuracy(task: str) -> ResultRecord:
+    provenance = _provenance("accuracy", config=_MUSIC, config_hash=hash_mapping(_MUSIC))
+    return _record("accuracy", task=task, provenance=provenance)
+
+
+def test_a_record_filed_under_another_variants_task_is_refused():
+    with pytest.raises(ValueError, match="names variant '-music0.25'"):
+        reporting.check_variants([_music_accuracy("accuracy")])
+    with pytest.raises(ValueError, match="names variant 'baseline'"):
+        reporting.check_variants([_record("accuracy", task="accuracy-music0.25")])
+    reporting.check_variants([_music_accuracy("accuracy-music0.25"), _record("accuracy")])
+
+
+def test_a_variant_renders_on_its_own_row_beside_the_baseline():
+    tables = reporting.readme_tables([_music_accuracy("accuracy-music0.25")], *_sweeps())
+    baseline, variant = tables["accuracy"].splitlines()[2:]
+    assert baseline.startswith("| DS-CNN | PENDING")
+    assert variant.startswith("| DS-CNN [music0.25] |")
+    assert PENDING not in variant.split("|")[3]
+
+
 # --- aggregation at render time -----------------------------------------------
 
 
@@ -558,8 +582,11 @@ def test_readme_tables_render_all_pending_with_no_records():
         "false_activation",
         "false_activation_labels",
         "false_activation_source",
+        "false_activation_heldout",
+        "detection",
         "false_activation_breakdown",
         "false_activation_genre",
+        "tradeoff",
         "export_parity",
         "accuracy_reproduction",
     }

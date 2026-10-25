@@ -13,6 +13,7 @@ setting and report it under the right one.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, TypeVar
@@ -21,6 +22,10 @@ import yaml
 
 #: Repository-relative location of the shipped configuration.
 DEFAULT_CONFIG_NAME = "base.yaml"
+
+#: The music-as-`_unknown_` variant: `base.yaml` with one key changed. Its rows are
+#: rendered beside the baseline's, PENDING until its records exist.
+INTERVENTION_CONFIG_NAME = "music-unknown.yaml"
 
 T = TypeVar("T")
 
@@ -125,6 +130,9 @@ class AugmentConfig:
     time_shift_ms: float
     noise_prob: float
     snr_db_range: list[float]
+    #: Share of `_unknown_` drawn from the training side of the MUSAN music split.
+    #: `None` is the baseline: no music. See :data:`_OMITTED_WHEN_UNSET`.
+    music_unknown_share: float | None
 
     def __post_init__(self) -> None:
         if self.time_shift_ms < 0:
@@ -138,6 +146,9 @@ class AugmentConfig:
                 f"augment.snr_db_range must be [low, high] with low <= high, "
                 f"got {self.snr_db_range}"
             )
+        share = self.music_unknown_share
+        if share is not None and not 0.0 <= share < 1.0:
+            raise ValueError(f"augment.music_unknown_share must be in [0, 1), got {share}")
 
 
 @dataclass(frozen=True)
@@ -315,12 +326,41 @@ class Config:
 #: strictly, so a new key would make every earlier checkpoint unloadable. These keys
 #: may be absent from a *stored* mapping and come back as `None` -- "this run had no
 #: such setting", which is true -- rather than as a default the run never used. None
-#: of them shapes the model or its input; a key that did would belong in a
-#: checkpoint version bump, not here. `load_config` never consults this: a config
-#: file must declare every key.
+#: of them shapes the model's graph or what it is fed at inference; a key that did
+#: would belong in a checkpoint version bump, not here. `music_unknown_share` shapes
+#: only what training drew, and every earlier checkpoint drew no music. `load_config`
+#: never consults this: a config file must declare every key.
 _ADDED_AFTER_FIRST_CHECKPOINTS: dict[str, frozenset[str]] = {
     "eval": frozenset({"threshold_sweep"}),
+    "augment": frozenset({"music_unknown_share"}),
 }
+
+
+#: Keys a config file may leave out, and that serialization leaves out when unset
+#: (absent, None or zero), by section.
+#:
+#: The exception to "a config file must declare every key", for one reason: a key
+#: that every earlier run lacked, if `base.yaml` declared it or `to_mapping` emitted
+#: its default, would change the baseline's config hash, and every committed
+#: baseline record would stop matching a config that still means exactly what it
+#: meant. Unset is the baseline, so it hashes as the baseline did; only a variant
+#: config that sets the key hashes differently.
+_OMITTED_WHEN_UNSET: dict[str, frozenset[str]] = {
+    "augment": frozenset({"music_unknown_share"}),
+}
+
+
+def variant_suffix(config: Mapping[str, Any]) -> str:
+    """The suffix a run's checkpoint and every record task carry, from its config.
+
+    Derived, never passed as a flag: a retrain under a changed config that kept the
+    baseline's names would overwrite `best_seed0.pt` and file its records as the
+    baseline's, and nothing downstream could tell them apart. Takes the mapping form
+    because that is what a record carries, so `sentinel report` re-derives it from
+    the record and refuses a task that disagrees. The baseline's suffix is empty.
+    """
+    share = config.get("augment", {}).get("music_unknown_share")
+    return f"-music{float(share):g}" if share else ""
 
 
 _SECTIONS: dict[str, type] = {
@@ -349,6 +389,10 @@ def default_config_path() -> Path:
     )
 
 
+def intervention_config_path() -> Path:
+    return default_config_path().with_name(INTERVENTION_CONFIG_NAME)
+
+
 def load_config(path: Path | str | None = None) -> Config:
     """Parse a configuration file into typed sections."""
     config_path = Path(path) if path is not None else default_config_path()
@@ -366,6 +410,10 @@ def load_config(path: Path | str | None = None) -> Config:
     if unknown:
         raise KeyError(f"config file {config_path} has unknown section(s) {unknown}")
 
+    for name, keys in _OMITTED_WHEN_UNSET.items():
+        if isinstance(raw[name], dict):
+            for key in keys:
+                raw[name].setdefault(key, None)
     sections = {name: _build(cls, raw[name], name) for name, cls in _SECTIONS.items()}
     if sections["eval"].threshold_sweep is None:
         raise KeyError(
@@ -412,7 +460,11 @@ def to_mapping(config: Config) -> dict[str, Any]:
     so two runs that used identical settings would look like they did not.
     """
     return {
-        name: {f.name: _plain(getattr(section, f.name)) for f in fields(section)}
+        name: {
+            f.name: _plain(getattr(section, f.name))
+            for f in fields(section)
+            if getattr(section, f.name) or f.name not in _OMITTED_WHEN_UNSET.get(name, ())
+        }
         for name, section in ((n, getattr(config, n)) for n in _SECTIONS)
     }
 

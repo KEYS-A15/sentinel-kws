@@ -136,15 +136,18 @@ def load_checkpoint(
     )
 
 
-def checkpoint_name(seed: int) -> str:
-    """`best_seed<N>.pt` -- the seed in the filename, so a sweep does not collide.
+def checkpoint_name(seed: int, variant: str = "") -> str:
+    """`best_seed<N><variant>.pt` -- the seed and variant in the filename, so neither
+    a sweep nor a retrain under another config collides.
 
     One file per seed rather than one `best.pt` overwritten by each run: three seeds
     of a sweep sharing a filename means two of the three checkpoints do not exist by
     the time anyone looks, and the accuracy record for those seeds can never be
-    re-derived.
+    re-derived. The variant (`config.variant_suffix`) is the same failure across
+    configs: a music retrain named `best_seed0.pt` would replace the baseline every
+    baseline record was measured on.
     """
-    return f"best_seed{int(seed)}.pt"
+    return f"best_seed{int(seed)}{variant}.pt"
 
 
 def config_matches(checkpoint: Checkpoint, config: Config) -> list[str]:

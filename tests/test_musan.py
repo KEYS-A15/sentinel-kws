@@ -112,12 +112,14 @@ def test_music_tracks_are_grouped_by_their_vocals_annotation_after_the_pass(tmp_
     assert archive.music_group("musan/music/fma/music-fma-0002.wav") == "unannotated"
     # The genre field verbatim, for the detail file; an unannotated track has none.
     assert archive.genres == {"music-fma-0000": "pop", "music-fma-0001": "blues"}
+    assert archive.artists == {"music-fma-0000": "Someone", "music-fma-0001": "Someone_Else"}
 
 
 @pytest.mark.parametrize(
     ("text", "match"),
     [
         ("music-fma-0000 pop maybe Someone\n", "no Y/N vocals field"),
+        ("music-fma-0000 pop Y\n", "no artist field"),
         ("music-fma-0000 pop Y A\nmusic-fma-0000 pop N A\n", "twice"),
         ("music-fma-9999 pop Y Someone\n", "not music recordings"),
     ],

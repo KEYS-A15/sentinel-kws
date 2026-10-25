@@ -805,3 +805,211 @@ def test_false_activation_refuses_to_replace_any_record_without_overwrite(
 def test_false_activation_requires_threads():
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["false-activation", "--checkpoint", "x.pt"])
+
+
+# --- sentinel data musan-split and sentinel heldout ---------------------------
+
+
+#: Eight annotated music tracks over eight artists, four of them western art and one
+#: with vocals, and one unannotated: the miniature split holds one artist out of each
+#: stratum. Names no two of which the near-duplicate check would confuse.
+_SPLIT_MEMBERS = {
+    "musan/speech/librivox/speech-librivox-0000.wav": ("speech", 1),
+    "musan/noise/free-sound/noise-free-sound-0000.wav": ("noise", 3),
+    **{f"musan/music/fma/music-fma-{i:04d}.wav": ("music", 10 + i) for i in range(9)},
+}
+_SPLIT_ARTISTS = ("Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel")
+_SPLIT_ANNOTATIONS = {
+    "musan/music/fma/ANNOTATIONS": "".join(
+        f"music-fma-{i:04d} {'westernart' if i < 4 else 'pop'} {'Y' if i == 7 else 'N'} "
+        f"{artist}\n"
+        for i, artist in enumerate(_SPLIT_ARTISTS)
+    )
+}
+
+
+@pytest.fixture
+def split_run(trained, smoke_config_path, tmp_path, monkeypatch):
+    """A false-activation run over a miniature MUSAN, and its split manifest."""
+    import hashlib
+
+    from helpers import build_musan_tarball
+    from sentinel_kws.data import musan
+
+    archive = build_musan_tarball(
+        tmp_path, _SPLIT_MEMBERS, seconds=3.0, annotations=_SPLIT_ANNOTATIONS
+    )
+    payload = archive.read_bytes()
+    monkeypatch.setattr(musan, "PUBLISHED_MD5", hashlib.md5(payload).hexdigest())
+    monkeypatch.setattr(musan, "ARCHIVE_BYTES", len(payload))
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "fa-results"
+    assert cli.main(
+        _false_activation_args(checkpoint, smoke_config_path, archive, results_dir)
+    ) == 0
+    manifest = tmp_path / "split.json"
+    assert cli.main(
+        [
+            "data", "musan-split",
+            "--config", str(smoke_config_path),
+            "--archive", str(archive),
+            "--output", str(manifest),
+        ]
+    ) == 0
+    music = next(results_dir.glob("false-activation-musan-music_*.json"))
+    return music, manifest, results_dir
+
+
+def _heldout_records(results_dir):
+    return [r for r in results.load_records(results_dir) if r.task == reporting.heldout_task()]
+
+
+def test_heldout_sums_the_held_out_tracks_of_the_music_run(split_run):
+    from sentinel_kws.data import music_split
+
+    music, manifest_path, results_dir = split_run
+    manifest = music_split.load(manifest_path)
+    held = sorted(music_split.members(manifest, music_split.HELDOUT))
+    assert len(held) == 2
+    code = cli.main(
+        ["heldout", "--record", str(music), "--split", str(manifest_path),
+         "--results-dir", str(results_dir)]
+    )
+    assert code == 0
+
+    (record,) = _heldout_records(results_dir)
+    assert record.kind == results.KIND_FALSE_ACTIVATION_DERIVED.name
+    assert record.metrics["audio_tracks"] == held
+    assert record.metrics["split_sha256"] == results.normalised_digest(manifest_path)
+    assert record.provenance.input_hash != results.load_record(music).provenance.input_hash
+
+    _, rows = detail.decode((results_dir / record.detail.path).read_bytes())
+    mine = [r for r in rows if r["name"] in held]
+    for threshold, count in record.metrics["count_by_threshold"].items():
+        assert count == sum(len(r["detections"][threshold]) for r in mine)
+    # Bound to the same detail file, and re-added from it by the checksum check.
+    assert detail.problems(results_dir) == ()
+
+
+def test_heldout_refuses_a_hand_edited_manifest(split_run, capsys):
+    from sentinel_kws.data import music_split
+
+    music, manifest_path, results_dir = split_run
+    manifest = music_split.load(manifest_path)
+    row = next(r for r in manifest["tracks"] if r["split"] == music_split.TRAIN)
+    row["split"] = music_split.HELDOUT
+    manifest_path.write_bytes(music_split.encode(manifest))
+    code = cli.main(
+        ["heldout", "--record", str(music), "--split", str(manifest_path),
+         "--results-dir", str(results_dir)]
+    )
+    assert code == 1
+    assert "not where the rule puts them" in capsys.readouterr().err
+    assert not _heldout_records(results_dir)
+
+
+def test_heldout_refuses_a_manifest_of_another_archive(split_run, capsys):
+    from sentinel_kws.data import music_split
+
+    music, manifest_path, results_dir = split_run
+    manifest = music_split.load(manifest_path)
+    manifest["archive_sha256"] = "0" * 64
+    manifest_path.write_bytes(music_split.encode(manifest))
+    code = cli.main(
+        ["heldout", "--record", str(music), "--split", str(manifest_path),
+         "--results-dir", str(results_dir)]
+    )
+    assert code == 1
+    assert "was built from archive" in capsys.readouterr().err
+
+
+def test_musan_split_never_silently_replaces_a_different_manifest(split_run, capsys):
+    music, manifest_path, _ = split_run
+    manifest_path.write_text("{}\n", encoding="utf-8")
+    archive = manifest_path.parent / "musan.tar.gz"  # where split_run built it
+    assert cli.main(
+        ["data", "musan-split", "--archive", str(archive), "--output", str(manifest_path)]
+    ) == 1
+    assert "pass --replace" in capsys.readouterr().err
+
+
+# --- sentinel detection -------------------------------------------------------
+
+
+def test_a_checkpoint_run_under_another_variants_config_is_refused(
+    trained, smoke_config_path, smoke_cache_dir, tmp_path, capsys
+):
+    import yaml
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    raw = yaml.safe_load(smoke_config_path.read_text(encoding="utf-8"))
+    raw["augment"]["music_unknown_share"] = 0.25
+    variant_config = tmp_path / "music.yaml"
+    variant_config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    code = cli.main(
+        [
+            "detection",
+            "--checkpoint", str(checkpoint),
+            "--config", str(variant_config),
+            "--cache-dir", str(smoke_cache_dir),
+            "--runtime", "pytorch",
+            "--threads", "1",
+            "--allow-config-drift",
+            "--results-dir", str(tmp_path / "results"),
+        ]
+    )
+    assert code == 2
+    assert "variant 'baseline'" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_an_onnx_file_exported_from_another_checkpoint_is_refused(trained, tmp_path, capsys):
+    import argparse
+    from types import SimpleNamespace
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    args = argparse.Namespace(checkpoint=checkpoint, onnx=tmp_path / "other.onnx")
+    stamped = SimpleNamespace(metadata={"checkpoint_sha256": "0" * 64})
+    assert not cli._export_of(stamped, args)
+    assert "export this checkpoint" in capsys.readouterr().err
+
+
+def test_detection_writes_one_record_that_partitions_the_test_clips(
+    trained, smoke_config_path, smoke_config, smoke_cache_dir, built_splits, tmp_path
+):
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    results_dir = tmp_path / "detection-results"
+    code = cli.main(
+        [
+            "detection",
+            "--checkpoint", str(checkpoint),
+            "--config", str(smoke_config_path),
+            "--cache-dir", str(smoke_cache_dir),
+            "--runtime", "pytorch",
+            "--threads", "1",
+            "--results-dir", str(results_dir),
+        ]
+    )
+    assert code == 0
+    (record,) = results.load_records(results_dir)
+    assert record.kind == results.KIND_DETECTION.name
+    assert record.task == reporting.TASK_DETECTION
+    assert record.provenance.device.threads == 1
+    metrics = record.metrics
+    assert metrics["clips"] == len(built_splits.targets("test"))
+    expected = {results.threshold_label(t) for t in smoke_config.eval.threshold_sweep}
+    assert set(metrics["hits_by_threshold"]) == expected
+    for t in expected:
+        assert (
+            metrics["hits_by_threshold"][t]
+            + metrics["substitutions_by_threshold"][t]
+            + metrics["misses_by_threshold"][t]
+            == metrics["clips"]
+        )
+    assert "PENDING" not in reporting.readme_tables(
+        [record], [None], smoke_config.eval.threshold_sweep
+    )["detection"].splitlines()[2]

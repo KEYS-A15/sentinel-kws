@@ -3,14 +3,17 @@ from pathlib import Path
 import pytest
 import yaml
 
+from sentinel_kws import results
 from sentinel_kws.config import (
     AugmentConfig,
     DataConfig,
     FeatureConfig,
     default_config_path,
     from_mapping,
+    intervention_config_path,
     load_config,
     to_mapping,
+    variant_suffix,
 )
 
 
@@ -141,11 +144,52 @@ def test_n_freqs_matches_the_rfft_width():
 
 def test_augment_config_validates():
     with pytest.raises(ValueError, match="snr_db_range"):
-        AugmentConfig(time_shift_ms=100, noise_prob=0.8, snr_db_range=[20, 0])
+        AugmentConfig(100, 0.8, [20, 0], 0.0)
     with pytest.raises(ValueError, match="noise_prob"):
-        AugmentConfig(time_shift_ms=100, noise_prob=1.5, snr_db_range=[0, 20])
+        AugmentConfig(100, 1.5, [0, 20], 0.0)
     with pytest.raises(ValueError, match="time_shift_ms"):
-        AugmentConfig(time_shift_ms=-1, noise_prob=0.8, snr_db_range=[0, 20])
+        AugmentConfig(-1, 0.8, [0, 20], 0.0)
+    with pytest.raises(ValueError, match="music_unknown_share"):
+        AugmentConfig(100, 0.8, [0, 20], 1.0)
+
+
+def test_the_variant_config_is_the_base_config_with_one_key_added():
+    base = to_mapping(load_config())
+    variant = to_mapping(load_config(intervention_config_path()))
+    assert "music_unknown_share" not in base["augment"]
+    assert variant["augment"].pop("music_unknown_share") == 0.25
+    assert variant == base
+
+
+def test_the_variant_suffix_is_empty_for_the_baseline():
+    assert load_config().augment.music_unknown_share is None
+    assert variant_suffix(to_mapping(load_config())) == ""
+    assert variant_suffix(to_mapping(load_config(intervention_config_path()))) == "-music0.25"
+
+
+def test_an_unset_or_zero_share_serializes_as_if_the_key_did_not_exist(tmp_path):
+    raw = yaml.safe_load(default_config_path().read_text(encoding="utf-8"))
+    raw["augment"]["music_unknown_share"] = 0.0
+    zero = tmp_path / "zero.yaml"
+    zero.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    assert to_mapping(load_config(zero)) == to_mapping(load_config())
+
+
+def test_the_baseline_config_still_hashes_as_its_committed_records():
+    """A config change that would orphan the baseline's records fails here, not when
+    `sentinel reproduce` or a comparison refuses them later. The records pinned are
+    the measurement passes run under `--config configs/base.yaml`; accuracy and
+    export records carry the config of an older checkpoint instead."""
+    path = default_config_path()
+    measured = [
+        r
+        for r in results.load_records(path.parents[1] / "results")
+        if r.kind in (results.KIND_DETECTION.name, results.KIND_FALSE_ACTIVATION.name)
+        and not variant_suffix(r.provenance.config)
+    ]
+    assert measured
+    expected = results.hash_mapping(to_mapping(load_config(path)))
+    assert {r.provenance.config_hash for r in measured} == {expected}
 
 
 # --- eval.threshold_sweep -----------------------------------------------------

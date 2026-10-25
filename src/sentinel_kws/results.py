@@ -68,7 +68,7 @@ from typing import Any
 
 import numpy as np
 
-from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES
+from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, TARGET_WORDS
 
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
 #: it understands from one it does not. 4 added the optional `detail` field: older
@@ -706,6 +706,128 @@ KIND_FALSE_ACTIVATION_BREAKDOWN = RecordKind(
     ),
 )
 
+def _check_false_activation_derived(metrics: Mapping[str, Any]) -> None:
+    _check_false_activation(metrics)
+    tracks = metrics["audio_tracks"]
+    if (
+        not isinstance(tracks, list)
+        or len(set(tracks)) != len(tracks)
+        or len(tracks) != metrics["audio_files"]
+    ):
+        raise ValueError(
+            f"audio_tracks must list each of the {metrics['audio_files']} recordings "
+            "once: it is what the counts were summed over"
+        )
+    if not _SHA256_HEX.fullmatch(str(metrics["split_sha256"])):
+        raise ValueError(f"split_sha256 {metrics['split_sha256']!r} is not a SHA-256")
+
+
+KIND_FALSE_ACTIVATION_DERIVED = RecordKind(
+    name="false-activation-derived",
+    # A false-activation record over a subset of another run's recordings, summed
+    # from that run's detail file by `sentinel heldout`: same metrics, same checks,
+    # so the same columns render it. Derived, not measured -- no runtime ran -- so it
+    # requires no thread count, and the source run's is one `source_record` away.
+    #
+    # `audio_tracks` names every recording summed, so `detail.problems` can re-add
+    # them, and `split_sha256` names the manifest that chose them. A different split
+    # is a different experiment, and the digest is what makes that visible.
+    metrics=KIND_FALSE_ACTIVATION.metrics
+    | frozenset({"source_record", "split_sha256", "audio_tracks"}),
+    variable_metrics=KIND_FALSE_ACTIVATION.variable_metrics,
+    variable_key_check=_threshold_condition,
+    condition_groups=KIND_FALSE_ACTIVATION.condition_groups,
+    check=_check_false_activation_derived,
+)
+
+
+def _check_detection(metrics: Mapping[str, Any]) -> None:
+    """Refuse detection metrics that do not add up: a hit rate over clips the counts do
+    not partition is not a rate anyone measured."""
+    clips = metrics["clips"]
+    if not _is_count(clips) or clips < 1:
+        raise ValueError(f"clips must be a positive count, got {clips!r}")
+    if sum(metrics["clips_by_word"].values()) != clips:
+        raise ValueError("clips_by_word does not sum to clips")
+    if sorted(metrics["clips_by_word"]) != sorted(TARGET_WORDS):
+        raise ValueError("clips_by_word must name every command word")
+    if not 0.0 < float(metrics["gap_scored_seconds"]) <= float(metrics["audio_seconds"]):
+        raise ValueError("gap_scored_seconds must be positive and within the stream")
+    previous = None
+    for key in sorted(metrics["hits_by_threshold"], key=float):
+        hits = metrics["hits_by_threshold"][key]
+        subs = metrics["substitutions_by_threshold"][key]
+        misses = metrics["misses_by_threshold"][key]
+        if min(hits, subs, misses) < 0 or hits + subs + misses != clips:
+            raise ValueError(
+                f"at threshold {key} hits {hits}, substitutions {subs} and misses "
+                f"{misses} do not partition {clips} clips"
+            )
+        if metrics["fires_in_tolerance_by_threshold"][key] < hits + subs:
+            raise ValueError(f"at threshold {key} fewer firings than clips that fired")
+        by_word = metrics["hits_by_word_by_threshold"][key]
+        if sum(by_word.values()) != hits or any(
+            n > metrics["clips_by_word"][w] for w, n in by_word.items()
+        ):
+            raise ValueError(f"at threshold {key} hits_by_word does not add up to hits")
+        # Hits need not fall as the threshold rises -- removing a wrong firing can
+        # un-suppress a right one -- but the number of firings must
+        # (`replay.activations_by_threshold`).
+        fires = metrics["fires_in_tolerance_by_threshold"][key] + (
+            metrics["gap_fires_by_threshold"][key]
+        )
+        if previous is not None and fires > previous:
+            raise ValueError(f"firings rise to {fires} at threshold {key}")
+        previous = fires
+    if not float(metrics["tolerance_seconds"]) > 0.0:
+        raise ValueError("tolerance_seconds must be positive")
+
+
+KIND_DETECTION = RecordKind(
+    name="detection",
+    # Test-split command clips in one continuous stream, scored at every threshold of
+    # the sweep from one inference pass (see `detection`). Counts are stored; the hit
+    # rate and its Wilson interval are derived at render time. Timed inference, so it
+    # names its threads and runtime like a false-activation record.
+    metrics=frozenset(
+        {
+            "split",
+            "clips",
+            "clips_by_word",
+            "audio_seconds",
+            "tolerance_seconds",
+            "gap_seconds",
+            "gap_scored_seconds",
+            "threshold",
+        }
+    ),
+    variable_metrics=frozenset(
+        {
+            "hits_by_threshold",
+            "substitutions_by_threshold",
+            "misses_by_threshold",
+            "fires_in_tolerance_by_threshold",
+            "gap_fires_by_threshold",
+            "hits_by_word_by_threshold",
+        }
+    ),
+    required_provenance=("device.threads", "runtime.backend_version"),
+    variable_key_check=_threshold_condition,
+    condition_groups=(
+        frozenset(
+            {
+                "hits_by_threshold",
+                "substitutions_by_threshold",
+                "misses_by_threshold",
+                "fires_in_tolerance_by_threshold",
+                "gap_fires_by_threshold",
+                "hits_by_word_by_threshold",
+            }
+        ),
+    ),
+    check=_check_detection,
+)
+
 #: Where a record's detail file lives, relative to the record's own directory, so a
 #: record and its detail move to `superseded/` together and still resolve.
 DETAIL_DIR = "detail"
@@ -754,6 +876,8 @@ KINDS: dict[str, RecordKind] = {
         KIND_EXPORT_PARITY,
         KIND_REPRODUCTION,
         KIND_FALSE_ACTIVATION_BREAKDOWN,
+        KIND_FALSE_ACTIVATION_DERIVED,
+        KIND_DETECTION,
     )
 }
 

@@ -1,0 +1,70 @@
+# The music-as-_unknown_ variant: base.yaml plus augment.music_unknown_share.
+# Nothing else may differ (tests/test_config.py); every other edit goes in both.
+#
+# Values here are defaults for machinery, not measured results. Any number that
+# appears in the README must come from a committed file under results/.
+
+data:
+  root: data/speech_commands_v0.02
+  sample_rate: 16000
+  clip_seconds: 1.0
+  seed: 0
+  # 25 non-target words against 10 targets makes _unknown_ ~70% of the corpus if
+  # left alone, and the model learns to answer "unknown" to everything.
+  unknown_ratio: 0.1
+  silence_ratio: 0.1
+
+features:
+  n_fft: 512
+  hop_length: 160      # 10 ms at 16 kHz
+  win_length: 400      # 25 ms at 16 kHz
+  n_mels: 40
+  f_min: 20
+  f_max: 7600
+
+augment:
+  time_shift_ms: 100
+  noise_prob: 0.8
+  snr_db_range: [0, 20]
+  # Share of _unknown_ drawn from the training side of manifests/musan-music-split.json.
+  # Absent from base.yaml: absent is the baseline, and is left out of the config hash.
+  music_unknown_share: 0.25
+
+model:
+  # DS-CNN after Zhang et al. (2017), Hello Edge. Kernels and strides are
+  # (n_mels, n_frames) -- frequency first, time second -- matching the
+  # (batch, n_mels, n_frames) tensor the model is fed.
+  name: dscnn
+  width: 64
+  blocks: 4
+  stem_kernel: [10, 4]
+  stem_stride: [2, 2]
+  block_kernel: [3, 3]
+  dropout: 0.2
+
+train:
+  epochs: 30
+  batch_size: 128
+  lr: 1.0e-3
+  scheduler: cosine
+  # Two epochs of linear warmup before the cosine decay. Batch norm statistics
+  # at initialisation are noise, and a full-rate first step over them is where a
+  # run that diverges in epoch one diverges.
+  warmup_epochs: 2
+  label_smoothing: 0.1
+  seeds: [0, 1, 2]
+
+eval:
+  # null is the clean condition; the sweep scales noise only, never the signal.
+  snr_db_sweep: [null, 20, 15, 10, 5, 0, -5]
+  # Trigger thresholds a false-activation run replays its posteriors at. Must
+  # include stream.threshold, the operating point the daemon actually runs at.
+  # Inference runs once; each threshold here is one more pass of the trigger alone.
+  threshold_sweep: [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.99]
+
+stream:
+  window_seconds: 1.0
+  hop_seconds: 0.1
+  smoothing_windows: 5
+  threshold: 0.85
+  cooldown_seconds: 1.0

@@ -24,7 +24,13 @@ from pathlib import Path
 from typing import Any
 
 from sentinel_kws import __version__, reporting, results
-from sentinel_kws.config import Config, load_config, to_mapping
+from sentinel_kws.config import (
+    Config,
+    load_config,
+    to_mapping,
+    variant_suffix,
+)
+from sentinel_kws.data.music_split import DEFAULT_MANIFEST as DEFAULT_MUSIC_SPLIT
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
 #: Where records land unless `--results-dir` says otherwise. The flag itself is
@@ -53,6 +59,49 @@ def _splits_for(config: Config) -> DatasetSplits:
         seed=config.data.seed,
         unknown_ratio=config.data.unknown_ratio,
     )
+
+
+def _variant(checkpoint: Any, config: Config) -> str | None:
+    """The variant the checkpoint and `--config` both name, or None after saying why.
+
+    Not covered by `--allow-config-drift`: the record takes its config, and so its
+    task, from `--config` while its numbers come from the checkpoint, so a mismatch
+    files one model's numbers under the other's name.
+    """
+    trained = variant_suffix(to_mapping(checkpoint.config))
+    given = variant_suffix(to_mapping(config))
+    if trained != given:
+        print(
+            f"error: the checkpoint is variant {trained or 'baseline'!r} and "
+            f"{config.source} is {given or 'baseline'!r}; run it under the config "
+            "that trained it",
+            file=sys.stderr,
+        )
+        return None
+    return trained
+
+
+def _export_of(runtime: Any, args: argparse.Namespace) -> bool:
+    """Whether `--onnx` was exported from `--checkpoint`, by the digest `export_onnx`
+    stamped into it.
+
+    The numbers come from the graph and the record's name and config from the
+    checkpoint, so a baseline export run beside a variant checkpoint would publish
+    the baseline's rates as the variant's.
+    """
+    import hashlib
+
+    stamped = runtime.metadata.get("checkpoint_sha256")
+    actual = hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()
+    if stamped != actual:
+        print(
+            f"error: {args.onnx} was exported from a checkpoint hashing "
+            f"{str(stamped)[:12]}, not {args.checkpoint} ({actual[:12]}); export this "
+            "checkpoint with `sentinel export`",
+            file=sys.stderr,
+        )
+        return False
+    return True
 
 
 def _device_info(backend: str) -> Any:
@@ -148,6 +197,98 @@ def _cmd_data_cache(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_data_musan_split(args: argparse.Namespace) -> int:
+    """Write the MUSAN music split manifest from the archive.
+
+    One MD5-checked pass over the archive, decoding but running no model: the rule
+    reads each track's artist, genres and length (`data.music_split`). Writes nothing
+    the manifest's own checks refuse, and never replaces a manifest that differs
+    without --replace: records name the manifest by digest, and a silently changed
+    split would leave them describing an experiment nobody ran.
+    """
+    from pathlib import PurePosixPath
+
+    from sentinel_kws.data import musan, music_split
+
+    config = load_config(args.config)
+    archive = musan.MusanArchive(args.archive)
+    lengths = {
+        r.name: r.samples.size
+        for r in archive.recordings(config.data.sample_rate)
+        if r.subset == "music"
+    }
+    # All three are set by the exhausted generator above, or it raised.
+    assert archive.artists is not None and archive.genres is not None
+    assert archive.sha256 is not None
+    tracks = []
+    for member, samples in lengths.items():
+        stem = PurePosixPath(member).stem
+        tracks.append(
+            music_split.Track(
+                id=stem,
+                member=member,
+                artist=archive.artists.get(stem),
+                genres=archive.genres.get(stem),
+                samples=samples,
+            )
+        )
+    manifest = music_split.build(tracks, archive.sha256)
+    if found := music_split.problems(manifest):
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+    payload = music_split.encode(manifest)
+    output = Path(args.output)
+    if output.exists() and output.read_bytes().replace(b"\r\n", b"\n") != payload:
+        if not args.replace:
+            print(
+                f"error: {output} exists and is not the split this archive gives; pass "
+                "--replace to replace it. Records name it by digest.",
+                file=sys.stderr,
+            )
+            return 1
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(payload)
+    for side in music_split.SPLITS:
+        rows = [r for r in manifest["tracks"] if r["split"] == side]
+        hours = sum(r["samples"] for r in rows) / config.data.sample_rate / 3600
+        artists = len({r["canonical_artist"] for r in rows if r["canonical_artist"]})
+        print(f"{side:>8}: {len(rows):>4} tracks  {artists:>3} artists  {hours:6.2f} h")
+    print(f"wrote {output}")
+    return 0
+
+
+def _cmd_data_music_bank(args: argparse.Namespace) -> int:
+    """Decode the music split's train tracks into the cache, for the music variant.
+
+    One MD5-checked pass over the archive. Only train tracks are written; the index
+    goes last and names the manifest by digest (`data.music_bank`).
+    """
+    from sentinel_kws.data import musan, music_bank
+    from sentinel_kws.progress import Progress
+
+    config = load_config(args.config)
+    bar = Progress("music bank", total=0, unit="tracks")
+
+    def progress(done: int, total: int) -> None:
+        bar.total = total
+        bar.update(done)
+
+    try:
+        index = music_bank.build(
+            musan.MusanArchive(args.archive),
+            args.split,
+            Path(args.cache_dir) / music_bank.DIRNAME,
+            config.data.sample_rate,
+            config.data.clip_samples,
+            progress=progress,
+        )
+    finally:
+        bar.close()
+    print(f"wrote {index}")
+    return 0
+
+
 # --- sentinel train -----------------------------------------------------------
 
 
@@ -162,6 +303,13 @@ def _cmd_train(args: argparse.Namespace) -> int:
         args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
     )
     seed = config.train.seeds[0] if args.seed is None else args.seed
+    music = None
+    if config.augment.music_unknown_share:
+        from sentinel_kws.data.music_bank import DIRNAME, MusicBank
+
+        music = MusicBank.open(
+            Path(args.cache_dir) / DIRNAME, args.music_split, config.data.sample_rate
+        )
     print(f"seed {seed}: {config.train.epochs} epochs over {len(splits.clips['train'])} clips")
 
     # One bar over the whole run's optimizer steps, pinned below the epoch lines:
@@ -194,6 +342,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
             deterministic=not args.no_deterministic,
             on_epoch=on_epoch,
             on_step=on_step,
+            music=music,
         )
     finally:
         bar.close()
@@ -201,7 +350,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_ACCURACY.name,
-        task=reporting.TASK_ACCURACY,
+        task=reporting.TASK_ACCURACY + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=result.input_hash,
@@ -240,6 +389,9 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         )
         if not args.allow_config_drift:
             return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
 
     splits = _splits_for(config)
     cache = WaveformCache.open(
@@ -288,7 +440,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_SNR_SWEEP.name,
-        task=reporting.TASK_SNR_SWEEP,
+        task=reporting.TASK_SNR_SWEEP + variant,
         provenance=results.build_provenance(
             config=to_mapping(config),
             # The manifest alone does not identify an evaluation pass: the split and
@@ -374,7 +526,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_EXPORT_PARITY.name,
-        task=reporting.TASK_EXPORT_PARITY,
+        task=reporting.TASK_EXPORT_PARITY + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=results.hash_mapping(
@@ -427,6 +579,8 @@ def _cmd_latency(args: argparse.Namespace) -> int:
         task = reporting.TASK_LATENCY_PYTORCH
     else:
         runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
         backend, backend_package = "onnxruntime-cpu", "onnxruntime"
         task = reporting.TASK_LATENCY_ONNX
 
@@ -459,7 +613,7 @@ def _cmd_latency(args: argparse.Namespace) -> int:
     )
     record = results.ResultRecord(
         kind=results.KIND_LATENCY.name,
-        task=task,
+        task=task + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=results.hash_mapping(
@@ -539,6 +693,9 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
 
     archive = musan.MusanArchive(args.archive)
 
@@ -550,6 +707,8 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         backend, backend_package = "pytorch-cpu", "torch"
     else:
         runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
         backend, backend_package = "onnxruntime-cpu", "onnxruntime"
 
     stream = stream_config_from(config)
@@ -655,7 +814,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         records.append(
             results.ResultRecord(
                 kind=results.KIND_FALSE_ACTIVATION.name,
-                task=reporting.false_activation_task(subset),
+                task=reporting.false_activation_task(subset) + variant,
                 provenance=results.build_provenance(
                     config=to_mapping(config),
                     input_hash=results.hash_mapping(
@@ -697,7 +856,9 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     # One detail file for the run, bound into every record by its digest. Named
     # for the run, not a subset: it covers all of them.
     payload = detail.encode(detail.header(labels), rows)
-    detail_name = results.detail_filename("false-activation-musan", records[0].provenance)
+    detail_name = results.detail_filename(
+        "false-activation-musan" + variant, records[0].provenance
+    )
     reference = results.DetailFile(
         path=PurePosixPath(results.DETAIL_DIR, detail_name).as_posix(),
         sha256=results.normalised_digest_of(payload),
@@ -732,6 +893,116 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         f"{windows} windows: inference {inference_seconds:.1f} s, trigger "
         f"{trigger_seconds:.1f} s over {len(thresholds)} thresholds "
         f"({per_window_us:.1f} us per window per threshold)"
+    )
+    return 0
+
+
+# --- sentinel detection ---------------------------------------------------------
+
+
+def _cmd_detection(args: argparse.Namespace) -> int:
+    """Score every test-split command clip in one stream, at every threshold.
+
+    One inference pass over the stream (`replay.window_posteriors`), the trigger
+    replayed per threshold of `eval.threshold_sweep`, every firing attributed to the
+    clip whose tolerance it falls in (`detection.score`). The runtime, the stream
+    settings and the sweep are chosen as `false-activation` chooses them, so the two
+    halves of a threshold's trade-off are measured by the same machinery.
+    """
+    from sentinel_kws import detection, export
+    from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+    from sentinel_kws.replay import (
+        activations_by_threshold,
+        stream_config_from,
+        window_posteriors,
+    )
+    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
+
+    if args.runtime == "onnxruntime" and args.onnx is None:
+        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+        return 2
+    config = load_config(args.config)
+    checkpoint = load_checkpoint(args.checkpoint)
+    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
+    if drifted and not args.allow_config_drift:
+        print(
+            f"error: {args.checkpoint} was trained under a different {drifted} section "
+            f"than {config.source}; pass --allow-config-drift if you know why",
+            file=sys.stderr,
+        )
+        return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
+
+    if args.runtime == "pytorch":
+        import torch
+
+        torch.set_num_threads(args.threads)
+        runtime: Any = export.PyTorchRuntime(checkpoint.model)
+        backend, backend_package = "pytorch-cpu", "torch"
+    else:
+        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
+        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+
+    splits = _splits_for(config)
+    cache = WaveformCache.open(
+        args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
+    )
+    backgrounds = BackgroundBank.open(cache.directory, splits, args.split)
+    stream = stream_config_from(config)
+    thresholds = [float(t) for t in config.eval.threshold_sweep]
+
+    clock = time.perf_counter()
+    plan = detection.build_plan(
+        splits,
+        backgrounds,
+        stream,
+        config.data.clip_samples,
+        split=args.split,
+        eval_seed=config.data.seed,
+    )
+    waveform = detection.render(plan, cache, backgrounds)
+    print(
+        f"{len(plan.clip_keys)} clips, {waveform.size / config.data.sample_rate:.0f} s "
+        "of stream",
+        flush=True,
+    )
+    times, posteriors = window_posteriors(
+        waveform, config.data.sample_rate, config.features, stream, runtime
+    )
+    swept = activations_by_threshold(times, posteriors, stream, thresholds)
+    metrics = detection.score(plan, times, swept, stream)
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_DETECTION.name,
+        task=reporting.TASK_DETECTION + variant,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            # The plan names every clip, gap recording, offset and gain: the stream
+            # is a pure function of it, so its hash is the input's identity.
+            input_hash=results.hash_mapping(
+                {"manifest_hash": manifest_hash(splits), "plan": plan.to_dict()}
+            ),
+            device=results.DeviceInfo(
+                description=results.describe_cpu(), backend=backend, threads=args.threads
+            ),
+            seeds=(checkpoint.seed,),
+            backend_package=backend_package,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes or f"checkpoint {args.checkpoint}",
+    )
+    _write(record, args)
+    configured = results.threshold_label(stream.threshold)
+    print(
+        f"at {configured}: {metrics['hits_by_threshold'][configured]} of "
+        f"{metrics['clips']} clips hit, {len(times)} windows in {duration:.1f} s"
     )
     return 0
 
@@ -813,7 +1084,8 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_REPRODUCTION.name,
-        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        task=reporting.TASK_ACCURACY_REPRODUCTION
+        + variant_suffix(candidate.provenance.config),
         # The candidate's own provenance, not a fresh one for "whenever this
         # comparison happened to run": every field here -- commit, config,
         # timestamp -- describes the run this record reports on, and a provenance
@@ -838,6 +1110,30 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     return 0
 
 
+def _detail_of(source: results.ResultRecord, record_path: Path) -> bytes | int:
+    """A false-activation record's detail bytes, checked against the digest it names;
+    an exit code instead when it has none or it is not the file that run wrote."""
+    from pathlib import PurePosixPath
+
+    if source.kind != results.KIND_FALSE_ACTIVATION.name or source.detail is None:
+        print(
+            f"error: {source.filename} is not a false-activation record with a detail file",
+            file=sys.stderr,
+        )
+        return 2
+    payload = record_path.parent.joinpath(
+        *PurePosixPath(source.detail.path).parts
+    ).read_bytes()
+    if results.normalised_digest_of(payload) != source.detail.sha256:
+        print(
+            f"error: {source.detail.path} does not have the digest {source.filename} "
+            "names; it is not the file that run wrote",
+            file=sys.stderr,
+        )
+        return 1
+    return payload
+
+
 def _cmd_breakdown(args: argparse.Namespace) -> int:
     """Derive where one word's firings sit in a false-activation record's detail file.
 
@@ -848,27 +1144,13 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
     record's name.
     """
     import time
-    from pathlib import PurePosixPath
 
     from sentinel_kws import detail
 
     source = results.load_record(args.record)
-    if source.kind != results.KIND_FALSE_ACTIVATION.name or source.detail is None:
-        print(
-            f"error: {source.filename} is not a false-activation record with a detail file",
-            file=sys.stderr,
-        )
-        return 2
-    payload = args.record.parent.joinpath(
-        *PurePosixPath(source.detail.path).parts
-    ).read_bytes()
-    if results.normalised_digest_of(payload) != source.detail.sha256:
-        print(
-            f"error: {source.detail.path} does not have the digest {source.filename} "
-            "names; it is not the file that run wrote",
-            file=sys.stderr,
-        )
-        return 1
+    payload = _detail_of(source, args.record)
+    if isinstance(payload, int):
+        return payload
 
     clock = time.perf_counter()
     head, rows = detail.decode(payload)
@@ -893,7 +1175,8 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_FALSE_ACTIVATION_BREAKDOWN.name,
-        task=f"false-activation-breakdown-musan-{subset}-{args.word}",
+        task=reporting.breakdown_task(subset, args.word)
+        + variant_suffix(source.provenance.config),
         provenance=results.build_provenance(
             config=source.provenance.config,
             input_hash=source.detail.sha256,
@@ -904,6 +1187,118 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
         duration_seconds=duration,
         metrics={"source_record": source.filename, "audio_subset": subset, **derived},
         notes=args.notes,
+    )
+    _write(record, args)
+    return 0
+
+
+def _cmd_heldout(args: argparse.Namespace) -> int:
+    """Derive a music run's false activations over the held-out tracks alone.
+
+    Arithmetic on committed bytes, like `breakdown`. Before anything is summed: the
+    detail file is checked against its digest, the manifest against its own rule, and
+    the manifest's archive and track lengths against the run's. It is how the
+    baseline gets a held-out number without rerunning the old model, and how a
+    retrained model gets one by identical code.
+    """
+    import math
+    from collections import Counter
+
+    from sentinel_kws import detail
+    from sentinel_kws.data import music_split
+    from sentinel_kws.labels import TARGET_WORDS
+
+    source = results.load_record(args.record)
+    payload = _detail_of(source, args.record)
+    if isinstance(payload, int):
+        return payload
+    if source.metrics["audio_subset"] != "music":
+        print(
+            f"error: {source.filename} is the {source.metrics['audio_subset']!r} record; "
+            "held-out tracks are summed from the music record",
+            file=sys.stderr,
+        )
+        return 2
+    if Path(args.results_dir).resolve() != args.record.parent.resolve():
+        print(
+            "error: --results-dir must be the source record's directory: the derived "
+            "record names the same detail file, by a path relative to itself",
+            file=sys.stderr,
+        )
+        return 2
+
+    clock = time.perf_counter()
+    manifest = music_split.load(args.split)
+    found = list(music_split.problems(manifest))
+    if manifest["archive_sha256"] != source.metrics["audio_archive_sha256"]:
+        found.append(
+            f"{args.split} was built from archive {manifest['archive_sha256'][:12]}; "
+            f"{source.filename} measured {source.metrics['audio_archive_sha256'][:12]}"
+        )
+    head, rows = detail.decode(payload)
+    by_name = {r["name"]: r for r in detail.subset_rows(rows, "music")}
+    held = {r["member"]: r for r in manifest["tracks"] if r["split"] == music_split.HELDOUT}
+    if missing := sorted(set(held) - set(by_name)):
+        found.append(f"held-out tracks absent from the detail file: {missing[:5]}")
+    if wrong := sorted(
+        n for n in set(held) & set(by_name) if by_name[n]["samples"] != held[n]["samples"]
+    ):
+        found.append(f"held-out tracks whose length differs from the run's: {wrong[:5]}")
+    if found:
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+
+    chosen = [by_name[name] for name in sorted(held)]
+    labels = head["thresholds"]
+    fired = {
+        t: Counter(d[0] for r in chosen for d in r["detections"].get(t, ())) for t in labels
+    }
+    split_sha256 = results.normalised_digest(args.split)
+    sample_rate = int(source.provenance.config["data"]["sample_rate"])
+    metrics = {
+        **{
+            key: source.metrics[key]
+            for key in (
+                "audio_corpus",
+                "audio_version",
+                "audio_archive_md5",
+                "audio_archive_sha256",
+                "threshold",
+            )
+        },
+        "audio_subset": reporting.HELDOUT_SUBSET,
+        "audio_files": len(chosen),
+        "audio_seconds": sum(r["samples"] for r in chosen) / sample_rate,
+        "scored_seconds": math.fsum(r["scored_seconds"] for r in chosen),
+        "count_by_threshold": {t: sum(fired[t].values()) for t in labels},
+        "labels_by_threshold": {
+            t: {word: fired[t][word] for word in TARGET_WORDS} for t in labels
+        },
+        "source_record": source.filename,
+        "split_sha256": split_sha256,
+        "audio_tracks": [r["name"] for r in chosen],
+    }
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_FALSE_ACTIVATION_DERIVED.name,
+        task=reporting.heldout_task() + variant_suffix(source.provenance.config),
+        provenance=results.build_provenance(
+            config=source.provenance.config,
+            # The split is an input like the audio: a changed manifest is a changed
+            # experiment, and must not hash like the old one.
+            input_hash=results.hash_mapping(
+                {"detail_sha256": source.detail.sha256, "split_sha256": split_sha256}
+            ),
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            seeds=source.provenance.seeds,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes,
+        detail=source.detail,
     )
     _write(record, args)
     return 0
@@ -1100,6 +1495,40 @@ def build_parser() -> argparse.ArgumentParser:
         "digests in the index. Never run on open: it reads the whole cache.",
     )
     cache.set_defaults(handler=_cmd_data_cache)
+    musan_split = data_sub.add_parser(
+        "musan-split", help="write the MUSAN music train/held-out split manifest"
+    )
+    musan_split.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    musan_split.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted",
+    )
+    musan_split.add_argument(
+        "--output", type=Path, default=DEFAULT_MUSIC_SPLIT, help="where the manifest goes"
+    )
+    musan_split.add_argument(
+        "--replace", action="store_true", help="replace an existing manifest that differs"
+    )
+    musan_split.set_defaults(handler=_cmd_data_musan_split)
+
+    music = data_sub.add_parser(
+        "music-bank", help="decode the music split's train tracks for the music variant"
+    )
+    _add_common(music)
+    music.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted",
+    )
+    music.add_argument(
+        "--split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the music split manifest"
+    )
+    music.set_defaults(handler=_cmd_data_music_bank)
 
     train = subparsers.add_parser("train", help="train one seed and record its accuracy")
     _add_common(train)
@@ -1116,6 +1545,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     train.add_argument(
         "--no-checkpoint", action="store_true", help="train without saving weights"
+    )
+    train.add_argument(
+        "--music-split",
+        type=Path,
+        default=DEFAULT_MUSIC_SPLIT,
+        help="the music split manifest; read only when the config sets "
+        "augment.music_unknown_share",
     )
     train.add_argument(
         "--no-deterministic",
@@ -1253,6 +1689,46 @@ def build_parser() -> argparse.ArgumentParser:
     )
     false_activation.set_defaults(handler=_cmd_false_activation)
 
+    detection_cmd = subparsers.add_parser(
+        "detection",
+        help="score every test-split command clip in one continuous stream at every "
+        "threshold in eval.threshold_sweep, and record the hits",
+    )
+    _add_common(detection_cmd)
+    detection_cmd.add_argument(
+        "--checkpoint", type=Path, required=True, help="the .pt whose model is measured"
+    )
+    detection_cmd.add_argument(
+        "--split", default="test", choices=("val", "test"), help="split to score"
+    )
+    detection_cmd.add_argument(
+        "--runtime", choices=("pytorch", "onnxruntime"), default="pytorch"
+    )
+    detection_cmd.add_argument(
+        "--onnx", type=Path, default=None, help="the .onnx export; required with "
+        "--runtime onnxruntime"
+    )
+    detection_cmd.add_argument(
+        "--threads",
+        type=int,
+        required=True,
+        help="thread count to run with; recorded, so named rather than auto-detected",
+    )
+    detection_cmd.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="run even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    detection_cmd.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    detection_cmd.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    detection_cmd.add_argument("--notes", default="", help="free text stored in the record")
+    detection_cmd.set_defaults(handler=_cmd_detection)
+
     reproduce = subparsers.add_parser(
         "reproduce",
         help="compare two committed accuracy records for one seed and record the delta",
@@ -1289,6 +1765,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     breakdown.add_argument("--notes", default="", help="free text stored in the record")
     breakdown.set_defaults(handler=_cmd_breakdown)
+
+    heldout = subparsers.add_parser(
+        "heldout",
+        help="derive a music false-activation record's counts over the held-out tracks "
+        "of the split manifest, and record them",
+    )
+    heldout.add_argument(
+        "--record", type=Path, required=True, help="the false-activation music record"
+    )
+    heldout.add_argument(
+        "--split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the split manifest"
+    )
+    heldout.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    heldout.add_argument("--overwrite", action="store_true", help="replace a same-day record")
+    heldout.add_argument("--notes", default="", help="free text stored in the record")
+    heldout.set_defaults(handler=_cmd_heldout)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"

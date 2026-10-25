@@ -128,6 +128,21 @@ def test_the_filename_carries_the_seed_so_a_sweep_does_not_collide():
     assert "seed2" in checkpoint_name(2)
 
 
+def test_a_variant_checkpoint_cannot_overwrite_the_baselines():
+    assert checkpoint_name(0) == "best_seed0.pt"
+    assert checkpoint_name(0, "-music0.25") == "best_seed0-music0.25.pt"
+
+
+def test_training_under_a_music_share_without_the_music_bank_is_refused(smoke_config):
+    from dataclasses import replace
+
+    from sentinel_kws.train.loop import train_one_seed
+
+    augment = replace(smoke_config.augment, music_unknown_share=0.25)
+    with pytest.raises(ValueError, match="pass the music bank"):
+        train_one_seed(replace(smoke_config, augment=augment), None, None, seed=0)
+
+
 def test_config_drift_names_the_sections_that_differ(written, smoke_config):
     _, path = written
     loaded = load_checkpoint(path)

@@ -20,6 +20,7 @@ import torch
 from torch.utils.data import Dataset
 
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+from sentinel_kws.data.music_bank import MusicBank
 from sentinel_kws.data.sampling import Example, render
 
 
@@ -42,6 +43,7 @@ class PlanDataset(Dataset):
         cache: WaveformCache,
         backgrounds: BackgroundBank,
         transform: Callable[[np.ndarray], np.ndarray] | None = None,
+        music: MusicBank | None = None,
     ) -> None:
         if not plan:
             raise ValueError("plan is empty: nothing to iterate")
@@ -49,13 +51,14 @@ class PlanDataset(Dataset):
         self.cache = cache
         self.backgrounds = backgrounds
         self.transform = transform
+        self.music = music
 
     def __len__(self) -> int:
         return len(self.plan)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
         example = self.plan[index]
-        waveform = render(example, self.cache, self.backgrounds)
+        waveform = render(example, self.cache, self.backgrounds, self.music)
         if self.transform is not None:
             waveform = self.transform(waveform)
         # from_numpy on a fresh array: render() always returns one, so no tensor
