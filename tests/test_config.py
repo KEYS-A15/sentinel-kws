@@ -9,8 +9,10 @@ from sentinel_kws.config import (
     FeatureConfig,
     default_config_path,
     from_mapping,
+    intervention_config_path,
     load_config,
     to_mapping,
+    variant_suffix,
 )
 
 
@@ -141,11 +143,30 @@ def test_n_freqs_matches_the_rfft_width():
 
 def test_augment_config_validates():
     with pytest.raises(ValueError, match="snr_db_range"):
-        AugmentConfig(time_shift_ms=100, noise_prob=0.8, snr_db_range=[20, 0])
+        AugmentConfig(100, 0.8, [20, 0], 0.0)
     with pytest.raises(ValueError, match="noise_prob"):
-        AugmentConfig(time_shift_ms=100, noise_prob=1.5, snr_db_range=[0, 20])
+        AugmentConfig(100, 1.5, [0, 20], 0.0)
     with pytest.raises(ValueError, match="time_shift_ms"):
-        AugmentConfig(time_shift_ms=-1, noise_prob=0.8, snr_db_range=[0, 20])
+        AugmentConfig(-1, 0.8, [0, 20], 0.0)
+    with pytest.raises(ValueError, match="music_unknown_share"):
+        AugmentConfig(100, 0.8, [0, 20], 1.0)
+
+
+def test_the_variant_config_is_the_base_config_with_one_key_changed():
+    base = to_mapping(load_config())
+    variant = to_mapping(load_config(intervention_config_path()))
+    assert variant["augment"].pop("music_unknown_share") == 0.25
+    assert base["augment"].pop("music_unknown_share") == 0.0
+    assert variant == base
+
+
+def test_the_variant_suffix_is_empty_for_the_baseline_and_every_older_config():
+    assert variant_suffix(to_mapping(load_config())) == ""
+    assert variant_suffix(to_mapping(load_config(intervention_config_path()))) == "-music0.25"
+    older = to_mapping(load_config())
+    del older["augment"]["music_unknown_share"]
+    assert variant_suffix(older) == ""
+    assert from_mapping(older).augment.music_unknown_share is None
 
 
 # --- eval.threshold_sweep -----------------------------------------------------

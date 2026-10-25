@@ -937,6 +937,46 @@ def test_musan_split_never_silently_replaces_a_different_manifest(split_run, cap
 # --- sentinel detection -------------------------------------------------------
 
 
+def test_a_checkpoint_run_under_another_variants_config_is_refused(
+    trained, smoke_config_path, smoke_cache_dir, tmp_path, capsys
+):
+    import yaml
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    raw = yaml.safe_load(smoke_config_path.read_text(encoding="utf-8"))
+    raw["augment"]["music_unknown_share"] = 0.25
+    variant_config = tmp_path / "music.yaml"
+    variant_config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    code = cli.main(
+        [
+            "detection",
+            "--checkpoint", str(checkpoint),
+            "--config", str(variant_config),
+            "--cache-dir", str(smoke_cache_dir),
+            "--runtime", "pytorch",
+            "--threads", "1",
+            "--allow-config-drift",
+            "--results-dir", str(tmp_path / "results"),
+        ]
+    )
+    assert code == 2
+    assert "variant 'baseline'" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()
+
+
+def test_an_onnx_file_exported_from_another_checkpoint_is_refused(trained, tmp_path, capsys):
+    import argparse
+    from types import SimpleNamespace
+
+    _, workspace = trained
+    checkpoint = next((workspace / "checkpoints").glob("*.pt"))
+    args = argparse.Namespace(checkpoint=checkpoint, onnx=tmp_path / "other.onnx")
+    stamped = SimpleNamespace(metadata={"checkpoint_sha256": "0" * 64})
+    assert not cli._export_of(stamped, args)
+    assert "export this checkpoint" in capsys.readouterr().err
+
+
 def test_detection_writes_one_record_that_partitions_the_test_clips(
     trained, smoke_config_path, smoke_config, smoke_cache_dir, built_splits, tmp_path
 ):

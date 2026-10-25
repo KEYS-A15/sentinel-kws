@@ -275,6 +275,8 @@ class OnnxRuntime:
             str(path), sess_options=options, providers=["CPUExecutionProvider"]
         )
         self._input_name = self._session.get_inputs()[0].name
+        #: What `export_onnx` stamped: names the checkpoint the graph came from.
+        self.metadata = dict(self._session.get_modelmeta().custom_metadata_map)
         _, self._n_mels, self._n_frames = self._session.get_inputs()[0].shape
 
     def predict_posteriors(self, features: np.ndarray) -> np.ndarray:

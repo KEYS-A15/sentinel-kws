@@ -24,7 +24,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from statistics import NormalDist
 from statistics import mean as _mean
@@ -33,6 +33,12 @@ from typing import Any
 
 import numpy as np
 
+from sentinel_kws.config import (
+    intervention_config_path,
+    load_config,
+    to_mapping,
+    variant_suffix,
+)
 from sentinel_kws.data.musan import RECORDED_SUBSETS as MUSAN_SUBSETS
 from sentinel_kws.labels import TARGET_WORDS
 from sentinel_kws.results import (
@@ -1103,6 +1109,83 @@ def sampling_floor_note(records: Iterable[ResultRecord]) -> str:
     )
 
 
+#: A variant suffix as `config.variant_suffix` writes one, at the end of a task.
+_VARIANT_IN_TASK = re.compile(r"-music[0-9.]+$")
+
+
+def check_variants(records: Iterable[ResultRecord]) -> None:
+    """Refuse a record whose task does not carry the variant its own config names.
+
+    The task decides which row a record lands in, so a music-trained run filed under
+    the baseline's task would render as a fourth baseline seed -- or, at a seed the
+    baseline already has, as nothing at all after `_by_task` refused it.
+    """
+    for record in records:
+        named = _VARIANT_IN_TASK.search(record.task)
+        expected = variant_suffix(record.provenance.config)
+        if (named.group(0) if named else "") != expected:
+            raise ValueError(
+                f"{record.filename} is filed under task {record.task!r}, but its config "
+                f"names variant {expected or 'baseline'!r}"
+            )
+
+
+def _per_variant(rows: Sequence[Row], variants: Sequence[str]) -> tuple[Row, ...]:
+    """Each row once per variant, side by side, the baseline's label unchanged."""
+    return tuple(
+        replace(row, label=f"{row.label} [{v[1:]}]" if v else row.label, task=row.task + v)
+        for row in rows
+        for v in variants
+    )
+
+
+def tradeoff_table(
+    records: Iterable[ResultRecord], thresholds: Sequence[float], variants: Sequence[str]
+) -> str:
+    """Held-out music rate beside hit rate, per threshold and variant.
+
+    The two halves come from different records, `sentinel heldout` and `sentinel
+    detection`, so this joins two rows' cells rather than one row's. A variant that
+    lowers the music rate only by firing less shows up here as a lower hit rate at
+    the same threshold, and two variants can be compared at matched hit rate.
+    """
+    grouped = _by_task(records)
+    header = [
+        "Threshold",
+        "Held-out scored (h)",
+        "Held-out rate (per scored h)",
+        "Held-out seeds",
+        "Clips",
+        "Hit rate",
+        "Detection seeds",
+    ]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in header) + " |",
+    ]
+    for threshold in thresholds:
+        label = threshold_label(threshold)
+        heldout = (
+            Column(header="", key="#scored_hours", precision=2),
+            Column(header="", key=f"#rate_per_scored_hour.{label}", precision=2),
+            Column(header="", key="@seed"),
+        )
+        detected = (
+            Column(header="", key="clips"),
+            Column(header="", key=f"#hit_rate.{label}", precision=4),
+            Column(header="", key="@seed"),
+        )
+        _check_denominators(heldout, [Row(label="", task="", columns=heldout)])
+        for variant in variants:
+            cells = []
+            for task, columns in ((heldout_task(), heldout), (TASK_DETECTION, detected)):
+                row = Row(label="", task=task + variant, columns=columns)
+                cells += _cells(row, columns, grouped.get(row.task, ()))
+            name = f"{label} [{variant[1:]}]" if variant else label
+            lines.append("| " + " | ".join([name, *cells]) + " |")
+    return "\n".join(lines)
+
+
 def _plural(count: int, noun: str) -> str:
     """`seed` or `seeds`, to agree with the count rendered beside it.
 
@@ -1116,6 +1199,7 @@ def readme_tables(
     records: Iterable[ResultRecord],
     snr_sweep: Sequence[float | None],
     threshold_sweep: Sequence[float],
+    variants: Sequence[str] | None = None,
 ) -> dict[str, str]:
     """Every README results section, rendered from the records that exist.
 
@@ -1124,11 +1208,24 @@ def readme_tables(
     a table drifts from the records the table is rendered from. A section with no
     records renders a full row of `PENDING`, which is the honest rendering of an
     unmeasured phase.
+
+    `variants` are the task suffixes (`config.variant_suffix`) given rows of their
+    own, beside the baseline's, in the tables the intervention's criteria read. By
+    default the baseline and `configs/music-unknown.yaml`'s, read from the file
+    rather than typed, so the README's rows follow the config that names them.
     """
+    if variants is None:
+        intervention = load_config(intervention_config_path())
+        variants = ("", variant_suffix(to_mapping(intervention)))
     materialised = tuple(records)
+    check_variants(materialised)
+
+    def each(rows: Sequence[Row]) -> tuple[Row, ...]:
+        return _per_variant(rows, variants)
+
     return {
         "accuracy": markdown_table(
-            ACCURACY_COLUMNS, ACCURACY_ROWS, materialised, label_header="Model"
+            ACCURACY_COLUMNS, each(ACCURACY_ROWS), materialised, label_header="Model"
         ),
         "snr_sweep": markdown_table(
             snr_sweep_columns(snr_sweep),
@@ -1142,31 +1239,31 @@ def readme_tables(
         ),
         "false_activation": markdown_table(
             FALSE_ACTIVATION_COLUMNS,
-            false_activation_rows(threshold_sweep),
+            each(false_activation_rows(threshold_sweep)),
             materialised,
             label_header="Subset @ threshold",
         ),
         "false_activation_labels": markdown_table(
             FALSE_ACTIVATION_LABEL_COLUMNS,
-            false_activation_label_rows(threshold_sweep),
+            each(false_activation_label_rows(threshold_sweep)),
             materialised,
             label_header="Subset @ threshold",
         ),
         "false_activation_source": markdown_table(
             FALSE_ACTIVATION_SOURCE_COLUMNS,
-            FALSE_ACTIVATION_SOURCE_ROWS,
+            each(FALSE_ACTIVATION_SOURCE_ROWS),
             materialised,
             label_header="Subset",
         ),
         "detection": markdown_table(
             DETECTION_COLUMNS,
-            detection_rows(threshold_sweep),
+            each(detection_rows(threshold_sweep)),
             materialised,
             label_header="Split @ threshold",
         ),
         "false_activation_heldout": markdown_table(
             HELDOUT_COLUMNS,
-            heldout_rows(threshold_sweep),
+            each(heldout_rows(threshold_sweep)),
             materialised,
             label_header="Subset @ threshold",
         ),
@@ -1179,8 +1276,9 @@ def readme_tables(
             materialised,
             label_header="Subset / genre",
         ),
+        "tradeoff": tradeoff_table(materialised, threshold_sweep, variants),
         "export_parity": markdown_table(
-            EXPORT_PARITY_COLUMNS, EXPORT_PARITY_ROWS, materialised, label_header="Model"
+            EXPORT_PARITY_COLUMNS, each(EXPORT_PARITY_ROWS), materialised, label_header="Model"
         ),
         "accuracy_reproduction": reproduction_note(materialised),
     }

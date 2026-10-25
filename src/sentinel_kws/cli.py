@@ -24,7 +24,12 @@ from pathlib import Path
 from typing import Any
 
 from sentinel_kws import __version__, reporting, results
-from sentinel_kws.config import Config, load_config, to_mapping
+from sentinel_kws.config import (
+    Config,
+    load_config,
+    to_mapping,
+    variant_suffix,
+)
 from sentinel_kws.data.music_split import DEFAULT_MANIFEST as DEFAULT_MUSIC_SPLIT
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
@@ -54,6 +59,49 @@ def _splits_for(config: Config) -> DatasetSplits:
         seed=config.data.seed,
         unknown_ratio=config.data.unknown_ratio,
     )
+
+
+def _variant(checkpoint: Any, config: Config) -> str | None:
+    """The variant the checkpoint and `--config` both name, or None after saying why.
+
+    Not covered by `--allow-config-drift`: the record takes its config, and so its
+    task, from `--config` while its numbers come from the checkpoint, so a mismatch
+    files one model's numbers under the other's name.
+    """
+    trained = variant_suffix(to_mapping(checkpoint.config))
+    given = variant_suffix(to_mapping(config))
+    if trained != given:
+        print(
+            f"error: the checkpoint is variant {trained or 'baseline'!r} and "
+            f"{config.source} is {given or 'baseline'!r}; run it under the config "
+            "that trained it",
+            file=sys.stderr,
+        )
+        return None
+    return trained
+
+
+def _export_of(runtime: Any, args: argparse.Namespace) -> bool:
+    """Whether `--onnx` was exported from `--checkpoint`, by the digest `export_onnx`
+    stamped into it.
+
+    The numbers come from the graph and the record's name and config from the
+    checkpoint, so a baseline export run beside a variant checkpoint would publish
+    the baseline's rates as the variant's.
+    """
+    import hashlib
+
+    stamped = runtime.metadata.get("checkpoint_sha256")
+    actual = hashlib.sha256(Path(args.checkpoint).read_bytes()).hexdigest()
+    if stamped != actual:
+        print(
+            f"error: {args.onnx} was exported from a checkpoint hashing "
+            f"{str(stamped)[:12]}, not {args.checkpoint} ({actual[:12]}); export this "
+            "checkpoint with `sentinel export`",
+            file=sys.stderr,
+        )
+        return False
+    return True
 
 
 def _device_info(backend: str) -> Any:
@@ -263,7 +311,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_ACCURACY.name,
-        task=reporting.TASK_ACCURACY,
+        task=reporting.TASK_ACCURACY + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=result.input_hash,
@@ -302,6 +350,9 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         )
         if not args.allow_config_drift:
             return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
 
     splits = _splits_for(config)
     cache = WaveformCache.open(
@@ -350,7 +401,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_SNR_SWEEP.name,
-        task=reporting.TASK_SNR_SWEEP,
+        task=reporting.TASK_SNR_SWEEP + variant,
         provenance=results.build_provenance(
             config=to_mapping(config),
             # The manifest alone does not identify an evaluation pass: the split and
@@ -436,7 +487,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_EXPORT_PARITY.name,
-        task=reporting.TASK_EXPORT_PARITY,
+        task=reporting.TASK_EXPORT_PARITY + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=results.hash_mapping(
@@ -489,6 +540,8 @@ def _cmd_latency(args: argparse.Namespace) -> int:
         task = reporting.TASK_LATENCY_PYTORCH
     else:
         runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
         backend, backend_package = "onnxruntime-cpu", "onnxruntime"
         task = reporting.TASK_LATENCY_ONNX
 
@@ -521,7 +574,7 @@ def _cmd_latency(args: argparse.Namespace) -> int:
     )
     record = results.ResultRecord(
         kind=results.KIND_LATENCY.name,
-        task=task,
+        task=task + variant_suffix(to_mapping(config)),
         provenance=results.build_provenance(
             config=to_mapping(config),
             input_hash=results.hash_mapping(
@@ -601,6 +654,9 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
 
     archive = musan.MusanArchive(args.archive)
 
@@ -612,6 +668,8 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         backend, backend_package = "pytorch-cpu", "torch"
     else:
         runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
         backend, backend_package = "onnxruntime-cpu", "onnxruntime"
 
     stream = stream_config_from(config)
@@ -717,7 +775,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         records.append(
             results.ResultRecord(
                 kind=results.KIND_FALSE_ACTIVATION.name,
-                task=reporting.false_activation_task(subset),
+                task=reporting.false_activation_task(subset) + variant,
                 provenance=results.build_provenance(
                     config=to_mapping(config),
                     input_hash=results.hash_mapping(
@@ -759,7 +817,9 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     # One detail file for the run, bound into every record by its digest. Named
     # for the run, not a subset: it covers all of them.
     payload = detail.encode(detail.header(labels), rows)
-    detail_name = results.detail_filename("false-activation-musan", records[0].provenance)
+    detail_name = results.detail_filename(
+        "false-activation-musan" + variant, records[0].provenance
+    )
     reference = results.DetailFile(
         path=PurePosixPath(results.DETAIL_DIR, detail_name).as_posix(),
         sha256=results.normalised_digest_of(payload),
@@ -832,6 +892,9 @@ def _cmd_detection(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return 2
 
     if args.runtime == "pytorch":
         import torch
@@ -841,6 +904,8 @@ def _cmd_detection(args: argparse.Namespace) -> int:
         backend, backend_package = "pytorch-cpu", "torch"
     else:
         runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return 2
         backend, backend_package = "onnxruntime-cpu", "onnxruntime"
 
     splits = _splits_for(config)
@@ -875,7 +940,7 @@ def _cmd_detection(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_DETECTION.name,
-        task=reporting.TASK_DETECTION,
+        task=reporting.TASK_DETECTION + variant,
         provenance=results.build_provenance(
             config=to_mapping(config),
             # The plan names every clip, gap recording, offset and gain: the stream
@@ -980,7 +1045,8 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_REPRODUCTION.name,
-        task=reporting.TASK_ACCURACY_REPRODUCTION,
+        task=reporting.TASK_ACCURACY_REPRODUCTION
+        + variant_suffix(candidate.provenance.config),
         # The candidate's own provenance, not a fresh one for "whenever this
         # comparison happened to run": every field here -- commit, config,
         # timestamp -- describes the run this record reports on, and a provenance
@@ -1070,7 +1136,8 @@ def _cmd_breakdown(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_FALSE_ACTIVATION_BREAKDOWN.name,
-        task=f"false-activation-breakdown-musan-{subset}-{args.word}",
+        task=reporting.breakdown_task(subset, args.word)
+        + variant_suffix(source.provenance.config),
         provenance=results.build_provenance(
             config=source.provenance.config,
             input_hash=source.detail.sha256,
@@ -1177,7 +1244,7 @@ def _cmd_heldout(args: argparse.Namespace) -> int:
 
     record = results.ResultRecord(
         kind=results.KIND_FALSE_ACTIVATION_DERIVED.name,
-        task=reporting.heldout_task(),
+        task=reporting.heldout_task() + variant_suffix(source.provenance.config),
         provenance=results.build_provenance(
             config=source.provenance.config,
             # The split is an input like the audio: a changed manifest is a changed

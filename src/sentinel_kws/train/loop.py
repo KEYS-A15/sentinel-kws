@@ -49,7 +49,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-from sentinel_kws.config import Config
+from sentinel_kws.config import Config, to_mapping, variant_suffix
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
 from sentinel_kws.data.dataset import PlanDataset
 from sentinel_kws.data.sampling import Example, build_eval_plan, build_train_epoch
@@ -235,6 +235,14 @@ def train_one_seed(
     `on_step` receives `(steps done, total steps)` after every optimizer step, for a
     progress display; nothing it does can reach the model or the stats.
     """
+    if config.augment.music_unknown_share:
+        # Until sampling draws music, a run under this key would train the baseline
+        # and name it the variant. The change that adds the music bank removes this.
+        raise NotImplementedError(
+            "augment.music_unknown_share is not wired into sampling yet; training "
+            "under it would name a baseline run as the music variant"
+        )
+    variant = variant_suffix(to_mapping(config))
     started = time.perf_counter()
     seed_everything(seed, deterministic=deterministic)
     target_device = resolve_device(device) if isinstance(device, str) else device
@@ -353,7 +361,7 @@ def train_one_seed(
             best_state = deepcopy(model.state_dict())
             if checkpoint_dir is not None:
                 checkpoint_path = save_checkpoint(
-                    Path(checkpoint_dir) / checkpoint_name(seed),
+                    Path(checkpoint_dir) / checkpoint_name(seed, variant),
                     model,
                     config,
                     seed=seed,
