@@ -258,6 +258,37 @@ def _cmd_data_musan_split(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_data_music_bank(args: argparse.Namespace) -> int:
+    """Decode the music split's train tracks into the cache, for the music variant.
+
+    One MD5-checked pass over the archive. Only train tracks are written; the index
+    goes last and names the manifest by digest (`data.music_bank`).
+    """
+    from sentinel_kws.data import musan, music_bank
+    from sentinel_kws.progress import Progress
+
+    config = load_config(args.config)
+    bar = Progress("music bank", total=0, unit="tracks")
+
+    def progress(done: int, total: int) -> None:
+        bar.total = total
+        bar.update(done)
+
+    try:
+        index = music_bank.build(
+            musan.MusanArchive(args.archive),
+            args.split,
+            Path(args.cache_dir) / music_bank.DIRNAME,
+            config.data.sample_rate,
+            config.data.clip_samples,
+            progress=progress,
+        )
+    finally:
+        bar.close()
+    print(f"wrote {index}")
+    return 0
+
+
 # --- sentinel train -----------------------------------------------------------
 
 
@@ -272,6 +303,13 @@ def _cmd_train(args: argparse.Namespace) -> int:
         args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
     )
     seed = config.train.seeds[0] if args.seed is None else args.seed
+    music = None
+    if config.augment.music_unknown_share:
+        from sentinel_kws.data.music_bank import DIRNAME, MusicBank
+
+        music = MusicBank.open(
+            Path(args.cache_dir) / DIRNAME, args.music_split, config.data.sample_rate
+        )
     print(f"seed {seed}: {config.train.epochs} epochs over {len(splits.clips['train'])} clips")
 
     # One bar over the whole run's optimizer steps, pinned below the epoch lines:
@@ -304,6 +342,7 @@ def _cmd_train(args: argparse.Namespace) -> int:
             deterministic=not args.no_deterministic,
             on_epoch=on_epoch,
             on_step=on_step,
+            music=music,
         )
     finally:
         bar.close()
@@ -1476,6 +1515,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     musan_split.set_defaults(handler=_cmd_data_musan_split)
 
+    music = data_sub.add_parser(
+        "music-bank", help="decode the music split's train tracks for the music variant"
+    )
+    _add_common(music)
+    music.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted",
+    )
+    music.add_argument(
+        "--split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the music split manifest"
+    )
+    music.set_defaults(handler=_cmd_data_music_bank)
+
     train = subparsers.add_parser("train", help="train one seed and record its accuracy")
     _add_common(train)
     _add_run(train)
@@ -1491,6 +1545,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     train.add_argument(
         "--no-checkpoint", action="store_true", help="train without saving weights"
+    )
+    train.add_argument(
+        "--music-split",
+        type=Path,
+        default=DEFAULT_MUSIC_SPLIT,
+        help="the music split manifest; read only when the config sets "
+        "augment.music_unknown_share",
     )
     train.add_argument(
         "--no-deterministic",

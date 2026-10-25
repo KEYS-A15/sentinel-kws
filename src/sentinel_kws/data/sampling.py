@@ -43,14 +43,18 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from sentinel_kws import audio
 from sentinel_kws.config import AugmentConfig, DataConfig
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
-from sentinel_kws.labels import SILENCE_INDEX, UNKNOWN_LABEL
+from sentinel_kws.labels import SILENCE_INDEX, UNKNOWN_INDEX, UNKNOWN_LABEL
 from sentinel_kws.splits import ClipEntry, DatasetSplits
+
+if TYPE_CHECKING:
+    from sentinel_kws.data.music_bank import MusicBank
 
 #: Upper end of the gain applied to a background segment when it stands in for a
 #: _silence_ clip. Matches `audio.synthesize_silence`'s default: silence in this
@@ -79,13 +83,17 @@ class Example:
     background_offset: int = 0
     snr_db: float | None = None
     silence_gain: float | None = None
+    #: A train track of the MUSAN music split, as `_unknown_`; None for every other
+    #: example. See `data.music_bank`.
+    music_name: str | None = None
+    music_offset: int = 0
 
     @property
     def is_silence(self) -> bool:
-        return self.clip_key is None
+        return self.clip_key is None and self.music_name is None
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "label_index": self.label_index,
             "clip_key": self.clip_key,
             "shift_samples": self.shift_samples,
@@ -94,6 +102,11 @@ class Example:
             "snr_db": self.snr_db,
             "silence_gain": self.silence_gain,
         }
+        # Only when set, so a plan without music serializes as it always has.
+        if self.music_name is not None:
+            payload["music_name"] = self.music_name
+            payload["music_offset"] = self.music_offset
+        return payload
 
 
 def _generator(*parts: object) -> np.random.Generator:
@@ -113,6 +126,7 @@ def render(
     example: Example,
     cache: WaveformCache,
     backgrounds: BackgroundBank,
+    music: MusicBank | None = None,
 ) -> np.ndarray:
     """Turn one :class:`Example` into a waveform. Pure.
 
@@ -121,6 +135,11 @@ def render(
     byte-reproducible and a training epoch auditable after the fact.
     """
     length = cache.clip_samples
+
+    if example.music_name is not None:
+        if music is None:
+            raise ValueError(f"{example.music_name} needs the music bank to render")
+        return music.segment(example.music_name, example.music_offset, length)
 
     if example.is_silence:
         if example.background_name is None or example.silence_gain is None:
@@ -167,6 +186,20 @@ def _check_backgrounds(examples: Sequence[Example], backgrounds: BackgroundBank)
         )
 
 
+def _check_music(examples: Sequence[Example], music: MusicBank | None) -> None:
+    """Refuse a plan naming a music track the bank does not hold.
+
+    The third check, as for noise: the manifest assigns tracks to sides, the bank
+    opens only against the train side, and this holds every plan to the bank. A
+    held-out track in training is invisible in the held-out rate, which simply comes
+    out lower than it should.
+    """
+    used = {e.music_name for e in examples if e.music_name is not None}
+    allowed = set(music.names) if music is not None else set()
+    if leaked := sorted(used - allowed):
+        raise ValueError(f"plan draws music from {leaked[:5]}, not train tracks of the split")
+
+
 def build_train_epoch(
     splits: DatasetSplits,
     backgrounds: BackgroundBank,
@@ -174,6 +207,7 @@ def build_train_epoch(
     augment: AugmentConfig,
     epoch: int,
     seed: int,
+    music: MusicBank | None = None,
 ) -> tuple[Example, ...]:
     """The plan for one training epoch.
 
@@ -181,6 +215,11 @@ def build_train_epoch(
     tenth of the unknown pool, different shifts, different noise and different
     silence. Two runs at the same `(seed, epoch)` draw the same thing, which is
     what makes a training run reproducible rather than merely random.
+
+    With `augment.music_unknown_share` set, that share of the `_unknown_` count is
+    music segments instead of unknown words, so the class keeps its size and the
+    other classes keep theirs. Unset, the generator makes exactly the draws it
+    always made, and a baseline epoch is the baseline epoch it was.
     """
     if backgrounds.split != _TRAIN:
         raise ValueError(
@@ -205,10 +244,15 @@ def build_train_epoch(
     epoch_size = len(targets) / denominator
     unknown_count = min(len(pool), int(round(data.unknown_ratio * epoch_size)))
     silence_count = int(round(data.silence_ratio * epoch_size))
+    share = augment.music_unknown_share
+    if share and music is None:
+        raise ValueError("augment.music_unknown_share is set but no music bank was given")
+    music_count = int(round(share * unknown_count)) if share else 0
+    word_count = unknown_count - music_count
 
     chosen_unknown = (
-        [pool[i] for i in rng.choice(len(pool), size=unknown_count, replace=False)]
-        if unknown_count
+        [pool[i] for i in rng.choice(len(pool), size=word_count, replace=False)]
+        if word_count
         else []
     )
 
@@ -250,8 +294,22 @@ def build_train_epoch(
             )
         )
 
+    if music_count:
+        assert music is not None
+        # Weighted by length, so every second of training music is equally likely.
+        spans = np.array([music.length_of(n) - data.clip_samples + 1 for n in music.names])
+        for track in rng.choice(len(spans), size=music_count, p=spans / spans.sum()):
+            examples.append(
+                Example(
+                    label_index=UNKNOWN_INDEX,
+                    music_name=music.names[int(track)],
+                    music_offset=int(rng.integers(spans[int(track)])),
+                )
+            )
+
     rng.shuffle(examples)
     _check_backgrounds(examples, backgrounds)
+    _check_music(examples, music)
     return tuple(examples)
 
 

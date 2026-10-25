@@ -661,6 +661,9 @@ uv run sentinel latency --checkpoint checkpoints/best_seed0.pt --runtime pytorch
 uv run sentinel false-activation --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
                                     # replay MUSAN at every eval.threshold_sweep value;
                                     # one record per subset (see DATASET.md for the download)
+uv run sentinel data music-bank     # decode the music split's train tracks into data/cache/music
+uv run sentinel train --config configs/music-unknown.yaml --seed 0
+                                    # the music variant; writes checkpoints/best_seed0-music0.25.pt
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

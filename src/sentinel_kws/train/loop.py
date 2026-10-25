@@ -52,10 +52,12 @@ from torch.utils.data import DataLoader
 from sentinel_kws.config import Config, to_mapping, variant_suffix
 from sentinel_kws.data.cache import BackgroundBank, WaveformCache
 from sentinel_kws.data.dataset import PlanDataset
+from sentinel_kws.data.music_bank import MusicBank
 from sentinel_kws.data.sampling import Example, build_eval_plan, build_train_epoch
 from sentinel_kws.features.mel_torch import LogMelSpectrogram
 from sentinel_kws.labels import NUM_CLASSES
 from sentinel_kws.models import model_from_config
+from sentinel_kws.results import hash_mapping
 from sentinel_kws.splits import DatasetSplits, manifest_hash
 from sentinel_kws.train.checkpoint import checkpoint_name, save_checkpoint
 from sentinel_kws.train.evaluate import EvaluationResult, evaluate_plan
@@ -221,6 +223,7 @@ def train_one_seed(
     deterministic: bool = True,
     on_epoch: Callable[[EpochStats], None] | None = None,
     on_step: Callable[[int, int], None] | None = None,
+    music: MusicBank | None = None,
 ) -> TrainingResult:
     """Train one seed to completion and return its result. Writes no results file.
 
@@ -234,13 +237,24 @@ def train_one_seed(
     prints nothing until it finishes is a run people kill at epoch four.
     `on_step` receives `(steps done, total steps)` after every optimizer step, for a
     progress display; nothing it does can reach the model or the stats.
+
+    `music` is the train side of the music split (`data.music_bank`), required when
+    `augment.music_unknown_share` is set. The split's manifest digest then joins the
+    input hash, so a run under a changed split cannot pass as the same experiment;
+    a baseline run's input hash is the manifest hash it always was.
     """
-    if config.augment.music_unknown_share:
-        # Until sampling draws music, a run under this key would train the baseline
-        # and name it the variant. The change that adds the music bank removes this.
-        raise NotImplementedError(
-            "augment.music_unknown_share is not wired into sampling yet; training "
-            "under it would name a baseline run as the music variant"
+    share = config.augment.music_unknown_share
+    if share and music is None:
+        raise ValueError("augment.music_unknown_share is set; pass the music bank")
+    input_hash = manifest_hash(splits)
+    if share:
+        assert music is not None
+        input_hash = hash_mapping(
+            {
+                "manifest_hash": input_hash,
+                "music_split_sha256": music.index["manifest_sha256"],
+                "music_archive_sha256": music.index["archive_sha256"],
+            }
         )
     variant = variant_suffix(to_mapping(config))
     started = time.perf_counter()
@@ -275,7 +289,7 @@ def train_one_seed(
 
     def plan_for(epoch: int) -> tuple[Example, ...]:
         return build_train_epoch(
-            splits, train_backgrounds, config.data, config.augment, epoch, seed
+            splits, train_backgrounds, config.data, config.augment, epoch, seed, music
         )
 
     # Sized from epoch 0's plan, and only epoch 0's: the composition is fixed across
@@ -308,7 +322,7 @@ def train_one_seed(
         plan = first_plan if epoch == 0 else plan_for(epoch)
         model.train()
         loader = DataLoader(
-            PlanDataset(plan, cache, train_backgrounds),
+            PlanDataset(plan, cache, train_backgrounds, music=music),
             batch_size=config.train.batch_size,
             # The plan is already shuffled, by a generator seeded from (seed, epoch).
             # Leaving the shuffle here would hand the data order to torch's global
@@ -421,7 +435,7 @@ def train_one_seed(
         test_accuracy=test_evaluation.top1,
         parameters=model.parameter_count(),
         duration_seconds=time.perf_counter() - started,
-        input_hash=manifest_hash(splits),
+        input_hash=input_hash,
         architecture=model.describe(),
         test_evaluation=test_evaluation,
         checkpoint_path=checkpoint_path,
