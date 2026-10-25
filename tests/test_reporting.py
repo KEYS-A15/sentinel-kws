@@ -262,7 +262,8 @@ def test_a_disagreement_across_records_is_shown_not_hidden():
 
 
 def test_a_default_column_surfaces_disagreement_instead_of_averaging_it():
-    """`unique` is the default because averaging must be asked for.
+    """A metric's default shows every record's value, because averaging must be
+    asked for.
 
     Two records reporting different parameter counts average to a number describing
     no run that happened, and nothing in the rendered cell would distinguish it from
@@ -278,12 +279,29 @@ def test_a_default_column_surfaces_disagreement_instead_of_averaging_it():
     ]
     rows = (Row(label="DS-CNN", task="accuracy"),)
     default = Column(header="Params", key="parameters")  # no aggregate= given
-    assert default.aggregate == "unique"
+    assert default.aggregate == "each"
+    assert Column(header="Commit", key="@commit").aggregate == "unique"
 
     cell = reporting.markdown_table((default,), rows, records).splitlines()[2]
     assert "1234 / 91234" in cell
     # 57234 is the mean of the two invented counts. It must not appear.
     assert "57234" not in cell
+
+
+def test_every_seed_keeps_its_value_in_seed_order_even_when_equal():
+    """Three seeds firing 19, 27, 27 once rendered `19 / 27` beside `0 / 1 / 2`.
+
+    A dropped duplicate shifts every value after it onto the wrong seed, or reads
+    as a seed with no record. Records arrive here out of seed order on purpose.
+    """
+    records = [_accuracy_at(s, a) for s, a in ((2, 0.8), (0, 0.9), (1, 0.8))]
+    columns = (
+        Column(header="Test accuracy", key="test_accuracy"),
+        Column(header="Seed", key="@seed"),
+    )
+    rows = (Row(label="DS-CNN", task="accuracy"),)
+    cells = reporting.markdown_table(columns, rows, records).splitlines()[2]
+    assert cells == "| DS-CNN | 0.9 / 0.8 / 0.8 | 0 / 1 / 2 |"
 
 
 def test_averaging_is_only_ever_explicit():
@@ -316,9 +334,9 @@ def test_every_declared_column_states_its_aggregate():
     assert all(c.aggregate in reporting.AGGREGATES for c in declared)
 
 
-def test_agreeing_records_render_the_value_once():
+def test_agreeing_records_render_the_value_once_under_unique():
     records = [_accuracy_at(0, 0.9), _accuracy_at(1, 0.9)]
-    columns = (Column(header="Params", key="parameters"),)
+    columns = (Column(header="Params", key="parameters", aggregate="unique"),)
     rows = (Row(label="DS-CNN", task="accuracy"),)
     assert "| DS-CNN | 1234 |" in reporting.markdown_table(columns, rows, records)
 
@@ -417,8 +435,9 @@ def test_several_ready_made_intervals_are_all_rendered():
         assert f"[{bounds[0]:.2f}, {bounds[1]:.2f}]" in cell
 
 
-def test_identical_intervals_across_records_collapse_to_one():
-    """Deduplication, not truncation: three agreeing records are not three cells."""
+def test_identical_intervals_across_records_render_once_per_seed():
+    """Three seeds, three intervals, even when they agree: a collapsed cell reads as
+    one seed beside a Seed cell listing three."""
     records = [
         _record(
             "false-activation", provenance=_provenance("false-activation", seeds=(seed,))
@@ -430,7 +449,7 @@ def test_identical_intervals_across_records_collapse_to_one():
     )
     rows = (Row(label="Non-command audio", task="false-activation"),)
     cell = reporting.markdown_table((SCORED, column), rows, records).splitlines()[2]
-    assert cell.count("[") == 1
+    assert cell.count("[") == 3
 
 
 def test_a_ready_made_interval_cannot_be_pooled_with_a_point_value():
