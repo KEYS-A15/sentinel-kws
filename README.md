@@ -36,7 +36,8 @@ its measurement duration and a confidence interval.
 | Offline replay (latency harness, same trigger state machine) | Implemented, tested |
 | Streaming daemon | Not started |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
-| Detection rate on command audio, per threshold | Not started |
+| Detection rate on command audio, per threshold | Implemented, tested, measured |
+| MUSAN music as `_unknown_` (artist split, retrain) | Criteria committed, not trained |
 
 ## Results
 
@@ -161,7 +162,8 @@ each row's own scored hours: the groups are not the same size. The groups also
 differ in genre mix, which the split does not control for; see the correction
 below.
 
-**`on` sits high across all of the music, and it splits by genre, not by vocals.**
+**For seed 0, `on` sits high across all of the music, and it splits by genre, not
+by vocals.**
 On instrumental tracks the mean posterior for `on` is 0.194 over every window,
 fired or not. The median track sits at 0.174 and the middle half at 0.114 to 0.245.
 `on` is the most probable class in 26.4% of all windows. On the speech subset the
@@ -186,7 +188,13 @@ of the instrumental group's 27.40 scored hours, but only 0.86 of the vocal group
 which is consistent with sung words being heard, but that says nothing about `on`.
 These records do not say what in western art music raises the `on` posterior.
 
-The breakdown below is derived from the run's per-recording detail file by
+**The breakdown and genre tables are seed 0 only, and `on` is seed 0's failure,
+not the architecture's.** Seeds 1 and 2 fail on `go` and `down` instead, and `on`
+is a small share of their firings: see "Fired as" in the held-out table and the
+per-subset table further down. Music fires every seed; which word it fires as
+changes with the seed. Neither table has been derived for seeds 1 and 2.
+
+The breakdown below is derived from seed 0's per-recording detail file by
 `sentinel breakdown`, which writes a record of its own. Genres are MUSAN's
 annotations. A track can list several genres and counts under each one, so genre
 rows overlap and do not sum to a total. The genre table has no interval: firings
@@ -317,6 +325,10 @@ false-activation figure.
 | test @ 0.99 | 4074 | 146 / 85 / 97 | 0.0358 / 0.0209 / 0.0238 | [0.0306, 0.0420] / [0.0169, 0.0257] / [0.0196, 0.0290] | 0 | 3928 / 3989 / 3977 | 0 | 1.13 | 0 / 1 / 2 |
 <!-- sentinel:report detection end -->
 
+At 0.85 the trigger hits 60–63% of test commands against 94.6% isolated-clip
+accuracy, so the trigger policy, not the classifier, is where most detections are
+lost.
+
 <!-- sentinel:report false_activation begin -->
 | Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |
 | --- | --- | --- | --- | --- | --- |
@@ -437,6 +449,34 @@ Where each subset's rows came from:
 | music-unannotated | MUSAN | openslr-17 | 15 | 0.90 | 0.90 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-music-unannotated_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 | noise | MUSAN | openslr-17 | 930 | 6.23 | 5.89 | 0.85 | 0c472d4fc0c5141eca47ad1ffeb2a7df | 86d1061c7e15b5c9e906777685c519701df51bfde3001e1070dcc9ffac955ee1 | onnxruntime-cpu | 1.30.0 | 16 | 679c0df / 81d9462 | false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261014.json / false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261024.json / false-activation-musan-noise_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 <!-- sentinel:report false_activation_source end -->
+
+### Music as `_unknown_`: pass/fail, fixed before retraining
+
+The intervention adds the training side of `manifests/musan-music-split.json` to
+`_unknown_`, at a fixed 0.25 of that class, and retrains seeds 0, 1 and 2. These
+criteria were committed before any training code for it existed. Each baseline
+figure is quoted from a table above. Unless stated otherwise, everything is at the
+configured threshold of 0.85.
+
+The intervention passes only if all four hold:
+
+1. **Primary.** Every intervention seed's held-out music false-activation rate is
+   below the best baseline seed's, 36.14 per scored hour. It is measured on the
+   same 172 held-out tracks, by `sentinel heldout` under the same manifest hash.
+2. **Detection.** No intervention seed's hit rate falls below the worst baseline
+   seed's, 0.6021.
+3. **Accuracy.** The intervention's 3-seed test-accuracy interval overlaps or sits
+   above the baseline's [0.9411, 0.9501]. It fails if its upper bound is below
+   0.9411.
+4. **No collateral damage.** Every intervention seed's speech and noise
+   false-activation rates are at or below the worst baseline seed's for that
+   subset: 40.90 per scored hour on speech and 67.23 on noise.
+
+Failing any one fails the intervention.
+
+Whether it passes or fails, this README shows the full trade-off for both models.
+That is held-out false-activation rate against hit rate at all eight thresholds,
+so the two can be compared at matched detection, not only at 0.85.
 
 ## Install
 
