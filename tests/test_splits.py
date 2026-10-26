@@ -386,7 +386,8 @@ def test_the_real_thinned_manifest_still_matches_the_committed_accuracy_records(
     root = repo / config.data.root_path
     if not root.is_dir():
         pytest.skip(f"no dataset at {root}")
-    accuracy = [r for r in results.load_records(repo / "results") if r.kind == "accuracy"]
+    # The baseline task only: a variant's input hash also covers its training music.
+    accuracy = [r for r in results.load_records(repo / "results") if r.task == "accuracy"]
     if not accuracy:
         pytest.skip("no committed accuracy records")
     built = splits.build_splits(
