@@ -37,7 +37,7 @@ its measurement duration and a confidence interval.
 | Streaming daemon | Not started |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
 | Detection rate on command audio, per threshold | Implemented, tested, measured |
-| MUSAN music as `_unknown_` (artist split, retrain) | Measured: fails 2 of 4 pre-registered criteria. Threshold follow-up: rule and criteria committed, not measured |
+| MUSAN music as `_unknown_` (artist split, retrain) | Measured, not adopted: fails 2 of 4 criteria at 0.85, and 1 of 3 at the validation-chosen 0.8 |
 
 ## Results
 
@@ -687,6 +687,18 @@ figure at 0.85, from the tables above. The variant passes only if all three hold
 Accuracy does not depend on the threshold and was already read above, so it is not
 restated here.
 
+#### Verdict: the variant fails at its selected threshold
+
+The rule selected 0.8 for the variant. At 0.8 it fails one of the three criteria, on
+the `[music0.25]` row below.
+
+- **3. No collateral damage: fails.** Speech is 41.09 and 48.38 per scored hour on
+  seeds 0 and 1, above the worst baseline seed's 40.90. Noise is 92.52 on seed 2,
+  above 67.23.
+- **1. Held-out music: passes.** 1.54 / 2.19 / 2.19 per scored hour, against a bar
+  of 36.14.
+- **2. Test detection: passes.** 0.6622 / 0.6794 / 0.6917, against a bar of 0.6021.
+
 Validation-split detection is the rule's only input. Each row gives the per-seed hits
 and hit rates and the 3-seed mean the rule compares:
 
@@ -722,6 +734,17 @@ Applied to 6 validation records (seeds 0 / 1 / 2, 3703 clips each): the baseline
 | baseline @ 0.85 | 12.34 | 45.95 / 36.14 / 57.30 | 0.6210 / 0.6289 / 0.6021 | 60.29 | 26.65 / 40.90 / 35.79 | 5.89 | 31.92 / 29.20 / 67.23 | 0 / 1 / 2 |
 | [music0.25] @ 0.8 | 12.34 | 1.54 / 2.19 / 2.19 | 0.6622 / 0.6794 / 0.6917 | 60.29 | 41.09 / 48.38 / 37.45 | 5.89 | 41.08 / 26.99 / 92.52 | 0 / 1 / 2 |
 <!-- sentinel:report threshold_selection end -->
+
+### Outcome: music as `_unknown_` is not adopted
+
+At a threshold chosen on validation to detect at least as well as the baseline, music
+training cuts held-out music false activations from 36.14–57.30 to 1.54–2.19 per
+scored hour, and holds accuracy and test detection. But it pushes speech false
+activations above the worst baseline seed's on two of three seeds, and noise on one.
+It trades music errors for speech errors, and is not adopted.
+
+No further threshold rule will be tried on these records. A rule chosen after two
+failures would be fitted to the evaluation.
 
 ## Install
 
