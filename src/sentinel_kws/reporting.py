@@ -56,11 +56,12 @@ PENDING = "PENDING"
 #: Confidence level for every interval this module renders.
 CONFIDENCE = 0.95
 
-#: How several records for one task may be combined into one cell. `unique` is the
-#: default; `mean` has to be asked for by name. There is deliberately no "decide for
-#: me" option -- one existed, defaulted to averaging on disagreement, and turned a
-#: contradiction between two records into a plausible-looking number.
-AGGREGATES: frozenset[str] = frozenset({"unique", "mean", "interval", "n"})
+#: How several records for one task may be combined into one cell. `each` is the
+#: default for a metric and `unique` for provenance; `mean` has to be asked for by
+#: name. There is deliberately no "decide for me" option -- one existed, defaulted to
+#: averaging on disagreement, and turned a contradiction between two records into a
+#: plausible-looking number.
+AGGREGATES: frozenset[str] = frozenset({"each", "unique", "mean", "interval", "n"})
 
 #: Two-sided 95% critical values of Student's t by degrees of freedom. A table
 #: rather than a computed quantile because the standard library has no t
@@ -353,9 +354,17 @@ class Column:
     that supplied the row rather than typed next to it where it can come to name
     something else.
 
-    `aggregate` says how several records for one task combine: `unique` (the default
-    -- every distinct value is shown, so a disagreement between records is surfaced
-    rather than resolved), `mean`, `interval`, or `n` (how many records).
+    `aggregate` says how several records for one task combine: `each` (every record's
+    value, in seed order, equal or not), `unique` (every distinct value, so a
+    disagreement between records is surfaced rather than resolved), `mean`,
+    `interval`, or `n` (how many records). Unset, it is `unique` for a provenance key
+    and `each` for anything else.
+
+    **A per-seed measurement is `each`, never `unique`.** Three seeds firing 19, 27
+    and 27 times once rendered as `19 / 27` beside a Seed cell of `0 / 1 / 2`, which
+    reads as two seeds, or as seed 2 missing. `unique` is for a value every record
+    should share -- a corpus, a duration, a clip count -- where a second value is a
+    contradiction to show, not a seed to line up.
 
     **The default is deliberately not an average.** Averaging has to be asked for. A
     column that averaged whatever it was handed would render two records reporting
@@ -367,9 +376,12 @@ class Column:
     header: str
     key: str
     precision: int | None = None
-    aggregate: str = "unique"
+    aggregate: str | None = None
 
     def __post_init__(self) -> None:
+        if self.aggregate is None:
+            default = "unique" if self.key.startswith("@") else "each"
+            object.__setattr__(self, "aggregate", default)
         if self.key.startswith("@") and self.key not in _PROVENANCE:
             raise ValueError(
                 f"unknown provenance column {self.key!r}; known keys are "
@@ -458,9 +470,7 @@ def _combine_intervals(present: Sequence[Any], column: Column) -> str:
             "one record's interval cannot be pooled with another record's point value"
         )
     if intervals:
-        return " / ".join(
-            _distinct(_format_interval(bounds, column.precision) for bounds in intervals)
-        )
+        return " / ".join(_format_interval(bounds, column.precision) for bounds in intervals)
     return _format_interval(confidence_interval(present), column.precision)
 
 
@@ -479,10 +489,13 @@ def _combine(values: Sequence[Any], column: Column) -> str:
                 f"column {column.header!r} cannot average non-numeric values"
             )
         return format_cell(_mean(float(v) for v in present), column.precision)
+    cells = [format_cell(v, column.precision) for v in present]
+    if column.aggregate == "each":
+        return " / ".join(cells)
     # `unique`: a disagreement is shown rather than hidden, because two records
     # reporting different parameter counts is information, and their average is a
     # number neither of them measured.
-    return " / ".join(_distinct(format_cell(v, column.precision) for v in present))
+    return " / ".join(_distinct(cells))
 
 
 def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
@@ -527,6 +540,9 @@ def _by_task(records: Iterable[ResultRecord]) -> dict[str, list[ResultRecord]]:
 
 
 def _cells(row: Row, columns: Sequence[Column], group: Sequence[ResultRecord]) -> list[str]:
+    """One row's cells, from its records in seed order, so the values in an `each`
+    cell line up with the Seed cell beside them. Unseeded records keep their order."""
+    group = sorted(group, key=lambda r: (r.provenance.seed is None, r.provenance.seed or 0))
     return [
         _combine([_value(r, column.key) for r in group], column)
         for column in (row.columns or tuple(columns))
@@ -710,7 +726,9 @@ def false_activation_task(subset: str) -> str:
 
 def _false_activation_columns(label: str) -> tuple[Column, ...]:
     return (
-        Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+        Column(
+            header="Scored audio (h)", key="#scored_hours", precision=2, aggregate="unique"
+        ),
         Column(header="Count", key=f"count_by_threshold.{label}"),
         Column(
             header="Rate (per scored h)", key=f"#rate_per_scored_hour.{label}", precision=2
@@ -750,7 +768,9 @@ def false_activation_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
 
 def _false_activation_label_columns(label: str) -> tuple[Column, ...]:
     return (
-        Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+        Column(
+            header="Scored audio (h)", key="#scored_hours", precision=2, aggregate="unique"
+        ),
         Column(header="Count", key=f"count_by_threshold.{label}"),
         *(Column(header=word, key=f"#fired.{label}:{word}") for word in TARGET_WORDS),
     )
@@ -780,14 +800,14 @@ FALSE_ACTIVATION_COLUMNS: tuple[Column, ...] = _false_activation_columns("1")
 
 #: Where each subset's numbers came from: the audio, both durations, the runtime.
 FALSE_ACTIVATION_SOURCE_COLUMNS: tuple[Column, ...] = (
-    Column(header="Corpus", key="audio_corpus"),
-    Column(header="Version", key="audio_version"),
-    Column(header="Files", key="audio_files"),
-    Column(header="Audio (h)", key="#audio_hours", precision=2),
-    Column(header="Scored audio (h)", key="#scored_hours", precision=2),
-    Column(header="Configured threshold", key="threshold"),
-    Column(header="Archive MD5 (publisher)", key="audio_archive_md5"),
-    Column(header="Archive SHA-256 (local)", key="audio_archive_sha256"),
+    Column(header="Corpus", key="audio_corpus", aggregate="unique"),
+    Column(header="Version", key="audio_version", aggregate="unique"),
+    Column(header="Files", key="audio_files", aggregate="unique"),
+    Column(header="Audio (h)", key="#audio_hours", precision=2, aggregate="unique"),
+    Column(header="Scored audio (h)", key="#scored_hours", precision=2, aggregate="unique"),
+    Column(header="Configured threshold", key="threshold", aggregate="unique"),
+    Column(header="Archive MD5 (publisher)", key="audio_archive_md5", aggregate="unique"),
+    Column(header="Archive SHA-256 (local)", key="audio_archive_sha256", aggregate="unique"),
     Column(header="Runtime", key="@backend"),
     Column(header="Runtime version", key="@backend_version"),
     Column(header="Threads", key="@threads"),
@@ -810,7 +830,7 @@ def heldout_task() -> str:
 
 def _heldout_columns(label: str) -> tuple[Column, ...]:
     return (
-        Column(header="Tracks", key="audio_files"),
+        Column(header="Tracks", key="audio_files", aggregate="unique"),
         *_false_activation_columns(label),
         Column(header="on", key=f"#fired.{label}:on"),
         Column(header="Seed", key="@seed"),
@@ -836,11 +856,30 @@ HELDOUT_COLUMNS: tuple[Column, ...] = _heldout_columns("1")
 TASK_DETECTION = "detection"
 
 
-def _detection_columns(label: str) -> tuple[Column, ...]:
+def detection_task(split: str) -> str:
+    """`detection` for the test split, `detection-<split>` for any other.
+
+    Its own task per split, because one task per seed is what `_by_task` allows: a
+    validation record filed under `detection` collides with the test record at its
+    seed, or, at a seed the test side lacks, renders as a test number.
+    """
+    return TASK_DETECTION if split == "test" else f"{TASK_DETECTION}-{split}"
+
+
+def _detection_columns(label: str, mean: bool = False) -> tuple[Column, ...]:
+    """`mean` adds the 3-seed mean hit rate, the quantity the threshold rule reads."""
+    averaged: tuple[Column, ...] = ()
+    if mean:
+        averaged = (
+            Column(
+                header="Mean hit rate", key=f"#hit_rate.{label}", precision=4, aggregate="mean"
+            ),
+        )
     return (
-        Column(header="Clips", key="clips"),
+        Column(header="Clips", key="clips", aggregate="unique"),
         Column(header="Hits", key=f"hits_by_threshold.{label}"),
         Column(header="Hit rate", key=f"#hit_rate.{label}", precision=4),
+        *averaged,
         Column(
             header="95% interval",
             key=f"#hit_interval.{label}",
@@ -850,12 +889,14 @@ def _detection_columns(label: str) -> tuple[Column, ...]:
         Column(header="Substitutions", key=f"substitutions_by_threshold.{label}"),
         Column(header="Misses", key=f"misses_by_threshold.{label}"),
         Column(header="Gap firings", key=f"gap_fires_by_threshold.{label}"),
-        Column(header="Gap scored (h)", key="#gap_scored_hours", precision=2),
+        Column(
+            header="Gap scored (h)", key="#gap_scored_hours", precision=2, aggregate="unique"
+        ),
         Column(header="Seed", key="@seed"),
     )
 
 
-def detection_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
+def detection_rows(thresholds: Sequence[float], split: str = "test") -> tuple[Row, ...]:
     """One row per threshold of the sweep, the false-activation table's other half.
 
     Each seed's interval is its own Wilson interval over the clips, shown side by
@@ -864,15 +905,16 @@ def detection_rows(thresholds: Sequence[float]) -> tuple[Row, ...]:
     """
     return tuple(
         Row(
-            label=f"test @ {threshold_label(t)}",
-            task=TASK_DETECTION,
-            columns=_detection_columns(threshold_label(t)),
+            label=f"{split} @ {threshold_label(t)}",
+            task=detection_task(split),
+            columns=_detection_columns(threshold_label(t), mean=split != "test"),
         )
         for t in thresholds
     )
 
 
 DETECTION_COLUMNS: tuple[Column, ...] = _detection_columns("1")
+VAL_DETECTION_COLUMNS: tuple[Column, ...] = _detection_columns("1", mean=True)
 
 
 #: The word and subsets `sentinel breakdown` has been run for. A subset listed here
@@ -890,7 +932,7 @@ def breakdown_task(subset: str, word: str = BREAKDOWN_WORD) -> str:
 #: every window, fired or not; the firing columns only the threshold.
 BREAKDOWN_COLUMNS: tuple[Column, ...] = (
     Column(header="Recordings", key="tracks"),
-    Column(header="Scored audio (h)", key="#scored_hours", precision=2),
+    Column(header="Scored audio (h)", key="#scored_hours", precision=2, aggregate="unique"),
     Column(header="Windows", key="windows"),
     Column(header="Mean P(word)", key="mean_posterior", precision=3),
     Column(
@@ -1166,12 +1208,12 @@ def tradeoff_table(
     for threshold in thresholds:
         label = threshold_label(threshold)
         heldout = (
-            Column(header="", key="#scored_hours", precision=2),
+            Column(header="", key="#scored_hours", precision=2, aggregate="unique"),
             Column(header="", key=f"#rate_per_scored_hour.{label}", precision=2),
             Column(header="", key="@seed"),
         )
         detected = (
-            Column(header="", key="clips"),
+            Column(header="", key="clips", aggregate="unique"),
             Column(header="", key=f"#hit_rate.{label}", precision=4),
             Column(header="", key="@seed"),
         )
@@ -1184,6 +1226,107 @@ def tradeoff_table(
             name = f"{label} [{variant[1:]}]" if variant else label
             lines.append("| " + " | ".join([name, *cells]) + " |")
     return "\n".join(lines)
+
+
+TASK_THRESHOLD_SELECTION = "threshold-selection"
+
+
+def _mean_hit_rate(metrics: Mapping[str, Any], key: str, label: str) -> str:
+    """A selection record's 3-seed mean hit rate at one threshold, from its counts."""
+    hits = metrics[key][label]
+    return f"{sum(hits) / (len(hits) * metrics['clips']):.4f}"
+
+
+def threshold_selection(records: Iterable[ResultRecord], variants: Sequence[str]) -> str:
+    """The rule's outcome as a sentence, then each model's rows at its threshold.
+
+    The table puts every criterion's per-seed numbers in one row per model, taken
+    from the same records the tables above render, at the threshold the selection
+    record names -- so the criteria are read off one row, not looked up in four
+    tables at a threshold a reader carries over by hand.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    checks = (
+        (heldout_task(), "#scored_hours", "#rate_per_scored_hour"),
+        (TASK_DETECTION, None, "#hit_rate"),
+        (false_activation_task("speech"), "#scored_hours", "#rate_per_scored_hour"),
+        (false_activation_task("noise"), "#scored_hours", "#rate_per_scored_hour"),
+    )
+    header = [
+        "Model @ threshold",
+        "Held-out scored (h)",
+        "Held-out rate (per scored h)",
+        "Test hit rate",
+        "Speech scored (h)",
+        "Speech rate (per scored h)",
+        "Noise scored (h)",
+        "Noise rate (per scored h)",
+        "Seeds",
+    ]
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in header) + " |",
+    ]
+
+    def filled(name: str, text: str) -> None:
+        lines.append("| " + " | ".join([name, *[text] * (len(header) - 1)]) + " |")
+
+    def row(name: str, variant: str, label: str) -> None:
+        cells = []
+        for task, hours, rate in checks:
+            columns: tuple[Column, ...] = (
+                Column(header="", key=f"{rate}.{label}", precision=2 if hours else 4),
+            )
+            if hours:
+                columns = (Column(header="", key=hours, precision=2, aggregate="unique"),
+                           *columns)
+            cells += _cells(Row(label="", task=task + variant, columns=columns), columns,
+                            grouped.get(task + variant, ()))
+        seeds = (Column(header="", key="@seed"),)
+        cells += _cells(Row(label="", task=TASK_DETECTION + variant, columns=seeds),
+                        seeds, grouped.get(TASK_DETECTION + variant, ()))
+        lines.append("| " + " | ".join([f"{name} @ {label}", *cells]) + " |")
+
+    notes = []
+    for variant in (v for v in variants if v):
+        found = [r for r in materialised if r.task == TASK_THRESHOLD_SELECTION + variant]
+        if len(found) > 1:
+            raise ValueError(
+                f"{len(found)} records for {TASK_THRESHOLD_SELECTION + variant!r}: "
+                f"{[r.filename for r in found]}; one threshold per model"
+            )
+        name = f"[{variant[1:]}]"
+        if not found:
+            notes.append(f"The {name} threshold is {PENDING}: no committed selection record.")
+            filled("baseline", PENDING)
+            filled(name, PENDING)
+            continue
+        m = found[0].metrics
+        reference, selected = m["reference_threshold"], m["selected_threshold"]
+
+        bar = _mean_hit_rate(m, "baseline_hits_by_threshold", reference)
+        seeds = " / ".join(str(s) for s in m["seeds"])
+        if selected is None:
+            notes.append(
+                f"Applied to {len(m['source_records'])} validation records (seeds {seeds}, "
+                f"{m['clips']} clips each): no threshold's 3-seed mean validation hit rate "
+                f"reaches the baseline's {bar} at {reference}, so {name} fails."
+            )
+        else:
+            notes.append(
+                f"Applied to {len(m['source_records'])} validation records (seeds {seeds}, "
+                f"{m['clips']} clips each): the baseline keeps {reference}; {name} takes "
+                f"{selected}, the highest threshold whose 3-seed mean validation hit rate, "
+                f"{_mean_hit_rate(m, 'variant_hits_by_threshold', selected)}, is at least the "
+                f"baseline's {bar} at {reference}. Source: `{found[0].filename}`."
+            )
+        row("baseline", "", reference)
+        if selected is None:
+            filled(name, "none qualifies")
+        else:
+            row(name, variant, selected)
+    return " ".join(notes) + "\n\n" + "\n".join(lines)
 
 
 def _plural(count: int, noun: str) -> str:
@@ -1261,6 +1404,13 @@ def readme_tables(
             materialised,
             label_header="Split @ threshold",
         ),
+        "detection_val": markdown_table(
+            VAL_DETECTION_COLUMNS,
+            each(detection_rows(threshold_sweep, split="val")),
+            materialised,
+            label_header="Split @ threshold",
+        ),
+        "threshold_selection": threshold_selection(materialised, variants),
         "false_activation_heldout": markdown_table(
             HELDOUT_COLUMNS,
             each(heldout_rows(threshold_sweep)),

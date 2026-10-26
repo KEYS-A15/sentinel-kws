@@ -1,0 +1,282 @@
+{
+  "duration_seconds": 81.26758629991673,
+  "kind": "detection",
+  "metrics": {
+    "audio_seconds": 12592.6,
+    "clips": 3703,
+    "clips_by_word": {
+      "down": 377,
+      "go": 372,
+      "left": 352,
+      "no": 406,
+      "off": 373,
+      "on": 363,
+      "right": 363,
+      "stop": 350,
+      "up": 350,
+      "yes": 397
+    },
+    "fires_in_tolerance_by_threshold": {
+      "0.5": 3450,
+      "0.6": 3206,
+      "0.7": 2953,
+      "0.8": 2551,
+      "0.85": 2271,
+      "0.9": 1827,
+      "0.95": 1015,
+      "0.99": 75
+    },
+    "gap_fires_by_threshold": {
+      "0.5": 0,
+      "0.6": 0,
+      "0.7": 0,
+      "0.8": 0,
+      "0.85": 0,
+      "0.9": 0,
+      "0.95": 0,
+      "0.99": 0
+    },
+    "gap_scored_seconds": 3704.1000000000004,
+    "gap_seconds": 2.4,
+    "hits_by_threshold": {
+      "0.5": 3322,
+      "0.6": 3169,
+      "0.7": 2931,
+      "0.8": 2542,
+      "0.85": 2267,
+      "0.9": 1826,
+      "0.95": 1015,
+      "0.99": 75
+    },
+    "hits_by_word_by_threshold": {
+      "0.5": {
+        "down": 331,
+        "go": 320,
+        "left": 319,
+        "no": 358,
+        "off": 319,
+        "on": 316,
+        "right": 340,
+        "stop": 331,
+        "up": 306,
+        "yes": 382
+      },
+      "0.6": {
+        "down": 316,
+        "go": 300,
+        "left": 309,
+        "no": 339,
+        "off": 298,
+        "on": 298,
+        "right": 322,
+        "stop": 326,
+        "up": 293,
+        "yes": 368
+      },
+      "0.7": {
+        "down": 289,
+        "go": 268,
+        "left": 281,
+        "no": 311,
+        "off": 269,
+        "on": 271,
+        "right": 302,
+        "stop": 317,
+        "up": 271,
+        "yes": 352
+      },
+      "0.8": {
+        "down": 242,
+        "go": 228,
+        "left": 243,
+        "no": 261,
+        "off": 238,
+        "on": 222,
+        "right": 271,
+        "stop": 285,
+        "up": 233,
+        "yes": 319
+      },
+      "0.85": {
+        "down": 207,
+        "go": 215,
+        "left": 211,
+        "no": 221,
+        "off": 207,
+        "on": 199,
+        "right": 239,
+        "stop": 270,
+        "up": 201,
+        "yes": 297
+      },
+      "0.9": {
+        "down": 166,
+        "go": 178,
+        "left": 169,
+        "no": 159,
+        "off": 170,
+        "on": 150,
+        "right": 200,
+        "stop": 227,
+        "up": 152,
+        "yes": 255
+      },
+      "0.95": {
+        "down": 107,
+        "go": 118,
+        "left": 96,
+        "no": 73,
+        "off": 116,
+        "on": 61,
+        "right": 104,
+        "stop": 130,
+        "up": 72,
+        "yes": 138
+      },
+      "0.99": {
+        "down": 7,
+        "go": 22,
+        "left": 2,
+        "no": 0,
+        "off": 18,
+        "on": 1,
+        "right": 2,
+        "stop": 15,
+        "up": 0,
+        "yes": 8
+      }
+    },
+    "misses_by_threshold": {
+      "0.5": 316,
+      "0.6": 502,
+      "0.7": 753,
+      "0.8": 1153,
+      "0.85": 1432,
+      "0.9": 1876,
+      "0.95": 2688,
+      "0.99": 3628
+    },
+    "split": "val",
+    "substitutions_by_threshold": {
+      "0.5": 65,
+      "0.6": 32,
+      "0.7": 19,
+      "0.8": 8,
+      "0.85": 4,
+      "0.9": 1,
+      "0.95": 0,
+      "0.99": 0
+    },
+    "threshold": 0.85,
+    "tolerance_seconds": 2.4
+  },
+  "notes": "checkpoint checkpoints\\best_seed2.pt",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "onnxruntime-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "6aca2be44c9377e31607d81cc7c85dad9537b6d6",
+    "git_dirty": false,
+    "input_hash": "a6487c752374b990e23d2d1ee541885e609f89f4531431730503f12916370911",
+    "runtime": {
+      "backend_version": "1.30.0",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      2
+    ],
+    "timestamp": "2026-10-25T20:31:12+00:00"
+  },
+  "schema_version": 4,
+  "task": "detection-val"
+}

@@ -56,6 +56,9 @@ measurement is running** — no switch, checkout, stash, rebase, or edit to a
 tracked file. Do parallel branch work in a separate `git worktree`, and ask before
 touching the checkout if a run might be in flight.
 
+`sentinel report` modifies a tracked file (`README.md`), so it runs only after every
+measurement in a batch: a report mid-batch marks every later record dirty.
+
 ### A branch that carries records has immutable history
 
 This is a constraint the evidence rule imposes on git workflow, not a quirk of

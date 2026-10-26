@@ -74,6 +74,13 @@ def test_a_missing_detail_file_is_reported(tmp_path):
     assert all("which is missing" in p for p in detail.problems(tmp_path))
 
 
+def test_a_superseded_record_resolves_a_detail_file_current_records_still_name(tmp_path):
+    _write_run(tmp_path)
+    (tmp_path / "superseded").mkdir()
+    (tmp_path / "music.json").rename(tmp_path / "superseded" / "music.json")
+    assert detail.problems(tmp_path) == ()
+
+
 def test_a_detail_file_no_record_names_is_reported(tmp_path):
     _write_run(tmp_path)
     stray = tmp_path / results.DETAIL_DIR / ("other" + results.DETAIL_SUFFIX)
