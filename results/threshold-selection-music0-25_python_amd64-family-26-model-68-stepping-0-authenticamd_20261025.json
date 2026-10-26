@@ -1,0 +1,216 @@
+{
+  "duration_seconds": 0.33011350000742823,
+  "kind": "threshold-selection",
+  "metrics": {
+    "baseline_hits_by_threshold": {
+      "0.5": [
+        3319,
+        3322,
+        3322
+      ],
+      "0.6": [
+        3161,
+        3203,
+        3169
+      ],
+      "0.7": [
+        2959,
+        2990,
+        2931
+      ],
+      "0.8": [
+        2613,
+        2633,
+        2542
+      ],
+      "0.85": [
+        2337,
+        2364,
+        2267
+      ],
+      "0.9": [
+        1942,
+        1905,
+        1826
+      ],
+      "0.95": [
+        1184,
+        1093,
+        1015
+      ],
+      "0.99": [
+        121,
+        96,
+        75
+      ]
+    },
+    "clips": 3703,
+    "reference_threshold": "0.85",
+    "rule": "Per model, the 3-seed mean validation hit rate at each threshold of the sweep. The baseline keeps its configured threshold. The variant takes the highest threshold whose mean is at least the baseline's at that threshold. One threshold per model. If none qualifies, the variant fails.",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "selected_threshold": "0.8",
+    "source_records": [
+      "detection-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json",
+      "detection-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json",
+      "detection-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json",
+      "detection-val-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json",
+      "detection-val-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json",
+      "detection-val-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json"
+    ],
+    "split": "val",
+    "variant_hits_by_threshold": {
+      "0.5": [
+        3262,
+        3333,
+        3308
+      ],
+      "0.6": [
+        3090,
+        3190,
+        3167
+      ],
+      "0.7": [
+        2836,
+        2953,
+        2975
+      ],
+      "0.8": [
+        2476,
+        2584,
+        2622
+      ],
+      "0.85": [
+        2180,
+        2287,
+        2361
+      ],
+      "0.9": [
+        1762,
+        1813,
+        1934
+      ],
+      "0.95": [
+        1008,
+        1032,
+        1171
+      ],
+      "0.99": [
+        113,
+        85,
+        135
+      ]
+    }
+  },
+  "notes": "",
+  "provenance": {
+    "config": {
+      "augment": {
+        "music_unknown_share": 0.25,
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "25ea106ee6397275fcba5ab441fe868ae06935c1b4eaf69e60967a42869e6d7f",
+    "device": {
+      "backend": "python",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": null
+    },
+    "git_commit": "6aca2be44c9377e31607d81cc7c85dad9537b6d6",
+    "git_dirty": false,
+    "input_hash": "175bf61d55aa070ec810246f465d5bbf465efa1fef5e4e1aed0af4c93b46aea2",
+    "runtime": {
+      "backend_version": null,
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [],
+    "timestamp": "2026-10-25T20:32:37+00:00"
+  },
+  "schema_version": 4,
+  "task": "threshold-selection-music0.25"
+}

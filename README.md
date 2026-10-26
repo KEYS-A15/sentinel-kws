@@ -693,34 +693,34 @@ and hit rates and the 3-seed mean the rule compares:
 <!-- sentinel:report detection_val begin -->
 | Split @ threshold | Clips | Hits | Hit rate | Mean hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| val @ 0.5 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.5 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.6 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.6 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.7 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.7 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.8 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.8 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.85 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.85 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.9 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.9 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.95 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.95 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.99 | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| val @ 0.99 [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| val @ 0.5 | 3703 | 3319 / 3322 / 3322 | 0.8963 / 0.8971 / 0.8971 | 0.8968 | [0.8861, 0.9057] / [0.8869, 0.9065] / [0.8869, 0.9065] | 74 / 54 / 65 | 310 / 327 / 316 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.5 [music0.25] | 3703 | 3262 / 3333 / 3308 | 0.8809 / 0.9001 / 0.8933 | 0.8914 | [0.8701, 0.8909] / [0.8900, 0.9093] / [0.8830, 0.9029] | 60 / 64 / 67 | 381 / 306 / 328 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.6 | 3703 | 3161 / 3203 / 3169 | 0.8536 / 0.8650 / 0.8558 | 0.8581 | [0.8419, 0.8647] / [0.8536, 0.8756] / [0.8441, 0.8667] | 49 / 35 / 32 | 493 / 465 / 502 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.6 [music0.25] | 3703 | 3090 / 3190 / 3167 | 0.8345 / 0.8615 / 0.8553 | 0.8504 | [0.8221, 0.8461] / [0.8500, 0.8722] / [0.8436, 0.8662] | 35 / 35 / 39 | 578 / 478 / 497 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.7 | 3703 | 2959 / 2990 / 2931 | 0.7991 / 0.8075 / 0.7915 | 0.7994 | [0.7859, 0.8117] / [0.7944, 0.8198] / [0.7781, 0.8043] | 23 / 15 / 19 | 721 / 698 / 753 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.7 [music0.25] | 3703 | 2836 / 2953 / 2975 | 0.7659 / 0.7975 / 0.8034 | 0.7889 | [0.7520, 0.7792] / [0.7842, 0.8101] / [0.7903, 0.8159] | 19 / 18 / 16 | 848 / 732 / 712 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.8 | 3703 | 2613 / 2633 / 2542 | 0.7056 / 0.7110 / 0.6865 | 0.7011 | [0.6908, 0.7201] / [0.6962, 0.7254] / [0.6713, 0.7012] | 11 / 8 / 8 | 1079 / 1062 / 1153 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.8 [music0.25] | 3703 | 2476 / 2584 / 2622 | 0.6686 / 0.6978 / 0.7081 | 0.6915 | [0.6533, 0.6836] / [0.6828, 0.7124] / [0.6932, 0.7225] | 9 / 10 / 8 | 1218 / 1109 / 1073 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.85 | 3703 | 2337 / 2364 / 2267 | 0.6311 / 0.6384 / 0.6122 | 0.6272 | [0.6154, 0.6465] / [0.6228, 0.6537] / [0.5964, 0.6278] | 5 / 4 / 4 | 1361 / 1335 / 1432 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.85 [music0.25] | 3703 | 2180 / 2287 / 2361 | 0.5887 / 0.6176 / 0.6376 | 0.6146 | [0.5728, 0.6045] / [0.6018, 0.6331] / [0.6220, 0.6529] | 7 / 7 / 4 | 1516 / 1409 / 1338 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.9 | 3703 | 1942 / 1905 / 1826 | 0.5244 / 0.5144 / 0.4931 | 0.5107 | [0.5083, 0.5405] / [0.4983, 0.5305] / [0.4770, 0.5092] | 3 / 3 / 1 | 1758 / 1795 / 1876 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.9 [music0.25] | 3703 | 1762 / 1813 / 1934 | 0.4758 / 0.4896 / 0.5223 | 0.4959 | [0.4598, 0.4919] / [0.4735, 0.5057] / [0.5062, 0.5383] | 4 / 2 / 1 | 1937 / 1888 / 1768 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.95 | 3703 | 1184 / 1093 / 1015 | 0.3197 / 0.2952 / 0.2741 | 0.2963 | [0.3049, 0.3349] / [0.2807, 0.3101] / [0.2600, 0.2887] | 0 / 0 / 0 | 2519 / 2610 / 2688 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.95 [music0.25] | 3703 | 1008 / 1032 / 1171 | 0.2722 / 0.2787 / 0.3162 | 0.2890 | [0.2581, 0.2868] / [0.2645, 0.2934] / [0.3014, 0.3314] | 0 / 2 / 1 | 2695 / 2669 / 2531 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.99 | 3703 | 121 / 96 / 75 | 0.0327 / 0.0259 / 0.0203 | 0.0263 | [0.0274, 0.0389] / [0.0213, 0.0316] / [0.0162, 0.0253] | 0 / 0 / 0 | 3582 / 3607 / 3628 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
+| val @ 0.99 [music0.25] | 3703 | 113 / 85 / 135 | 0.0305 / 0.0230 / 0.0365 | 0.0300 | [0.0254, 0.0366] / [0.0186, 0.0283] / [0.0309, 0.0430] | 0 / 0 / 0 | 3590 / 3618 / 3568 | 0 / 0 / 0 | 1.03 | 0 / 1 / 2 |
 <!-- sentinel:report detection_val end -->
 
 The rule's outcome, then each model's numbers at its threshold. The criteria are read
 from the `[music0.25]` row; the baseline row is at 0.85, where the bars come from:
 
 <!-- sentinel:report threshold_selection begin -->
-The [music0.25] threshold is PENDING: no committed selection record.
+Applied to 6 validation records (seeds 0 / 1 / 2, 3703 clips each): the baseline keeps 0.85; [music0.25] takes 0.8, the highest threshold whose 3-seed mean validation hit rate, 0.6915, is at least the baseline's 0.6272 at 0.85. Source: `threshold-selection-music0-25_python_amd64-family-26-model-68-stepping-0-authenticamd_20261025.json`.
 
 | Model @ threshold | Held-out scored (h) | Held-out rate (per scored h) | Test hit rate | Speech scored (h) | Speech rate (per scored h) | Noise scored (h) | Noise rate (per scored h) | Seeds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| baseline | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| baseline @ 0.85 | 12.34 | 45.95 / 36.14 / 57.30 | 0.6210 / 0.6289 / 0.6021 | 60.29 | 26.65 / 40.90 / 35.79 | 5.89 | 31.92 / 29.20 / 67.23 | 0 / 1 / 2 |
+| [music0.25] @ 0.8 | 12.34 | 1.54 / 2.19 / 2.19 | 0.6622 / 0.6794 / 0.6917 | 60.29 | 41.09 / 48.38 / 37.45 | 5.89 | 41.08 / 26.99 / 92.52 | 0 / 1 / 2 |
 <!-- sentinel:report threshold_selection end -->
 
 ## Install
