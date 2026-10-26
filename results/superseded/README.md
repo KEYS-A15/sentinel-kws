@@ -72,3 +72,17 @@ Runtime 1.30.0, 16 threads, and the same CPU. Speech, music and noise also equal
 2026-10-08 records above, so those three subsets have reproduced across three
 passes; the three music groups, first measured on 2026-10-10, across two. The
 README states this and names these files and the 2026-10-08 ones as the earlier runs.
+
+### `false-activation-musan-music-heldout-music0-25_python_amd64-family-26-model-68-stepping-0-authenticamd_seed{0,1,2}_20261025.json`
+
+Three records, commit `2abc2dd`, **dirty tree**. Still valid under the current
+`false-activation` kind. Superseded by the 2026-10-26 reruns at commit `39f4cf7`,
+clean tree, which measured the same thing.
+
+The cause of the dirty flag: the run script called `sentinel report` before
+`sentinel heldout`, and `report` rewrites the tracked `README.md`. Every record
+written after it in that batch saw a modified tree.
+
+The 2026-10-26 records reproduce these exactly. For each seed, `metrics` are equal
+in full, as are the config hash, input hash, runtime versions and device. The only
+differences are `git_commit`, `git_dirty`, `timestamp` and `duration_seconds`.

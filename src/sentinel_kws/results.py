@@ -879,7 +879,8 @@ KIND_THRESHOLD_SELECTION = RecordKind(
 )
 
 #: Where a record's detail file lives, relative to the record's own directory, so a
-#: record and its detail move to `superseded/` together and still resolve.
+#: record and its detail move to `superseded/` together and still resolve. A detail
+#: current records still name stays put; `detail.problems` falls back to the root.
 DETAIL_DIR = "detail"
 
 #: The detail file's suffix, and it is load-bearing: `unreachable_commits` globs

@@ -119,6 +119,10 @@ def problems(directory: Path | str) -> tuple[str, ...]:
     Raw JSON rather than `results.load_record`: this walks `superseded/` too, where a
     record may no longer validate under the current kinds and still names a detail
     file that has to be real.
+
+    A detail path resolves against the record's own directory, then against `directory`.
+    The fallback is for a superseded record whose detail file current records still
+    name: a clean rerun derived from the same pass leaves the file where it is.
     """
     root = Path(directory)
     found: list[str] = []
@@ -128,7 +132,10 @@ def problems(directory: Path | str) -> tuple[str, ...]:
         ref = raw.get("detail")
         if not ref:
             continue
-        target = record_path.parent.joinpath(*PurePosixPath(ref["path"]).parts)
+        parts = PurePosixPath(ref["path"]).parts
+        target = record_path.parent.joinpath(*parts)
+        if not target.is_file():
+            target = root.joinpath(*parts)
         bound.add(target.resolve())
         if not target.is_file():
             found.append(f"{record_path.name} names detail {ref['path']}, which is missing")
