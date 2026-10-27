@@ -1388,6 +1388,11 @@ def headline(records: Iterable[ResultRecord]) -> str:
     renders only while isolated-clip errors are under half of what the trigger
     misses at its best seed, the condition under which the trigger, not the
     classifier, accounts for most of the lost detections.
+
+    The accuracy it is compared with is twelve-class, `_silence_` and `_unknown_`
+    included, while detection counts command clips only. No record measures
+    command-only isolated accuracy, so the line names the twelve classes rather
+    than let one denominator pass for the other.
     """
     materialised = tuple(records)
     grouped = _by_task(materialised)
@@ -1399,8 +1404,8 @@ def headline(records: Iterable[ResultRecord]) -> str:
 
     mean = _cell(accuracy, "test_accuracy", 4, "mean")
     lines = [
-        f"- **Accuracy:** {mean} on the speaker-disjoint test split, 95% interval "
-        f"{_cell(accuracy, 'test_accuracy', 4, 'interval')} over "
+        f"- **Accuracy, twelve-class:** {mean} on the speaker-disjoint test split, 95% "
+        f"interval {_cell(accuracy, 'test_accuracy', 4, 'interval')} over "
         f"{_cell(accuracy, '@seed', aggregate='n')} seeds. [Table]({_ANCHOR_ACCURACY})"
     ]
 
@@ -1415,7 +1420,8 @@ def headline(records: Iterable[ResultRecord]) -> str:
     lines.append(
         f"- **Streaming detection at {label}:** the trigger hits {_span(hits.values(), 4)} "
         f"of {_cell(detection, 'clips', aggregate='unique')} test commands played as one "
-        f"continuous stream, against {mean} isolated-clip accuracy{attribution}. "
+        f"continuous stream, against {mean} twelve-class accuracy on isolated clips "
+        f"(`_silence_` and `_unknown_` included){attribution}. "
         f"[Table]({_ANCHOR_FALSE_ACTIVATION})"
     )
 
