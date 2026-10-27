@@ -666,6 +666,13 @@ hit rate (from `sentinel detection`), per seed, baseline first. Rows tagged
 | 0.99 [music0.25] | 12.34 | 0.00 / 0.08 / 0.00 | 0 / 1 / 2 | 4074 | 0.0336 / 0.0216 / 0.0380 | 0 / 1 / 2 |
 <!-- sentinel:report tradeoff end -->
 
+![Held-out music false activations per scored hour, on a log axis, against test hit rate, for both models and every seed across the threshold sweep](docs/tradeoff.svg)
+
+The same rows as a picture: one line per model per seed, through every threshold in
+the sweep, with each model's operating point ringed. Thresholds that never fired on
+held-out music sit on the floor row below the log axis. `sentinel report` draws it
+from the records behind the table, and `--check` fails if the committed file differs.
+
 #### At matched detection: a reading, not a verdict
 
 At 0.5 the intervention hits 0.887–0.903, with held-out music at 21–28 per scored

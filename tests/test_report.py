@@ -177,6 +177,27 @@ def test_check_fails_after_an_edit_and_prints_the_diff(workspace, capsys):
     assert readme.read_bytes() == edited
 
 
+def test_check_fails_on_an_edited_or_missing_figure_and_leaves_it_alone(workspace):
+    """The figure is held to the records exactly as the tables are."""
+    readme, records = workspace
+    assert _report(readme, records) == 0
+    figure = readme.parent / cli.FIGURE_PATH
+    edited = figure.read_bytes().replace(PENDING.encode(), b"HAND-DRAWN")
+    figure.write_bytes(edited)
+    assert _report(readme, records, "--check") == 1
+    assert figure.read_bytes() == edited
+    figure.unlink()
+    assert _report(readme, records, "--check") == 1
+
+
+def test_the_committed_figure_is_the_one_the_committed_records_draw():
+    root = Path(__file__).parents[1]
+    committed = results.load_records(root / "results")
+    drawn = reporting.tradeoff_svg(committed, load_config().eval.threshold_sweep)
+    on_disk = cli._read_text_keeping_newlines(root / cli.FIGURE_PATH)[0]
+    assert on_disk == drawn, "run `uv run sentinel report` and commit docs/tradeoff.svg"
+
+
 def test_check_fails_on_a_readme_that_was_never_rendered(workspace):
     readme, records = workspace
     assert _report(readme, records, "--check") == 1

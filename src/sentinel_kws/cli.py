@@ -1426,6 +1426,10 @@ def _print_checksum_problems(problems: Sequence[str]) -> None:
 # --- sentinel report ----------------------------------------------------------
 
 
+#: The trade-off figure, relative to the README that embeds it.
+FIGURE_PATH = Path("docs") / "tradeoff.svg"
+
+
 def _read_text_keeping_newlines(path: Path) -> tuple[str, str]:
     """The file's text with LF line endings, and the line ending it had on disk.
 
@@ -1482,10 +1486,22 @@ def _cmd_report(args: argparse.Namespace) -> int:
     current, newline = _read_text_keeping_newlines(readme)
     rendered = reporting.splice_tables(current, tables)
     source = f"{len(records)} records in {results_dir}"
+    # Beside the README, not the working directory, so a README rendered in a
+    # scratch directory never overwrites the repository's figure.
+    figure = readme.parent / FIGURE_PATH
+    drawn = reporting.tradeoff_svg(records, config.eval.threshold_sweep)
+    on_disk = _read_text_keeping_newlines(figure)[0] if figure.is_file() else None
 
     if args.check:
+        if on_disk != drawn:
+            print(
+                f"error: {figure} differs from what the {source} render. "
+                "Run `uv run sentinel report` and commit the result.",
+                file=sys.stderr,
+            )
+            return 1
         if rendered == current:
-            print(f"{readme} matches the {source}")
+            print(f"{readme} and {figure} match the {source}")
             return 0
         sys.stdout.writelines(
             difflib.unified_diff(
@@ -1502,6 +1518,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
         )
         return 1
 
+    if on_disk != drawn:
+        figure.parent.mkdir(parents=True, exist_ok=True)
+        figure.write_bytes(drawn.encode("utf-8"))
+        print(f"rewrote {figure} from the {source}")
     if rendered == current:
         print(f"{readme} already matches the {source}")
         return 0

@@ -1512,6 +1512,165 @@ def headline_outcome(records: Iterable[ResultRecord], variants: Sequence[str]) -
     return " ".join(sentences)
 
 
+# --- the trade-off figure -----------------------------------------------------
+#
+# The tradeoff table as a picture, written by `sentinel report` beside the README
+# and compared by `--check`, so it is held to the records exactly as the tables are.
+# Hand-built SVG with fixed-precision coordinates: a plotting library's output
+# varies by version, and a figure `--check` compares must render byte-identically.
+
+_SVG_W, _SVG_H = 720, 430
+_PLOT = (78, 20, 700, 340)  # left, top, right, bottom of the log-scaled area
+_FLOOR_Y = 372  # the row for measured zeros, which a log axis cannot place
+
+_SVG_STYLE = """<style>
+  svg { --surface:#fcfcfb; --ink:#1a1a19; --muted:#5f5e5a; --grid:#e4e3df;
+        --s1:#2a78d6; --s2:#eb6834; }
+  @media (prefers-color-scheme: dark) {
+    svg { --surface:#1a1a19; --ink:#f0efec; --muted:#c3c2b7; --grid:#3a3a37;
+          --s1:#3987e5; --s2:#d95926; }
+  }
+  .bg { fill:var(--surface); } .grid { stroke:var(--grid); stroke-width:1; }
+  text { fill:var(--muted); font:12px system-ui,sans-serif; } .ink { fill:var(--ink); }
+  .m0 { stroke:var(--s1); fill:var(--s1); } .m1 { stroke:var(--s2); fill:var(--s2); }
+  .line { fill:none; stroke-width:2; stroke-linejoin:round; }
+  .dash { stroke-dasharray:6 4; } .ring { fill:none; stroke-width:2; }
+</style>"""
+
+
+def tradeoff_svg(
+    records: Iterable[ResultRecord],
+    thresholds: Sequence[float],
+    variants: Sequence[str] | None = None,
+) -> str:
+    """Held-out music rate (log) against test hit rate: one line per model per seed
+    through every threshold, each model's operating point ringed.
+
+    A zero count is drawn on a labelled floor below the axis, never at a small
+    positive value: a log axis has no place for zero, and nudging one up would draw
+    a rate nobody measured. Lines break across a zero rather than diving to it.
+    """
+    variants = _default_variants() if variants is None else variants
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    labels = [threshold_label(t) for t in thresholds]
+    operating = {"": None}
+    for r in materialised:
+        if r.task.startswith(TASK_THRESHOLD_SELECTION):
+            operating[""] = r.metrics["reference_threshold"]
+            operating[r.task.removeprefix(TASK_THRESHOLD_SELECTION)] = (
+                r.metrics["selected_threshold"]
+            )
+
+    # (model index, seed) -> [(threshold, hit rate, rate)], in sweep order.
+    series: dict[tuple[int, int], list[tuple[str, float, float]]] = {}
+    for index, variant in enumerate(variants):
+        detection = grouped.get(TASK_DETECTION + variant, ())
+        heldout = grouped.get(heldout_task() + variant, ())
+        for label in labels:
+            hits = _by_seed(detection, f"#hit_rate.{label}")
+            rates = _by_seed(heldout, f"#rate_per_scored_hour.{label}")
+            for seed in sorted(set(hits) & set(rates)):
+                series.setdefault((index, seed), []).append((label, hits[seed], rates[seed]))
+
+    head = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_SVG_W} {_SVG_H}" '
+        f'width="{_SVG_W}" height="{_SVG_H}" role="img">\n'
+        "<title>Held-out music false activations against test hit rate</title>\n"
+        f"{_SVG_STYLE}\n"
+        f'<rect class="bg" width="{_SVG_W}" height="{_SVG_H}"/>'
+    )
+    positive = [rate for points in series.values() for _, _, rate in points if rate > 0]
+    if not positive:
+        return (
+            f'{head}\n<text class="ink" x="{_SVG_W / 2:.1f}" y="{_SVG_H / 2:.1f}" '
+            f'text-anchor="middle">{PENDING}</text>\n</svg>\n'
+        )
+
+    left, top, right, bottom = _PLOT
+    low = math.floor(math.log10(min(positive)))
+    high = math.ceil(math.log10(max(positive)))
+
+    def x(hit: float) -> float:
+        return left + hit * (right - left)
+
+    def y(rate: float) -> float:
+        if rate <= 0:
+            return _FLOOR_Y
+        return bottom - (math.log10(rate) - low) / (high - low) * (bottom - top)
+
+    out = [head]
+    for decade in range(low, high + 1):
+        at = y(10.0**decade)
+        out.append(
+            f'<line class="grid" x1="{left}" x2="{right}" y1="{at:.1f}" y2="{at:.1f}"/>'
+        )
+        out.append(
+            f'<text x="{left - 8}" y="{at + 4:.1f}" text-anchor="end">'
+            f"{format_cell(10.0**decade, max(0, -decade))}</text>"
+        )
+    out.append(f'<text x="{left - 8}" y="{_FLOOR_Y + 4}" text-anchor="end">0 fired</text>')
+    for tick in range(6):
+        at = x(tick / 5)
+        out.append(
+            f'<line class="grid" x1="{at:.1f}" x2="{at:.1f}" y1="{top}" y2="{bottom}"/>'
+        )
+        out.append(
+            f'<text x="{at:.1f}" y="{_FLOOR_Y + 24}" text-anchor="middle">'
+            f"{tick / 5:.1f}</text>"
+        )
+    out.append(
+        f'<text class="ink" x="{(left + right) / 2:.1f}" y="{_SVG_H - 8}" '
+        'text-anchor="middle">Test hit rate (continuous stream)</text>'
+    )
+    out.append(
+        f'<text class="ink" transform="translate(16 {(top + bottom) / 2:.1f}) rotate(-90)" '
+        'text-anchor="middle">Held-out music false activations per scored hour</text>'
+    )
+
+    for (index, _seed), points in sorted(series.items()):
+        dash = " dash" if index else ""
+        run: list[str] = []
+        for _, hit, rate in [*points, ("", 0.0, 0.0)]:  # a trailing zero flushes the run
+            if rate > 0:
+                run.append(f"{x(hit):.1f},{y(rate):.1f}")
+                continue
+            if len(run) > 1:
+                out.append(f'<polyline class="line m{index}{dash}" points="{" ".join(run)}"/>')
+            run = []
+        for label, hit, rate in points:
+            shape = (
+                f'<circle class="m{index}" cx="{x(hit):.1f}" cy="{y(rate):.1f}" r="3.5"/>'
+                if index == 0
+                else f'<rect class="m{index}" x="{x(hit) - 3.5:.1f}" y="{y(rate) - 3.5:.1f}" '
+                'width="7" height="7"/>'
+            )
+            out.append(shape)
+            if label == operating.get(variants[index]):
+                out.append(
+                    f'<circle class="ring m{index}" cx="{x(hit):.1f}" '
+                    f'cy="{y(rate):.1f}" r="8"/>'
+                )
+
+    for index, variant in enumerate(variants):
+        name = f"[{variant[1:]}]" if variant else "baseline"
+        point = operating.get(variant)
+        # Top left, which the data leaves empty: a high rate at a low hit rate is
+        # the corner no threshold of a working model reaches.
+        at = top + 20 + index * 20
+        out.append(
+            f'<line class="line m{index}{" dash" if index else ""}" x1="{left + 14}" '
+            f'x2="{left + 40}" y1="{at - 4}" y2="{at - 4}"/>'
+        )
+        suffix = f" @ {point}" if point else ""
+        out.append(f'<text class="ink" x="{left + 46}" y="{at}">{name}{suffix}</text>')
+    out.append(
+        f'<text x="{left + 14}" y="{top + 20 + len(variants) * 20}">'
+        "ring: operating point, one per seed</text>"
+    )
+    return "\n".join(out) + "\n</svg>\n"
+
+
 def _plural(count: int, noun: str) -> str:
     """`seed` or `seeds`, to agree with the count rendered beside it.
 
@@ -1519,6 +1678,12 @@ def _plural(count: int, noun: str) -> str:
     as a template nobody finished.
     """
     return noun if count == 1 else f"{noun}s"
+
+
+def _default_variants() -> tuple[str, ...]:
+    """The baseline and `configs/music-unknown.yaml`'s variant, read from the file."""
+    intervention = load_config(intervention_config_path())
+    return ("", variant_suffix(to_mapping(intervention)))
 
 
 def readme_tables(
@@ -1541,8 +1706,7 @@ def readme_tables(
     rather than typed, so the README's rows follow the config that names them.
     """
     if variants is None:
-        intervention = load_config(intervention_config_path())
-        variants = ("", variant_suffix(to_mapping(intervention)))
+        variants = _default_variants()
     materialised = tuple(records)
     check_variants(materialised)
 
