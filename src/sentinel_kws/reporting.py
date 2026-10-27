@@ -1329,6 +1329,189 @@ def threshold_selection(records: Iterable[ResultRecord], variants: Sequence[str]
     return " ".join(notes) + "\n\n" + "\n".join(lines)
 
 
+# --- the README's opening -----------------------------------------------------
+#
+# `sentinel report --check` guards what sits between markers and nothing else, so
+# the opening's numbers render here rather than being typed above the tables they
+# summarise. Each figure is formatted exactly as the table it comes from formats it,
+# so a reader can find it verbatim further down.
+
+_ANCHOR_ACCURACY = "#classification-accuracy-12-class-speaker-disjoint-test-split"
+_ANCHOR_FALSE_ACTIVATION = "#false-activations-on-continuous-non-command-audio"
+_ANCHOR_LATENCY = "#end-to-end-streaming-latency"
+_ANCHOR_SELECTION = "#follow-up-one-threshold-per-model-chosen-on-validation"
+_ANCHOR_OUTCOME = "#outcome-music-as-_unknown_-is-not-adopted"
+
+
+def _cell(group: Sequence[ResultRecord], key: str, precision: int | None = None,
+          aggregate: str | None = None) -> str:
+    column = Column(header="", key=key, precision=precision, aggregate=aggregate)
+    return _combine([_value(r, key) for r in group], column)
+
+
+def _by_seed(group: Sequence[ResultRecord], key: str) -> dict[int, float]:
+    values = {r.provenance.seed: _value(r, key) for r in group}
+    return {seed: float(v) for seed, v in values.items() if v is not None}
+
+
+def _span(values: Iterable[float], precision: int) -> str:
+    """`low–high` of per-seed values. Never a mean: the tables show each seed, and
+    a span is the one summary whose both ends appear in them verbatim."""
+    present = list(values)
+    if not present:
+        return PENDING
+    return f"{format_cell(min(present), precision)}–{format_cell(max(present), precision)}"
+
+
+def _configured_in(group: Sequence[ResultRecord]) -> str:
+    """The one threshold these records ran at. Two would make a sentence quoting
+    "the configured threshold" describe a run that did not happen."""
+    labels = {_configured(r) for r in group}
+    if len(labels) > 1:
+        raise ValueError(f"records disagree on the configured threshold: {sorted(labels)}")
+    return next(iter(labels), PENDING)
+
+
+def _seeds_above(higher: Mapping[int, float], lower: Mapping[int, float]) -> str:
+    """`2 of 3`: seeds, of those both sides measured, where `higher` exceeds `lower`."""
+    shared = sorted(set(higher) & set(lower))
+    if not shared:
+        return PENDING
+    return f"{sum(higher[s] > lower[s] for s in shared)} of {len(shared)}"
+
+
+def headline(records: Iterable[ResultRecord]) -> str:
+    """The README's results block: one line per headline figure, each with its
+    denominator and a link to the table it is read from.
+
+    The attribution clause on the detection line is computed, not asserted: it
+    renders only while isolated-clip errors are under half of what the trigger
+    misses at its best seed, the condition under which the trigger, not the
+    classifier, accounts for most of the lost detections.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    accuracy = grouped.get(TASK_ACCURACY, ())
+    detection = grouped.get(TASK_DETECTION, ())
+    speech = grouped.get(false_activation_task("speech"), ())
+    music = grouped.get(false_activation_task("music"), ())
+    label = _configured_in([*detection, *speech, *music])
+
+    mean = _cell(accuracy, "test_accuracy", 4, "mean")
+    lines = [
+        f"- **Accuracy:** {mean} on the speaker-disjoint test split, 95% interval "
+        f"{_cell(accuracy, 'test_accuracy', 4, 'interval')} over "
+        f"{_cell(accuracy, '@seed', aggregate='n')} seeds. [Table]({_ANCHOR_ACCURACY})"
+    ]
+
+    hits = _by_seed(detection, f"#hit_rate.{label}")
+    attribution = ""
+    if hits and accuracy:
+        isolated = _mean(float(r.metrics["test_accuracy"]) for r in accuracy)
+        if 1 - isolated < (1 - max(hits.values())) / 2:
+            attribution = (
+                "; the trigger, not the classifier, accounts for most of the lost detections"
+            )
+    lines.append(
+        f"- **Streaming detection at {label}:** the trigger hits {_span(hits.values(), 4)} "
+        f"of {_cell(detection, 'clips', aggregate='unique')} test commands played as one "
+        f"continuous stream, against {mean} isolated-clip accuracy{attribution}. "
+        f"[Table]({_ANCHOR_FALSE_ACTIVATION})"
+    )
+
+    speech_rates = _by_seed(speech, f"#rate_per_scored_hour.{label}")
+    music_rates = _by_seed(music, f"#rate_per_scored_hour.{label}")
+    lines.append(
+        f"- **False activations at {label}, MUSAN:** {_span(speech_rates.values(), 2)} per "
+        f"scored hour on speech ({_cell(speech, '#scored_hours', 2, 'unique')} h scored) "
+        f"and {_span(music_rates.values(), 2)} on music "
+        f"({_cell(music, '#scored_hours', 2, 'unique')} h scored); music fires more than "
+        f"speech on {_seeds_above(music_rates, speech_rates)} seeds. "
+        f"[Table]({_ANCHOR_FALSE_ACTIVATION})"
+    )
+
+    onnx = grouped.get(TASK_LATENCY_ONNX, ())
+    torch = grouped.get(TASK_LATENCY_PYTORCH, ())
+    for key in ("@device", "@threads"):
+        if len({_value(r, key) for r in (*onnx, *torch)}) > 1:
+            raise ValueError(
+                f"latency records disagree on {key}; a headline comparing two runtimes "
+                "must compare them on one device at one thread count"
+            )
+
+    def timing(group: Sequence[ResultRecord]) -> str:
+        return (f"{_cell(group, '@backend_version')}: {_cell(group, 'p50_ms', 2, 'mean')} / "
+                f"{_cell(group, 'p99_ms', 2, 'mean')} ms")
+
+    lines.append(
+        f"- **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime "
+        f"{timing(onnx)} against PyTorch {timing(torch)}, on "
+        f"{_cell((*onnx, *torch), '@device')}, {_cell((*onnx, *torch), '@threads')} "
+        f"threads, one run each. [Table]({_ANCHOR_LATENCY})"
+    )
+    lines.append(f"- {reproduction_note(materialised)} [Records]({_ANCHOR_ACCURACY})")
+    return "\n".join(lines)
+
+
+def headline_outcome(records: Iterable[ResultRecord], variants: Sequence[str]) -> str:
+    """The intervention's result in one sentence, at the threshold the selection
+    record names -- read from that record, not typed, so the sentence follows the
+    rule's output rather than a reading of it.
+
+    Neutral "from ... to": which way the music rate moved is the numbers' to say.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    sentences = []
+    for variant in (v for v in variants if v):
+        found = [r for r in materialised if r.task == TASK_THRESHOLD_SELECTION + variant]
+        if not found:
+            sentences.append(
+                f"The music-as-`_unknown_` result is {PENDING}: no committed selection record."
+            )
+            continue
+        m = found[0].metrics
+        reference, selected = m["reference_threshold"], m["selected_threshold"]
+        if selected is None:
+            sentences.append(
+                "Music as `_unknown_`: no threshold detects at least as well as the "
+                f"baseline at {reference} on validation, so it fails."
+            )
+            continue
+
+        def rates(task: str, label: str) -> dict[int, float]:
+            return _by_seed(grouped.get(task, ()), f"#rate_per_scored_hour.{label}")
+
+        heldout = heldout_task()
+        above = []
+        for subset in ("speech", "noise"):
+            task = false_activation_task(subset)
+            worst = max(rates(task, reference).values(), default=None)
+            mine = rates(task + variant, selected)
+            bar = dict.fromkeys(mine, worst)
+            above.append(PENDING if worst is None else _seeds_above(mine, bar))
+        speech, noise = above
+        # Read off the counts: the committed criteria fail the intervention on any
+        # seed above the worst baseline seed's speech or noise rate.
+        failed = any(c != PENDING and not c.startswith("0 ") for c in above)
+        verdict = (
+            " That fails the pre-registered no-collateral-damage criterion, so it was "
+            f"not adopted ([outcome]({_ANCHOR_OUTCOME}))."
+            if failed else ""
+        )
+        sentences.append(
+            f"**Result.** At {selected}, a threshold "
+            f"[chosen on validation]({_ANCHOR_SELECTION}) to detect at least as well as "
+            f"the baseline at {reference}, held-out music "
+            f"false activations go from {_span(rates(heldout, reference).values(), 2)} to "
+            f"{_span(rates(heldout + variant, selected).values(), 2)} per scored hour "
+            f"({_cell(grouped.get(heldout, ()), '#scored_hours', 2, 'unique')} h scored), "
+            f"while speech false activations exceed the worst baseline seed's on "
+            f"{speech} seeds, and noise on {noise}.{verdict}"
+        )
+    return " ".join(sentences)
+
+
 def _plural(count: int, noun: str) -> str:
     """`seed` or `seeds`, to agree with the count rendered beside it.
 
@@ -1367,6 +1550,8 @@ def readme_tables(
         return _per_variant(rows, variants)
 
     return {
+        "headline": headline(materialised),
+        "headline_outcome": headline_outcome(materialised, variants),
         "accuracy": markdown_table(
             ACCURACY_COLUMNS, each(ACCURACY_ROWS), materialised, label_header="Model"
         ),

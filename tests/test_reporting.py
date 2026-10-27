@@ -11,6 +11,7 @@ The schema itself -- what a record must carry and what it refuses -- is
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -594,6 +595,8 @@ def test_readme_tables_render_all_pending_with_no_records():
     """
     tables = reporting.readme_tables([], *_sweeps())
     assert set(tables) == {
+        "headline",
+        "headline_outcome",
         "accuracy",
         "snr_sweep",
         "snr_sweep_floor",
@@ -815,6 +818,50 @@ def test_the_readme_carries_the_rendered_tables_verbatim():
     assert reporting.splice_tables(text, tables) == text, (
         "README tables differ from the committed records; run `uv run sentinel report`"
     )
+
+
+def _committed_readme() -> Path:
+    for parent in Path(results.__file__).resolve().parents:
+        if (parent / "README.md").is_file():
+            return parent / "README.md"
+    pytest.fail("no README.md found in the repository")
+
+
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def test_every_number_in_the_opening_appears_in_a_table_below():
+    """The opening summarises the tables; it must not say anything they do not.
+
+    A figure computed for the opening alone -- a mean the tables never show, a rate
+    rounded differently -- is a number a reader cannot find and check.
+    """
+    committed = results.load_records(_committed_readme().parent / "results")
+    tables = reporting.readme_tables(committed, *_sweeps())
+    opening = ("headline", "headline_outcome")
+    below = set(_NUMBER.findall(" ".join(t for n, t in tables.items() if n not in opening)))
+    for name in opening:
+        text = re.sub(r"\]\([^)]*\)", "]", tables[name])  # link targets are not claims
+        missing = sorted(set(_NUMBER.findall(text)) - below)
+        assert not missing, f"{name} states {missing}, which no table below renders"
+
+
+#: The one digit-bearing token the opening's hand-written prose may carry: the
+#: dataset's name, which is not a result.
+_PROSE_EXEMPT = "Speech Commands v0.02"
+
+
+def test_the_openings_hand_written_prose_carries_no_digits():
+    """`report --check` guards what sits between markers, not the prose around them,
+    so a number typed into the opening is exactly the unguarded number the evidence
+    rule forbids. Everything before Status is rendered or digit-free."""
+    text = _committed_readme().read_text(encoding="utf-8").split("## Status", 1)[0]
+    for name in ("headline", "headline_outcome"):
+        begin, end = reporting.section_markers(name)
+        text = text.split(begin, 1)[0] + text.split(end, 1)[1]
+    text = re.sub(r"\]\([^)]*\)", "]", text).replace(_PROSE_EXEMPT, "")
+    typed = re.findall(r"\S*\d\S*", text)
+    assert not typed, f"hand-written prose in the opening carries {typed}"
 
 
 def test_the_committed_results_directory_holds_only_valid_records():

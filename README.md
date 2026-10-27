@@ -1,12 +1,37 @@
 # SentinelKWS
 
-A local streaming voice-command system on Google Speech Commands v0.02: twelve
-classes, speaker-disjoint splits, held-out noise evaluation, and continuous
-microphone inference with an explicit trigger policy.
+Streaming keyword spotting on Google Speech Commands v0.02, built around one
+measurement: how often the trigger fires on continuous audio that contains no
+command.
 
-The output that distinguishes this from a classifier with a demo attached is a
-**measured false-activation rate on continuous non-command audio**, reported with
-its measurement duration and a confidence interval.
+<!-- sentinel:report headline begin -->
+- **Accuracy:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
+- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9456 isolated-clip accuracy; the trigger, not the classifier, accounts for most of the lost detections. [Table](#false-activations-on-continuous-non-command-audio)
+- **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
+- **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
+- Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
+<!-- sentinel:report headline end -->
+
+**The investigation.** Music's false activations were the anomaly to explain. The
+first explanation offered, that instrumental tracks fire `on` more than vocal ones,
+was a genre confound: within western art music the direction reverses. The second,
+that music's failure is the single word `on`, held for one seed; the other seeds
+fire mostly `go` and `down` ([both corrections](#false-activations-on-continuous-non-command-audio)).
+A pre-registered intervention then added music to `_unknown_` and was judged on
+held-out tracks by artists training never heard
+([criteria](#music-as-_unknown_-passfail-fixed-before-retraining)).
+
+<!-- sentinel:report headline_outcome begin -->
+**Result.** At 0.8, a threshold [chosen on validation](#follow-up-one-threshold-per-model-chosen-on-validation) to detect at least as well as the baseline at 0.85, held-out music false activations go from 36.14–57.30 to 1.54–2.19 per scored hour (12.34 h scored), while speech false activations exceed the worst baseline seed's on 2 of 3 seeds, and noise on 1 of 3. That fails the pre-registered no-collateral-damage criterion, so it was not adopted ([outcome](#outcome-music-as-_unknown_-is-not-adopted)).
+<!-- sentinel:report headline_outcome end -->
+
+**Method.** Every result in this opening is rendered from a committed record under
+`results/` by `sentinel report`, never typed
+([the evidence rule](CLAUDE.md#the-evidence-rule-outranks-everything-else-in-this-file)).
+CI fails when a rendered table or sentence drifts from its records. Both
+pre-registered criteria were committed before the runs they judge; the second is
+[not a blind test](#follow-up-one-threshold-per-model-chosen-on-validation), and
+says why.
 
 > **Every number in this README comes from a committed JSON file under
 > `results/`, written by a script in this repo, on a run a human executed.**
