@@ -1384,15 +1384,12 @@ def headline(records: Iterable[ResultRecord]) -> str:
     """The README's results block: one line per headline figure, each with its
     denominator and a link to the table it is read from.
 
-    The attribution clause on the detection line is computed, not asserted: it
-    renders only while isolated-clip errors are under half of what the trigger
-    misses at its best seed, the condition under which the trigger, not the
-    classifier, accounts for most of the lost detections.
-
-    The accuracy it is compared with is twelve-class, `_silence_` and `_unknown_`
-    included, while detection counts command clips only. No record measures
-    command-only isolated accuracy, so the line names the twelve classes rather
-    than let one denominator pass for the other.
+    The detection line sets the hit rate beside twelve-class accuracy,
+    `_silence_` and `_unknown_` included, while detection counts command clips
+    only. No record measures command-only isolated accuracy, so the line names
+    the twelve classes and draws no conclusion from the gap: a claim that the
+    trigger, not the classifier, loses most detections would rest on one
+    denominator standing in for the other.
     """
     materialised = tuple(records)
     grouped = _by_task(materialised)
@@ -1410,18 +1407,11 @@ def headline(records: Iterable[ResultRecord]) -> str:
     ]
 
     hits = _by_seed(detection, f"#hit_rate.{label}")
-    attribution = ""
-    if hits and accuracy:
-        isolated = _mean(float(r.metrics["test_accuracy"]) for r in accuracy)
-        if 1 - isolated < (1 - max(hits.values())) / 2:
-            attribution = (
-                "; the trigger, not the classifier, accounts for most of the lost detections"
-            )
     lines.append(
         f"- **Streaming detection at {label}:** the trigger hits {_span(hits.values(), 4)} "
         f"of {_cell(detection, 'clips', aggregate='unique')} test commands played as one "
         f"continuous stream, against {mean} twelve-class accuracy on isolated clips "
-        f"(`_silence_` and `_unknown_` included){attribution}. "
+        f"(`_silence_` and `_unknown_` included). "
         f"[Table]({_ANCHOR_FALSE_ACTIVATION})"
     )
 

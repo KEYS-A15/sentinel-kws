@@ -6,7 +6,7 @@ command.
 
 <!-- sentinel:report headline begin -->
 - **Accuracy, twelve-class:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
-- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9456 twelve-class accuracy on isolated clips (`_silence_` and `_unknown_` included); the trigger, not the classifier, accounts for most of the lost detections. [Table](#false-activations-on-continuous-non-command-audio)
+- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9456 twelve-class accuracy on isolated clips (`_silence_` and `_unknown_` included). [Table](#false-activations-on-continuous-non-command-audio)
 - **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
 - **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
 - Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
