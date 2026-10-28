@@ -1,12 +1,40 @@
 # SentinelKWS
 
-A local streaming voice-command system on Google Speech Commands v0.02: twelve
-classes, speaker-disjoint splits, held-out noise evaluation, and continuous
-microphone inference with an explicit trigger policy.
+Streaming keyword spotting on Google Speech Commands v0.02, built around one
+measurement: how often the trigger fires on continuous audio that contains no
+command.
 
-The output that distinguishes this from a classifier with a demo attached is a
-**measured false-activation rate on continuous non-command audio**, reported with
-its measurement duration and a confidence interval.
+<!-- sentinel:report headline begin -->
+- **Accuracy, twelve-class:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
+- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9456 twelve-class accuracy on isolated clips (`_silence_` and `_unknown_` included). [Table](#false-activations-on-continuous-non-command-audio)
+- **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
+- **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
+- Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
+<!-- sentinel:report headline end -->
+
+![Held-out music false activations per scored hour, on a log axis, against test hit rate, for both models and every seed across the threshold sweep](docs/tradeoff.svg)
+
+*One line per model per seed through every threshold; rings mark operating points,
+and points that never fired sit on the floor row. Drawn from the records by
+`sentinel report`, held to them by `--check`.*
+
+**The investigation.** Two explanations of music's false activations were wrong: a
+vocals effect was a genre confound, and the word `on` was one seed's failure, not
+the architecture's ([corrections](#false-activations-on-continuous-non-command-audio)). A
+[pre-registered](#music-as-_unknown_-passfail-fixed-before-retraining) intervention
+then added music to `_unknown_`, judged on tracks by held-out artists.
+
+<!-- sentinel:report headline_outcome begin -->
+**Result.** At 0.8, a threshold [chosen on validation](#follow-up-one-threshold-per-model-chosen-on-validation) to detect at least as well as the baseline at 0.85, held-out music false activations go from 36.14–57.30 to 1.54–2.19 per scored hour (12.34 h scored), while speech false activations exceed the worst baseline seed's on 2 of 3 seeds, and noise on 1 of 3. That fails the pre-registered no-collateral-damage criterion, so it was not adopted ([outcome](#outcome-music-as-_unknown_-is-not-adopted)).
+<!-- sentinel:report headline_outcome end -->
+
+**Method.** Every result in this opening is rendered from a committed record under
+`results/` by `sentinel report`, never typed
+([the evidence rule](CLAUDE.md#the-evidence-rule-outranks-everything-else-in-this-file)).
+CI fails when a rendered table or sentence drifts from its records. Both
+pre-registered criteria were committed before the runs they judge; the second is
+[not a blind test](#follow-up-one-threshold-per-model-chosen-on-validation), and
+says why.
 
 > **Every number in this README comes from a committed JSON file under
 > `results/`, written by a script in this repo, on a run a human executed.**
@@ -640,6 +668,8 @@ hit rate (from `sentinel detection`), per seed, baseline first. Rows tagged
 | 0.99 | 12.34 | 0.08 / 0.32 / 0.97 | 0 / 1 / 2 | 4074 | 0.0358 / 0.0209 / 0.0238 | 0 / 1 / 2 |
 | 0.99 [music0.25] | 12.34 | 0.00 / 0.08 / 0.00 | 0 / 1 / 2 | 4074 | 0.0336 / 0.0216 / 0.0380 | 0 / 1 / 2 |
 <!-- sentinel:report tradeoff end -->
+
+The [figure at the top](#sentinelkws) draws these rows: one line per model per seed.
 
 #### At matched detection: a reading, not a verdict
 
