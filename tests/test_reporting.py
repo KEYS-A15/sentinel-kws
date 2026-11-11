@@ -864,6 +864,37 @@ def test_the_openings_hand_written_prose_carries_no_digits():
     assert not typed, f"hand-written prose in the opening carries {typed}"
 
 
+def _github_slugs(markdown: str) -> set[str]:
+    """Heading anchors as GitHub generates them: lowercased, punctuation other than
+    `-` and `_` dropped, spaces to hyphens, `-1`, `-2` on repeats. Fenced code is
+    skipped, so a `# comment` in a shell block is not taken for a heading."""
+    prose = re.sub(r"^```.*?^```", "", markdown, flags=re.M | re.S)
+    slugs: set[str] = set()
+    for heading in re.findall(r"^#{1,6} +(.+?) *#*$", prose, flags=re.M):
+        base = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        slug, n = base, 0
+        while slug in slugs:
+            n += 1
+            slug = f"{base}-{n}"
+        slugs.add(slug)
+    return slugs
+
+
+def test_every_anchor_link_in_the_readme_resolves_to_a_heading():
+    """A renamed heading breaks every link to it silently: GitHub renders a dead
+    anchor as an ordinary link that scrolls nowhere. Rendered sections are covered
+    too, since the committed README is the rendered one."""
+    readme = _committed_readme()
+    text = readme.read_text(encoding="utf-8")
+    links = re.findall(r"\]\(([^)\s#]*)#([^)\s]+)\)", text)
+    assert links, "no anchor links found; the pattern no longer matches the README"
+    for target, anchor in links:
+        page = readme.parent / target if target else readme
+        assert anchor in _github_slugs(page.read_text(encoding="utf-8")), (
+            f"[...]({target}#{anchor}) names no heading in {page.name}"
+        )
+
+
 def test_the_committed_results_directory_holds_only_valid_records():
     """Whatever is in results/ must load. It is the evidence behind the README."""
     for parent in Path(results.__file__).resolve().parents:
