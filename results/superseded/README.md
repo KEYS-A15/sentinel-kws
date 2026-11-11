@@ -76,7 +76,9 @@ README states this and names these files and the 2026-10-08 ones as the earlier 
 ### `false-activation-musan-music-heldout-music0-25_python_amd64-family-26-model-68-stepping-0-authenticamd_seed{0,1,2}_20261025.json`
 
 Three records, commit `2abc2dd`, **dirty tree**. Still valid under the current
-`false-activation` kind. Superseded by the 2026-10-26 reruns at commit `39f4cf7`,
+`false-activation-derived` kind: summed by `sentinel heldout` from a music run's
+detail file, not measured by a false-activation run of their own. Superseded by
+the 2026-10-26 reruns at commit `39f4cf7`,
 clean tree, which measured the same thing.
 
 The cause of the dirty flag: the run script called `sentinel report` before
