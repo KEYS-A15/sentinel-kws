@@ -1,0 +1,69 @@
+{
+  "about": "Pass/fail bars for music as _unknown_, as typed into README.md before the runs they judge. Authoritative: sentinel report renders the bars from this file, never from records, and refuses to render if the baseline records no longer give these values. The records moved, not the bars. Never edit a value to match them.",
+  "threshold": "0.85",
+  "bars": {
+    "heldout_best": {
+      "value": "36.14",
+      "task": "false-activation-musan-music-heldout",
+      "metric": "#rate_per_scored_hour",
+      "pick": "min",
+      "precision": 2
+    },
+    "heldout_tracks": {
+      "value": "172",
+      "task": "false-activation-musan-music-heldout",
+      "metric": "audio_files",
+      "pick": "unique"
+    },
+    "hit_worst": {
+      "value": "0.6021",
+      "task": "detection",
+      "metric": "#hit_rate",
+      "pick": "min",
+      "precision": 4
+    },
+    "accuracy_interval": {
+      "value": "[0.9411, 0.9501]",
+      "task": "accuracy",
+      "metric": "test_accuracy",
+      "pick": "interval",
+      "precision": 4
+    },
+    "speech_worst": {
+      "value": "40.90",
+      "task": "false-activation-musan-speech",
+      "metric": "#rate_per_scored_hour",
+      "pick": "max",
+      "precision": 2
+    },
+    "noise_worst": {
+      "value": "67.23",
+      "task": "false-activation-musan-noise",
+      "metric": "#rate_per_scored_hour",
+      "pick": "max",
+      "precision": 2
+    }
+  },
+  "preregistrations": {
+    "intervention": {
+      "commit": "eb94fb9aafd53d07c85d6101549e50332af3786f",
+      "bars": ["heldout_best", "heldout_tracks", "hit_worst", "accuracy_interval", "speech_worst", "noise_worst"],
+      "precedes": [
+        "accuracy-music0.25",
+        "detection-music0.25",
+        "false-activation-musan-music-heldout-music0.25",
+        "false-activation-musan-speech-music0.25",
+        "false-activation-musan-noise-music0.25"
+      ]
+    },
+    "follow_up": {
+      "commit": "d488f1ffe92628af045115456a615f35b363af18",
+      "bars": ["heldout_best", "hit_worst", "speech_worst", "noise_worst"],
+      "precedes": [
+        "detection-val",
+        "detection-val-music0.25",
+        "threshold-selection-music0.25"
+      ]
+    }
+  }
+}

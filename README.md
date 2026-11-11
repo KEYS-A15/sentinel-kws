@@ -622,36 +622,25 @@ configured threshold of 0.85.
 
 The intervention passes only if all four hold:
 
-1. **Primary.** Every intervention seed's held-out music false-activation rate is
-   below the best baseline seed's, 36.14 per scored hour. It is measured on the
-   same 172 held-out tracks, by `sentinel heldout` under the same manifest hash.
-2. **Detection.** No intervention seed's hit rate falls below the worst baseline
-   seed's, 0.6021.
-3. **Accuracy.** The intervention's 3-seed test-accuracy interval overlaps or sits
-   above the baseline's [0.9411, 0.9501]. It fails if its upper bound is below
-   0.9411.
-4. **No collateral damage.** Every intervention seed's speech and noise
-   false-activation rates are at or below the worst baseline seed's for that
-   subset: 40.90 per scored hour on speech and 67.23 on noise.
+<!-- sentinel:report criteria_intervention begin -->
+1. **Primary.** Every intervention seed's held-out music false-activation rate is below the best baseline seed's, 36.14 per scored hour. It is measured on the same 172 held-out tracks, by `sentinel heldout` under the same manifest hash.
+2. **Detection.** No intervention seed's hit rate falls below the worst baseline seed's, 0.6021.
+3. **Accuracy.** The intervention's 3-seed test-accuracy interval overlaps or sits above the baseline's [0.9411, 0.9501]. It fails if its upper bound is below 0.9411.
+4. **No collateral damage.** Every intervention seed's speech and noise false-activation rates are at or below the worst baseline seed's for that subset: 40.90 per scored hour on speech and 67.23 on noise.
+<!-- sentinel:report criteria_intervention end -->
 
 Failing any one fails the intervention.
 
+<!-- sentinel:report verdict_intervention begin -->
 #### Verdict: the intervention fails
 
-It fails two of the four criteria, at 0.85, on the `[music0.25]` rows above.
+At 0.85, on the `[music0.25]` rows above, it fails two of the four criteria.
 
-- **2. Detection: fails.** Seeds 0 and 1 hit 0.5812 and 0.5928, below the worst
-  baseline seed's 0.6021. Seed 2 hits 0.6220.
-- **4. No collateral damage: fails.** Seed 2's noise rate is 75.38 per scored hour,
-  above the worst baseline seed's 67.23. `yes` makes up 283 of its 444 firings.
-  Speech passes, at 26.64 / 31.32 / 24.20 against 40.90.
-- **1. Primary: passes.** Held-out music is 0.65 / 0.97 / 1.22 per scored hour,
-  against a bar of 36.14.
-- **3. Accuracy: passes.** The interval [0.9361, 0.9474] overlaps the baseline's
-  [0.9411, 0.9501].
-
-The noise failure is one seed, on the smallest of the three MUSAN subsets (5.89
-scored hours). Seed 2 was also the worst baseline seed there.
+- **2. Detection: fails.** Seeds 0 and 1 at 0.5812 and 0.5928, below the bar of 0.6021 (all seeds 0.5812 / 0.5928 / 0.6220).
+- **4. No collateral damage: fails.** Speech passes, at 26.64 / 31.32 / 24.20 per scored hour, against a bar of 40.90. Noise fails: seed 2 at 75.38 per scored hour, above the bar of 67.23 (all seeds 29.20 / 18.00 / 75.38). `yes` makes up 283 of seed 2's 444 firings. Seed 2 was also the worst baseline seed on noise. Noise is the smallest of the three MUSAN subsets (5.89 scored hours).
+- **1. Primary: passes.** 0.65 / 0.97 / 1.22 per scored hour, against a bar of 36.14.
+- **3. Accuracy: passes.** The interval [0.9361, 0.9474] overlaps the baseline's [0.9411, 0.9501].
+<!-- sentinel:report verdict_intervention end -->
 
 Whether it passes or fails, this README shows the full trade-off for both models.
 That is held-out false-activation rate against hit rate at all eight thresholds,
@@ -721,27 +710,24 @@ the rule and the validation records it read.
 **The criteria,** applied at the variant's selected threshold. Each bar is a baseline
 figure at 0.85, from the tables above. The variant passes only if all three hold:
 
-1. Every variant seed's held-out music rate is below the best baseline seed's,
-   36.14 per scored hour.
-2. Every variant seed's test hit rate is at or above the worst baseline seed's,
-   0.6021.
-3. Every variant seed's speech and noise rates are at or below the worst baseline
-   seed's: 40.90 per scored hour on speech and 67.23 on noise.
+<!-- sentinel:report criteria_follow_up begin -->
+1. Every variant seed's held-out music rate is below the best baseline seed's, 36.14 per scored hour.
+2. Every variant seed's test hit rate is at or above the worst baseline seed's, 0.6021.
+3. Every variant seed's speech and noise rates are at or below the worst baseline seed's: 40.90 per scored hour on speech and 67.23 on noise.
+<!-- sentinel:report criteria_follow_up end -->
 
 Accuracy does not depend on the threshold and was already read above, so it is not
 restated here.
 
-#### Verdict: the variant fails at its selected threshold
+<!-- sentinel:report verdict_follow_up begin -->
+#### Verdict: the variant fails
 
-The rule selected 0.8 for the variant. At 0.8 it fails one of the three criteria, on
-the `[music0.25]` row below.
+The rule selected 0.8 for the variant. At 0.8, on the `[music0.25]` row below, it fails one of the three criteria.
 
-- **3. No collateral damage: fails.** Speech is 41.09 and 48.38 per scored hour on
-  seeds 0 and 1, above the worst baseline seed's 40.90. Noise is 92.52 on seed 2,
-  above 67.23.
-- **1. Held-out music: passes.** 1.54 / 2.19 / 2.19 per scored hour, against a bar
-  of 36.14.
+- **3. No collateral damage: fails.** Speech fails: seeds 0 and 1 at 41.09 and 48.38 per scored hour, above the bar of 40.90 (all seeds 41.09 / 48.38 / 37.45). `right` makes up 1061 of seed 0's 2477 firings. `left` makes up 618 of seed 1's 2917 firings. Seed 1 was also the worst baseline seed on speech. Noise fails: seed 2 at 92.52 per scored hour, above the bar of 67.23 (all seeds 41.08 / 26.99 / 92.52). `yes` makes up 315 of seed 2's 545 firings. Seed 2 was also the worst baseline seed on noise. Noise is the smallest of the three MUSAN subsets (5.89 scored hours).
+- **1. Held-out music: passes.** 1.54 / 2.19 / 2.19 per scored hour, against a bar of 36.14.
 - **2. Test detection: passes.** 0.6622 / 0.6794 / 0.6917, against a bar of 0.6021.
+<!-- sentinel:report verdict_follow_up end -->
 
 Validation-split detection is the rule's only input. Each row gives the per-seed hits
 and hit rates and the 3-seed mean the rule compares:

@@ -1560,6 +1560,11 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     config = load_config(args.config)
     records = results.load_records(results_dir)
+    try:
+        reporting.check_criteria(records, reporting.load_criteria())
+    except reporting.CriteriaDrift as drift:
+        print(f"error: {drift}", file=sys.stderr)
+        return 1
     tables = reporting.readme_tables(
         records, config.eval.snr_db_sweep, config.eval.threshold_sweep
     )

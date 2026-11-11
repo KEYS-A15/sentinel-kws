@@ -21,11 +21,13 @@ records on device and may need to print them there too.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from statistics import NormalDist
 from statistics import mean as _mean
 from statistics import stdev as _stdev
@@ -1681,6 +1683,297 @@ def headline_outcome(records: Iterable[ResultRecord], variants: Sequence[str]) -
     return " ".join(sentences)
 
 
+# --- the pre-registered criteria ----------------------------------------------
+#
+# The bars were typed into the README before the runs they judge, and they stay
+# where they were typed: `manifests/music-criteria.json` holds them as the strings
+# that were committed, and the criteria render from it, never from records. A bar
+# recomputed from current records would move with any rerun of the baseline, which
+# is precisely what a pre-registered bar must not do.
+
+CRITERIA_NAME = "music-criteria.json"
+
+
+def criteria_path() -> Path:
+    """`manifests/music-criteria.json`, found by walking up from this file like the
+    configs are, so a render from any directory reads the committed bars."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "manifests" / CRITERIA_NAME
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"could not locate manifests/{CRITERIA_NAME}")
+
+
+def load_criteria(path: Path | str | None = None) -> dict[str, Any]:
+    return json.loads(Path(path or criteria_path()).read_text(encoding="utf-8"))
+
+
+class CriteriaDrift(ValueError):
+    """The baseline records no longer give a bar the criteria file fixed."""
+
+
+def _bar_now(grouped: Mapping[str, Sequence[ResultRecord]], bar: Mapping[str, Any],
+             threshold: str) -> str | None:
+    """A bar as the current baseline records would give it, formatted as typed."""
+    group = grouped.get(bar["task"], ())
+    if not group:
+        return None
+    precision = bar.get("precision")
+    if bar["pick"] in ("unique", "interval"):
+        return _cell(group, bar["metric"], precision, bar["pick"])
+    values = _by_seed(group, f"{bar['metric']}.{threshold}").values()
+    pick = min if bar["pick"] == "min" else max
+    return format_cell(pick(values), precision) if values else None
+
+
+def check_criteria(records: Iterable[ResultRecord], criteria: Mapping[str, Any]) -> None:
+    """Refuse to render while the baseline records disagree with a fixed bar.
+
+    The file wins. A disagreement means the records under a bar were rerun or
+    replaced since it was committed, and the verdicts above it were reached against
+    the old value. The message says so and never suggests editing the file: a bar
+    edited to match a rerun is a criterion chosen after the fact.
+    """
+    grouped = _by_task(records)
+    problems = []
+    for name, bar in criteria["bars"].items():
+        now = _bar_now(grouped, bar, criteria["threshold"])
+        # Unmeasured is not drift: a bar with no records under it has nothing to
+        # disagree with, and renders its verdicts PENDING.
+        if now not in (None, PENDING) and now != bar["value"]:
+            problems.append(
+                f"{name}: fixed at {bar['value']} before the runs it judges, but the "
+                f"current {bar['task']!r} records give {now}"
+            )
+    if problems:
+        raise CriteriaDrift(
+            f"{CRITERIA_NAME} is authoritative and the records have moved: "
+            + "; ".join(problems)
+            + ". The bars were committed before the runs they judge and are not updated "
+            "to follow a rerun. Find out why the baseline records changed."
+        )
+
+
+_COUNT_WORDS = ("none", "one", "two", "three", "four")
+
+
+def _seed_list(seeds: Sequence[int]) -> str:
+    """`seed 2`, `seeds 0 and 1`, `seeds 0, 1 and 2`."""
+    names = [str(s) for s in seeds]
+    joined = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{_plural(len(names), 'seed')} {joined}"
+
+
+@dataclass(frozen=True)
+class _Judged:
+    """One criterion read against its bar."""
+
+    number: int
+    name: str
+    passed: bool | None
+    text: str
+
+    def line(self) -> str:
+        state = PENDING if self.passed is None else ("passes" if self.passed else "fails")
+        return f"- **{self.number}. {self.name}: {state}.** {self.text}"
+
+
+def _against(number: int, name: str, values: Mapping[int, float], precision: int,
+             bar: str, unit: str, ok: Callable[[float, float], bool], side: str) -> _Judged:
+    """Every seed's value against one bar; the failing seeds named, with theirs.
+
+    Compared unrounded against the bar as typed: the bar is the fixed string, and a
+    value is judged as measured, not as rounded for display."""
+    if not values:
+        return _Judged(number, name, None, f"No record yet; the bar is {bar}.")
+    shown = " / ".join(format_cell(values[s], precision) for s in sorted(values))
+    failing = sorted(s for s, v in values.items() if not ok(v, float(bar)))
+    if not failing:
+        return _Judged(number, name, True, f"{shown}{unit}, against a bar of {bar}.")
+    theirs = " and ".join(format_cell(values[s], precision) for s in failing)
+    return _Judged(
+        number, name, False,
+        f"{_seed_list(failing).capitalize()} at {theirs}{unit}, {side} the bar of {bar} "
+        f"(all seeds {shown}).",
+    )
+
+
+def _collateral(number: int, grouped: Mapping[str, Sequence[ResultRecord]],
+                criteria: Mapping[str, Any], variant: str, label: str) -> _Judged:
+    """Speech and noise against the worst baseline seed's, with what fired on a
+    failing seed and whether that seed was also the baseline's worst there."""
+    bars = criteria["bars"]
+    reference = criteria["threshold"]
+    subsets = (("speech", bars["speech_worst"]["value"]),
+               ("noise", bars["noise_worst"]["value"]))
+    hours = {s: _value(grouped[false_activation_task(s)][0], "#scored_hours")
+             for s in ("speech", "music", "noise") if grouped.get(false_activation_task(s))}
+    smallest = min(hours, key=lambda s: hours[s]) if len(hours) == 3 else None
+    passed: bool | None = True
+    parts: list[str] = []
+    for subset, bar in subsets:
+        group = grouped.get(false_activation_task(subset) + variant, ())
+        rates = _by_seed(group, f"#rate_per_scored_hour.{label}")
+        if not rates:
+            passed = None
+            parts = [f"No record yet; the bars are {subsets[0][1]} and {subsets[1][1]}."]
+            break
+        judged = _against(number, "", rates, 2, bar, " per scored hour",
+                          lambda v, b: v <= b, "above")
+        if judged.passed:
+            parts.append(f"{subset.capitalize()} passes, at {judged.text}")
+            continue
+        passed = False
+        parts.append(f"{subset.capitalize()} fails: {judged.text[0].lower()}{judged.text[1:]}")
+        baseline = _by_seed(grouped.get(false_activation_task(subset), ()),
+                            f"#rate_per_scored_hour.{reference}")
+        worst = max(baseline, key=lambda s: baseline[s]) if baseline else None
+        for record in sorted(group, key=lambda r: r.provenance.seed):
+            seed = record.provenance.seed
+            if rates[seed] <= float(bar):
+                continue
+            fired = record.metrics["labels_by_threshold"][label]
+            word = max(sorted(fired), key=lambda w: fired[w])
+            parts.append(f"`{word}` makes up {fired[word]} of seed {seed}'s "
+                         f"{_count_at(record, label)} firings.")
+            if seed == worst:
+                parts.append(f"Seed {seed} was also the worst baseline seed on {subset}.")
+        if subset == smallest:
+            parts.append(f"{subset.capitalize()} is the smallest of the three MUSAN subsets "
+                         f"({format_cell(hours[subset], 2)} scored hours).")
+    return _Judged(number, "No collateral damage", passed, " ".join(parts))
+
+
+def _verdict(judged: Sequence[_Judged], noun: str, opening: str) -> str:
+    """The heading and count, then failures first and passes after, each in
+    criterion order. The heading is rendered too: typed, it would state a verdict
+    the records beneath it might no longer reach."""
+    if any(j.passed is None for j in judged):
+        head = f"#### Verdict: {PENDING}\n\n{opening}, the verdict is {PENDING}."
+    else:
+        failed = [j for j in judged if not j.passed]
+        total = _COUNT_WORDS[len(judged)]
+        head = (
+            f"#### Verdict: the {noun} {'fails' if failed else 'passes'}\n\n"
+            + (f"{opening}, it fails {_COUNT_WORDS[len(failed)]} of the {total} criteria."
+               if failed else f"{opening}, it passes all {total} criteria.")
+        )
+    ordered = sorted(judged, key=lambda j: (j.passed is not False, j.number))
+    return head + "\n\n" + "\n".join(j.line() for j in ordered)
+
+
+def criteria_intervention(criteria: Mapping[str, Any]) -> str:
+    """The four criteria, with the bars as the file holds them and nothing else."""
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    lower = bars["accuracy_interval"].strip("[]").split(",")[0].strip()
+    return (
+        "1. **Primary.** Every intervention seed's held-out music false-activation rate "
+        f"is below the best baseline seed's, {bars['heldout_best']} per scored hour. It "
+        f"is measured on the same {bars['heldout_tracks']} held-out tracks, by "
+        "`sentinel heldout` under the same manifest hash.\n"
+        "2. **Detection.** No intervention seed's hit rate falls below the worst "
+        f"baseline seed's, {bars['hit_worst']}.\n"
+        "3. **Accuracy.** The intervention's 3-seed test-accuracy interval overlaps or "
+        f"sits above the baseline's {bars['accuracy_interval']}. It fails if its upper "
+        f"bound is below {lower}.\n"
+        "4. **No collateral damage.** Every intervention seed's speech and noise "
+        "false-activation rates are at or below the worst baseline seed's for that "
+        f"subset: {bars['speech_worst']} per scored hour on speech and "
+        f"{bars['noise_worst']} on noise."
+    )
+
+
+def criteria_follow_up(criteria: Mapping[str, Any]) -> str:
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    return (
+        "1. Every variant seed's held-out music rate is below the best baseline seed's, "
+        f"{bars['heldout_best']} per scored hour.\n"
+        "2. Every variant seed's test hit rate is at or above the worst baseline seed's, "
+        f"{bars['hit_worst']}.\n"
+        "3. Every variant seed's speech and noise rates are at or below the worst "
+        f"baseline seed's: {bars['speech_worst']} per scored hour on speech and "
+        f"{bars['noise_worst']} on noise."
+    )
+
+
+def _variant_of(variants: Sequence[str]) -> str:
+    named = [v for v in variants if v]
+    if len(named) != 1:
+        raise ValueError(f"the criteria judge one variant, got {named}")
+    return named[0]
+
+
+def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                         variants: Sequence[str]) -> str:
+    """The four criteria read off the variant's records at the configured threshold."""
+    grouped = _by_task(records)
+    variant = _variant_of(variants)
+    label = criteria["threshold"]
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+
+    def rates(task: str, key: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task + variant, ()), f"{key}.{label}")
+
+    accuracy = [float(r.metrics["test_accuracy"])
+                for r in grouped.get(TASK_ACCURACY + variant, ())]
+    bounds = confidence_interval(accuracy)
+    lower, upper = (float(b) for b in bars["accuracy_interval"].strip("[]").split(","))
+    if bounds is None:
+        third = _Judged(3, "Accuracy", None,
+                        f"No interval yet; the bar is {bars['accuracy_interval']}.")
+    elif bounds[1] >= lower:
+        where = "sits above" if bounds[0] >= upper else "overlaps"
+        third = _Judged(3, "Accuracy", True, f"The interval {_format_interval(bounds, 4)} "
+                                             f"{where} the baseline's "
+                                             f"{bars['accuracy_interval']}.")
+    else:
+        third = _Judged(3, "Accuracy", False, f"The interval {_format_interval(bounds, 4)} "
+                                              f"has its upper bound below "
+                                              f"{format_cell(lower, 4)}.")
+    judged = [
+        _against(1, "Primary", rates(heldout_task(), "#rate_per_scored_hour"), 2,
+                 bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
+        _against(2, "Detection", rates(TASK_DETECTION, "#hit_rate"), 4, bars["hit_worst"],
+                 "", lambda v, b: v >= b, "below"),
+        third,
+        _collateral(4, grouped, criteria, variant, label),
+    ]
+    return _verdict(judged, "intervention",
+                    f"At {label}, on the `[{variant[1:]}]` rows above")
+
+
+def verdict_follow_up(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                      variants: Sequence[str]) -> str:
+    """The three follow-up criteria at the threshold the selection record names."""
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    variant = _variant_of(variants)
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    found = [r for r in materialised if r.task == TASK_THRESHOLD_SELECTION + variant]
+    if not found:
+        return f"#### Verdict: {PENDING}\n\nNo committed selection record."
+    selected = found[0].metrics["selected_threshold"]
+    if selected is None:
+        return ("#### Verdict: the variant fails\n\nNo threshold qualifies under the rule, "
+                "so the variant fails.")
+
+    def rates(task: str, key: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task + variant, ()), f"{key}.{selected}")
+
+    judged = [
+        _against(1, "Held-out music", rates(heldout_task(), "#rate_per_scored_hour"), 2,
+                 bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
+        _against(2, "Test detection", rates(TASK_DETECTION, "#hit_rate"), 4,
+                 bars["hit_worst"], "", lambda v, b: v >= b, "below"),
+        _collateral(3, grouped, criteria, variant, selected),
+    ]
+    return _verdict(
+        judged, "variant",
+        f"The rule selected {selected} for the variant. At {selected}, on the "
+        f"`[{variant[1:]}]` row below",
+    )
+
+
 # --- the trade-off figure -----------------------------------------------------
 #
 # The tradeoff table as a picture, written by `sentinel report` beside the README
@@ -1860,6 +2153,7 @@ def readme_tables(
     snr_sweep: Sequence[float | None],
     threshold_sweep: Sequence[float],
     variants: Sequence[str] | None = None,
+    criteria: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
     """Every README results section, rendered from the records that exist.
 
@@ -1873,9 +2167,16 @@ def readme_tables(
     own, beside the baseline's, in the tables the intervention's criteria read. By
     default the baseline and `configs/music-unknown.yaml`'s, read from the file
     rather than typed, so the README's rows follow the config that names them.
+
+    `criteria` are the pre-registered bars, by default `manifests/music-criteria.json`.
+    Whether the records still give them is :func:`check_criteria`'s question, asked
+    by `sentinel report` of the committed records rather than here, where a test's
+    invented baseline would disagree with real bars by design.
     """
     if variants is None:
         variants = _default_variants()
+    if criteria is None:
+        criteria = load_criteria()
     materialised = tuple(records)
     check_variants(materialised)
     check_confusion(materialised)
@@ -1934,6 +2235,10 @@ def readme_tables(
             label_header="Split @ threshold",
         ),
         "threshold_selection": threshold_selection(materialised, variants),
+        "criteria_intervention": criteria_intervention(criteria),
+        "verdict_intervention": verdict_intervention(materialised, criteria, variants),
+        "criteria_follow_up": criteria_follow_up(criteria),
+        "verdict_follow_up": verdict_follow_up(materialised, criteria, variants),
         "false_activation_heldout": markdown_table(
             HELDOUT_COLUMNS,
             each(heldout_rows(threshold_sweep)),

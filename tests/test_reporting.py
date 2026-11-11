@@ -12,6 +12,7 @@ The schema itself -- what a record must carry and what it refuses -- is
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -587,6 +588,11 @@ def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell():
 # --- the README tables --------------------------------------------------------
 
 
+#: Sections fixed before any run: the pre-registered criteria read the same with no
+#: records, which is the point of them.
+FIXED_SECTIONS = ("criteria_intervention", "criteria_follow_up")
+
+
 def test_readme_tables_render_all_pending_with_no_records():
     """The honest rendering of an unmeasured project, and the current one.
 
@@ -610,6 +616,10 @@ def test_readme_tables_render_all_pending_with_no_records():
         "detection",
         "detection_val",
         "threshold_selection",
+        "criteria_intervention",
+        "verdict_intervention",
+        "criteria_follow_up",
+        "verdict_follow_up",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",
@@ -617,6 +627,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "accuracy_reproduction",
     }
     for name, table in tables.items():
+        if name in FIXED_SECTIONS:
+            continue
         if not table.startswith("|"):
             # A prose section, which says PENDING in words rather than in cells.
             assert PENDING in table, f"{name} does not report itself unmeasured"
@@ -834,7 +846,15 @@ _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 #: Rendered sections that are prose reading the tables, not tables: each may state
 #: only numbers some table renders.
-PROSE_SECTIONS = ("headline", "headline_outcome", "detection_note")
+PROSE_SECTIONS = (
+    "headline",
+    "headline_outcome",
+    "detection_note",
+    "criteria_intervention",
+    "verdict_intervention",
+    "criteria_follow_up",
+    "verdict_follow_up",
+)
 
 
 def test_every_number_in_rendered_prose_appears_in_a_table():
@@ -1375,3 +1395,74 @@ def test_a_confusion_record_with_nothing_to_check_it_against_is_refused(dropped)
     del records[dropped]
     with pytest.raises(ValueError, match="renders only beside both"):
         reporting.check_confusion(records)
+
+
+# --- the pre-registered criteria ----------------------------------------------
+
+
+def _committed_records():
+    return results.load_records(_committed_readme().parent / "results")
+
+
+def test_a_baseline_that_moved_from_its_bar_refuses_to_render():
+    """The file is authoritative; the message must say the records moved and must
+    never invite editing the file to match them."""
+    criteria = reporting.load_criteria()
+    criteria["bars"]["hit_worst"] = {**criteria["bars"]["hit_worst"], "value": "0.6000"}
+    with pytest.raises(reporting.CriteriaDrift) as raised:
+        reporting.check_criteria(_committed_records(), criteria)
+    message = str(raised.value)
+    assert "is authoritative and the records have moved" in message
+    assert "hit_worst: fixed at 0.6000" in message
+    assert not re.search(r"(edit|regenerate|update the file|to match)", message.lower())
+
+
+def test_the_criteria_render_from_the_file_not_from_records():
+    criteria = reporting.load_criteria()
+    criteria["bars"]["heldout_best"] = {**criteria["bars"]["heldout_best"], "value": "99.99"}
+    assert "99.99 per scored hour" in reporting.criteria_intervention(criteria)
+    assert "99.99 per scored hour" in reporting.criteria_follow_up(criteria)
+
+
+def test_every_committed_bar_matches_the_baseline_records():
+    reporting.check_criteria(_committed_records(), reporting.load_criteria())
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=_committed_readme().parent, capture_output=True, text=True
+    )
+
+
+@pytest.mark.parametrize("block", ["intervention", "follow_up"])
+def test_each_bar_was_committed_before_the_records_it_judges(block):
+    """Pre-registration as a checkable fact rather than a sentence: the commit that
+    first stated the bars carries every one of them in its README, and is an ancestor
+    of every record the block says it precedes."""
+    criteria = reporting.load_criteria()
+    entry = criteria["preregistrations"][block]
+    shown = _git("show", f"{entry['commit']}:README.md")
+    assert shown.returncode == 0, shown.stderr
+    for name in entry["bars"]:
+        assert criteria["bars"][name]["value"] in shown.stdout, (
+            f"{name} = {criteria['bars'][name]['value']} is not in README.md at "
+            f"{entry['commit'][:12]}"
+        )
+    grouped = reporting._by_task(_committed_records())
+    for task in entry["precedes"]:
+        assert grouped.get(task), f"no committed record for {task!r}"
+        for record in grouped[task]:
+            ancestry = _git(
+                "merge-base", "--is-ancestor", entry["commit"], record.provenance.git_commit
+            )
+            assert ancestry.returncode == 0, (
+                f"{record.filename} was written at {record.provenance.git_commit[:12]}, "
+                f"which does not descend from the {block} criteria at {entry['commit'][:12]}"
+            )
+
+
+def test_a_value_on_an_at_or_below_bar_passes():
+    judged = reporting._against(
+        4, "x", {0: 40.9}, 2, "40.90", "", lambda v, b: v <= b, "above"
+    )
+    assert judged.passed
