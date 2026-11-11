@@ -621,6 +621,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "criteria_follow_up",
         "verdict_follow_up",
         "breakdown_note",
+        "matched_detection",
+        "outcome",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",
@@ -852,6 +854,8 @@ PROSE_SECTIONS = (
     "headline_outcome",
     "detection_note",
     "breakdown_note",
+    "matched_detection",
+    "outcome",
     "criteria_intervention",
     "verdict_intervention",
     "criteria_follow_up",
@@ -1493,3 +1497,18 @@ def test_the_correction_is_withdrawn_once_the_reversal_it_rests_on_is_gone():
     assert "Both readings were wrong" not in text
     assert "the correction is withdrawn" in text
     assert "splits by genre, not by vocals" not in text
+
+
+def test_the_outcome_heading_follows_the_follow_up_judgement():
+    """Typed, "is not adopted" would outlast records that reached the opposite."""
+    records = _committed_records()
+    variants = reporting._default_variants()
+    criteria = reporting.load_criteria()
+    assert reporting.outcome(records, criteria, variants).startswith(
+        "### Outcome: music as `_unknown_` is not adopted"
+    )
+    for name in ("speech_worst", "noise_worst"):
+        criteria["bars"][name] = {**criteria["bars"][name], "value": "1000.00"}
+    assert reporting.outcome(records, criteria, variants).startswith(
+        "### Outcome: music as `_unknown_` is adopted"
+    )

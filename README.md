@@ -65,7 +65,7 @@ says why.
 | Streaming daemon | Not started |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
 | Detection rate on command audio, per threshold | Implemented, tested, measured |
-| MUSAN music as `_unknown_` (artist split, retrain) | Measured, not adopted: fails 2 of 4 criteria at 0.85, and 1 of 3 at the validation-chosen 0.8 |
+| MUSAN music as `_unknown_` (artist split, retrain) | Measured; verdicts under [Music as `_unknown_`](#music-as-_unknown_-passfail-fixed-before-retraining) |
 
 ## Results
 
@@ -656,13 +656,11 @@ The [figure at the top](#sentinelkws) draws these rows: one line per model per s
 
 #### At matched detection: a reading, not a verdict
 
-At 0.5 the intervention hits 0.887–0.903, with held-out music at 21–28 per scored
-hour. The baseline, at its shipped 0.85, hits 0.602–0.629 at 36–57 per scored hour.
+<!-- sentinel:report matched_detection begin -->
+At 0.5 the intervention hits 0.8866–0.9030, with held-out music at 20.83–28.45 per scored hour. The baseline, at its shipped 0.85, hits 0.6021–0.6289 at 36.14–57.30 per scored hour.
 
-Training on music shifted the posteriors, so one fixed threshold puts the two models
-at different operating points. But 0.5 was read off these rows: test-split detection
-and held-out music. Choosing it from them would be choosing an operating point on the
-evaluation set, so no operating point is claimed here, and the verdict above stands.
+Training on music shifted the posteriors, so one fixed threshold puts the two models at different operating points. But 0.5 was read off these rows: test-split detection and held-out music. Choosing it from them would be choosing an operating point on the evaluation set, so no operating point is claimed here, and the verdict above stands.
+<!-- sentinel:report matched_detection end -->
 
 ### Follow-up: one threshold per model, chosen on validation
 
@@ -745,13 +743,11 @@ Applied to 6 validation records (seeds 0 / 1 / 2, 3703 clips each): the baseline
 | [music0.25] @ 0.8 | 12.34 | 1.54 / 2.19 / 2.19 | 0.6622 / 0.6794 / 0.6917 | 60.29 | 41.09 / 48.38 / 37.45 | 5.89 | 41.08 / 26.99 / 92.52 | 0 / 1 / 2 |
 <!-- sentinel:report threshold_selection end -->
 
+<!-- sentinel:report outcome begin -->
 ### Outcome: music as `_unknown_` is not adopted
 
-At a threshold chosen on validation to detect at least as well as the baseline, music
-training cuts held-out music false activations from 36.14–57.30 to 1.54–2.19 per
-scored hour, and holds accuracy and test detection. But it pushes speech false
-activations above the worst baseline seed's on two of three seeds, and noise on one.
-It trades music errors for speech errors, and is not adopted.
+At a threshold chosen on validation to detect at least as well as the baseline, music training cuts held-out music false activations from 36.14–57.30 to 1.54–2.19 per scored hour, and holds accuracy and test detection. But it pushes speech false activations above the worst baseline seed's on two of three seeds, and noise on one. It trades music errors for speech errors, and is not adopted.
+<!-- sentinel:report outcome end -->
 
 No further threshold rule will be tried on these records. A rule chosen after two
 failures would be fitted to the evaluation.

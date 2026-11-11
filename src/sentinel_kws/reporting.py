@@ -2031,11 +2031,9 @@ def _variant_of(variants: Sequence[str]) -> str:
     return named[0]
 
 
-def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
-                         variants: Sequence[str]) -> str:
+def _judge_intervention(grouped: Mapping[str, Sequence[ResultRecord]],
+                        criteria: Mapping[str, Any], variant: str) -> list[_Judged]:
     """The four criteria read off the variant's records at the configured threshold."""
-    grouped = _by_task(records)
-    variant = _variant_of(variants)
     label = criteria["threshold"]
     bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
 
@@ -2058,7 +2056,7 @@ def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str,
         third = _Judged(3, "Accuracy", False, f"The interval {_format_interval(bounds, 4)} "
                                               f"has its upper bound below "
                                               f"{format_cell(lower, 4)}.")
-    judged = [
+    return [
         _against(1, "Primary", rates(heldout_task(), "#rate_per_scored_hour"), 2,
                  bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
         _against(2, "Detection", rates(TASK_DETECTION, "#hit_rate"), 4, bars["hit_worst"],
@@ -2066,39 +2064,146 @@ def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str,
         third,
         _collateral(4, grouped, criteria, variant, label),
     ]
-    return _verdict(judged, "intervention",
-                    f"At {label}, on the `[{variant[1:]}]` rows above")
 
 
-def verdict_follow_up(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
-                      variants: Sequence[str]) -> str:
-    """The three follow-up criteria at the threshold the selection record names."""
-    materialised = tuple(records)
-    grouped = _by_task(materialised)
+def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                         variants: Sequence[str]) -> str:
     variant = _variant_of(variants)
+    judged = _judge_intervention(_by_task(records), criteria, variant)
+    return _verdict(judged, "intervention",
+                    f"At {criteria['threshold']}, on the `[{variant[1:]}]` rows above")
+
+
+def _selected(records: Sequence[ResultRecord], variant: str) -> str | None:
+    """The variant's selected threshold; PENDING with no selection record, None when
+    the rule found none."""
+    found = [r for r in records if r.task == TASK_THRESHOLD_SELECTION + variant]
+    return found[0].metrics["selected_threshold"] if found else PENDING
+
+
+def _judge_follow_up(grouped: Mapping[str, Sequence[ResultRecord]],
+                     criteria: Mapping[str, Any], variant: str,
+                     selected: str) -> list[_Judged]:
+    """The three follow-up criteria at the threshold the selection record names."""
     bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
-    found = [r for r in materialised if r.task == TASK_THRESHOLD_SELECTION + variant]
-    if not found:
-        return f"#### Verdict: {PENDING}\n\nNo committed selection record."
-    selected = found[0].metrics["selected_threshold"]
-    if selected is None:
-        return ("#### Verdict: the variant fails\n\nNo threshold qualifies under the rule, "
-                "so the variant fails.")
 
     def rates(task: str, key: str) -> dict[int, float]:
         return _by_seed(grouped.get(task + variant, ()), f"{key}.{selected}")
 
-    judged = [
+    return [
         _against(1, "Held-out music", rates(heldout_task(), "#rate_per_scored_hour"), 2,
                  bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
         _against(2, "Test detection", rates(TASK_DETECTION, "#hit_rate"), 4,
                  bars["hit_worst"], "", lambda v, b: v >= b, "below"),
         _collateral(3, grouped, criteria, variant, selected),
     ]
+
+
+def verdict_follow_up(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                      variants: Sequence[str]) -> str:
+    materialised = tuple(records)
+    variant = _variant_of(variants)
+    selected = _selected(materialised, variant)
+    if selected == PENDING:
+        return f"#### Verdict: {PENDING}\n\nNo committed selection record."
+    if selected is None:
+        return ("#### Verdict: the variant fails\n\nNo threshold qualifies under the rule, "
+                "so the variant fails.")
+    judged = _judge_follow_up(_by_task(materialised), criteria, variant, selected)
     return _verdict(
         judged, "variant",
         f"The rule selected {selected} for the variant. At {selected}, on the "
         f"`[{variant[1:]}]` row below",
+    )
+
+
+#: The threshold the matched-detection reading is taken at, picked by eye from the
+#: test rows. Which is exactly why the section it renders claims no operating point.
+MATCHED_READING = 0.5
+
+
+def matched_detection(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                      variants: Sequence[str]) -> str:
+    """The trade-off table read at one low threshold for the variant against the
+    baseline at its configured one, in the precision the table prints."""
+    grouped = _by_task(records)
+    variant = _variant_of(variants)
+    reading, reference = threshold_label(MATCHED_READING), criteria["threshold"]
+
+    def at(task: str, key: str, label: str, precision: int) -> str:
+        return _span(_by_seed(grouped.get(task, ()), f"{key}.{label}").values(), precision)
+
+    return (
+        f"At {reading} the intervention hits "
+        f"{at(TASK_DETECTION + variant, '#hit_rate', reading, 4)}, with held-out music at "
+        f"{at(heldout_task() + variant, '#rate_per_scored_hour', reading, 2)} per scored "
+        f"hour. The baseline, at its shipped {reference}, hits "
+        f"{at(TASK_DETECTION, '#hit_rate', reference, 4)} at "
+        f"{at(heldout_task(), '#rate_per_scored_hour', reference, 2)} per scored hour.\n\n"
+        "Training on music shifted the posteriors, so one fixed threshold puts the two "
+        f"models at different operating points. But {reading} was read off these rows: "
+        "test-split detection and held-out music. Choosing it from them would be choosing "
+        "an operating point on the evaluation set, so no operating point is claimed here, "
+        "and the verdict above stands."
+    )
+
+
+def outcome(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+            variants: Sequence[str]) -> str:
+    """The Outcome heading and paragraph, from the follow-up's judgements.
+
+    The heading is rendered with the paragraph: it states the decision, and a typed
+    decision would outlast the records that reached it.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    variant = _variant_of(variants)
+    selected = _selected(materialised, variant)
+    title = "### Outcome: music as `_unknown_`"
+    if selected == PENDING:
+        return f"{title} is {PENDING}\n\nNo committed selection record."
+    if selected is None:
+        return (f"{title} is not adopted\n\nNo threshold detects at least as well as the "
+                "baseline on validation, so it is not adopted.")
+    judged = _judge_follow_up(grouped, criteria, variant, selected)
+    if any(j.passed is None for j in judged):
+        return f"{title} is {PENDING}\n\nThe follow-up verdict is {PENDING}."
+    if all(j.passed for j in judged):
+        return (f"{title} is adopted\n\nAt {selected}, a threshold chosen on validation, "
+                "it passes every pre-registered criterion of the follow-up.")
+    music, detection, collateral = judged
+    accuracy = _judge_intervention(grouped, criteria, variant)[2]
+    reference = criteria["threshold"]
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+
+    def rates(task: str, label: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task, ()), f"#rate_per_scored_hour.{label}")
+
+    before = rates(heldout_task(), reference)
+    after = rates(heldout_task() + variant, selected)
+    cuts = bool(after and before) and max(after.values()) < min(before.values())
+    held = [name for name, j in (("accuracy", accuracy), ("test detection", detection))
+            if j.passed]
+    holds = f", and holds {' and '.join(held)}" if held else ""
+    above = []
+    for subset, bar in (("speech", bars["speech_worst"]), ("noise", bars["noise_worst"])):
+        mine = rates(false_activation_task(subset) + variant, selected)
+        above.append((subset, sum(v > float(bar) for v in mine.values()), len(mine)))
+    pushed = [(subset, n, total) for subset, n, total in above if n]
+    but = ""
+    if pushed:
+        (first, n, total), *rest = pushed
+        but = (f" But it pushes {first} false activations above the worst baseline seed's "
+               f"on {_COUNT_WORDS[n]} of {_COUNT_WORDS[total]} seeds"
+               + "".join(f", and {s} on {_COUNT_WORDS[k]}" for s, k, _ in rest) + ".")
+    trade = (" It trades music errors for speech errors, and is not adopted."
+             if music.passed and above[0][1] else " It is not adopted.")
+    return (
+        f"{title} is not adopted\n\n"
+        "At a threshold chosen on validation to detect at least as well as the baseline, "
+        f"music training {'cuts' if cuts else 'moves'} held-out music false activations "
+        f"from {_span(before.values(), 2)} to {_span(after.values(), 2)} per scored "
+        f"hour{holds}.{but}{trade}"
     )
 
 
@@ -2374,6 +2479,8 @@ def readme_tables(
             label_header="Subset @ threshold",
         ),
         "breakdown_note": breakdown_note(materialised),
+        "matched_detection": matched_detection(materialised, criteria, variants),
+        "outcome": outcome(materialised, criteria, variants),
         "false_activation_breakdown": markdown_table(
             BREAKDOWN_COLUMNS, BREAKDOWN_ROWS, materialised, label_header="Subset / word"
         ),
