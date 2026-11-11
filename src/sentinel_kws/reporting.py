@@ -639,6 +639,7 @@ TASK_LATENCY_PYTORCH = "latency-pytorch"
 TASK_LATENCY_ONNX = "latency-onnx"
 TASK_EXPORT_PARITY = "export-parity"
 TASK_ACCURACY_REPRODUCTION = "accuracy-reproduction"
+TASK_CONFUSION = "confusion"
 
 ACCURACY_COLUMNS: tuple[Column, ...] = (
     Column(header="Params", key="parameters", aggregate="unique"),
