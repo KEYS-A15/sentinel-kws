@@ -206,40 +206,20 @@ each row's own scored hours: the groups are not the same size. The groups also
 differ in genre mix, which the split does not control for; see the correction
 below.
 
-**For seed 0, `on` sits high across all of the music, and it splits by genre, not
-by vocals.**
-On instrumental tracks the mean posterior for `on` is 0.194 over every window,
-fired or not. The median track sits at 0.174 and the middle half at 0.114 to 0.245.
-`on` is the most probable class in 26.4% of all windows. On the speech subset the
-mean is 0.021 and the share is 1.4%. The firings at 0.85 are the upper tail of a
-distribution that sits high across the whole subset, not isolated spikes on a few
-tracks: 156 of the 419 instrumental tracks fire `on` at least once, and it takes 26
-of them to account for half the firings.
+<!-- sentinel:report breakdown_note begin -->
+**For seed 0, `on` sits high across all of the music, and it splits by genre, not by vocals.**
+On instrumental tracks the mean posterior for `on` is 0.194 over every window, fired or not. The median track sits at 0.174 and the middle half at 0.114 to 0.245. `on` is the most probable class in 26.4% of all windows. On the speech subset the mean is 0.021 and the share is 1.4%. The firings at 0.85 are the upper tail of a distribution that sits high across the whole subset, not isolated spikes on a few tracks: 156 of the 419 instrumental tracks fire `on` at least once, and it takes 26 of them to account for half the firings.
 
-At 0.85, instrumental western art music fires `on` 56.4 times per scored hour
-against 4.4 on instrumental hip-hop. Western art music *with* vocals fires more
-still, at 105.0.
+At 0.85, instrumental western art music fires `on` 56.4 times per scored hour against 4.4 on instrumental hip-hop. Western art music *with* vocals fires more still, at 105.0.
 
-**Correction.** An earlier version of this section read the gap between
-instrumental tracks (30.3 per scored hour) and vocal tracks (19.8) as evidence that
-`on` is a decision boundary something in the music crosses, separate from words
-being sung. It also claimed the vocals split ruled out an artifact of how the
-tracks were grouped. Both readings were wrong. Within western art music the
-direction reverses: vocal tracks fire more than instrumental ones (105.0 against
-56.4). The pooled gap comes from the groups' genre mix. Western art music is 10.84
-of the instrumental group's 27.40 scored hours, but only 0.86 of the vocal group's
-14.07. `yes` and `right` do fire more on vocal tracks,
-which is consistent with sung words being heard, but that says nothing about `on`.
-These records do not say what in western art music raises the `on` posterior.
+**Correction.** An earlier version of this section read the gap between instrumental tracks (30.3 per scored hour) and vocal tracks (19.8) as evidence that `on` is a decision boundary something in the music crosses, separate from words being sung. It also claimed the vocals split ruled out an artifact of how the tracks were grouped. Both readings were wrong. Within western art music the direction reverses: vocal tracks fire more than instrumental ones (105.0 against 56.4). The pooled gap comes from the groups' genre mix. Western art music is 10.84 of the instrumental group's 27.40 scored hours, but only 0.86 of the vocal group's 14.07. `yes` and `right` do fire more on vocal tracks, which is consistent with sung words being heard, but that says nothing about `on`. These records do not say what in western art music raises the `on` posterior.
 
-**The breakdown and genre tables are seed 0 only, and `on` is seed 0's failure,
-not the architecture's.** Seeds 1 and 2 fail on `go` and `down` instead, and `on`
-is a small share of their firings: see "Fired as" in the held-out table and the
-per-subset table further down. Music fires every seed; which word it fires as
-changes with the seed. Neither table has been derived for seeds 1 and 2.
+**The breakdown and genre tables are seed 0 only, and `on` is seed 0's failure, not the architecture's.** Seeds 1 and 2 fail on `go` and `down` instead, and `on` is not among their two most frequent words: see "Fired as" in the held-out table and the per-subset table further down. Music fires every seed; which word it fires as changes with the seed. Neither table has been derived for seeds 1 and 2.
 
-The breakdown below is derived from seed 0's per-recording detail file by
-`sentinel breakdown`, which writes a record of its own. Genres are MUSAN's
+The breakdown below is derived from seed 0's per-recording detail file by `sentinel breakdown`, which writes a record of its own.
+<!-- sentinel:report breakdown_note end -->
+
+Genres are MUSAN's
 annotations. A track can list several genres and counts under each one, so genre
 rows overlap and do not sum to a total. The genre table has no interval: firings
 cluster within tracks, so a Poisson interval would be too narrow, and genres of a

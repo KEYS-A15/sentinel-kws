@@ -1127,6 +1127,134 @@ def genre_rows(records: Iterable[ResultRecord]) -> tuple[Row, ...]:
     return tuple(rows)
 
 
+#: The two genres the breakdown prose sets side by side: the one the `on` firings
+#: concentrate in, and a large one where they almost do not. Named here, read from
+#: the records; which way the comparison comes out is the records' to say.
+GENRE_HIGH, GENRE_LOW = "westernart", "hiphop"
+
+
+def breakdown_note(records: Iterable[ResultRecord]) -> str:
+    """The breakdown and genre tables read as prose, including the correction.
+
+    Each claim the prose makes about direction -- vocal tracks of one genre firing
+    more than instrumental ones while the pooled groups go the other way, `on`
+    being one seed's word rather than every seed's -- is computed here and the
+    sentence carrying it appears only while the records bear it out. A typed
+    correction would stand even after a rerun had unmade it.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    word = BREAKDOWN_WORD
+    found = {s: grouped.get(breakdown_task(s), ()) for s in BREAKDOWN_SUBSETS}
+    if not all(found.values()):
+        return f"The `{word}` breakdown is {PENDING}: no committed breakdown record."
+    inst, voc, speech = (found[s][0] for s in BREAKDOWN_SUBSETS)
+    seeds = sorted({r.provenance.seed for group in found.values() for r in group})
+    seed = seeds[0]
+    label = _configured(inst)
+    q = inst.metrics["track_mean_posterior_quantiles"]
+
+    def rate(record: ResultRecord, genre: str) -> float:
+        return _genre_count(record, genre) / _genre_hours(record, genre)
+
+    def f(value: float, precision: int) -> str:
+        return format_cell(value, precision)
+
+    pooled = _breakdown_rate(inst), _breakdown_rate(voc)
+    within = rate(inst, GENRE_HIGH), rate(voc, GENRE_HIGH)
+    reverses = pooled[0] > pooled[1] and within[1] > within[0]
+    heading = (
+        f"**For seed {seed}, `{word}` sits high across all of the music, and it splits by "
+        "genre, not by vocals.**" if reverses else
+        f"**For seed {seed}, `{word}` sits high across all of the music.**"
+    )
+    paragraphs = [
+        f"{heading}\nOn instrumental tracks the mean posterior for `{word}` is "
+        f"{f(inst.metrics['mean_posterior'], 3)} over every window, fired or not. The "
+        f"median track sits at {f(q['median'], 3)} and the middle half at "
+        f"{f(q['p25'], 3)} to {f(q['p75'], 3)}. `{word}` is the most probable class in "
+        f"{f(_argmax_share(inst), 1)}% of all windows. On the speech subset the mean is "
+        f"{f(speech.metrics['mean_posterior'], 3)} and the share is "
+        f"{f(_argmax_share(speech), 1)}%. The firings at {label} are the upper tail of a "
+        "distribution that sits high across the whole subset, not isolated spikes on a "
+        f"few tracks: {_at_configured(inst, 'tracks_firing_by_threshold')} of the "
+        f"{inst.metrics['tracks']} instrumental tracks fire `{word}` at least once, and it "
+        f"takes {_at_configured(inst, 'tracks_for_half_by_threshold')} of them to account "
+        "for half the firings.",
+        f"At {label}, instrumental western art music fires `{word}` {f(within[0], 1)} "
+        f"times per scored hour against {f(rate(inst, GENRE_LOW), 1)} on instrumental "
+        f"hip-hop. Western art music *with* vocals fires "
+        f"{'more still' if within[1] > within[0] else 'less'}, at {f(within[1], 1)}.",
+    ]
+
+    if reverses:
+        music = {r.provenance.seed: r
+                 for r in grouped.get(false_activation_task("music-vocals"), ())}
+        plain = {r.provenance.seed: r
+                 for r in grouped.get(false_activation_task("music-instrumental"), ())}
+
+        def word_rate(record: ResultRecord, fired: str) -> float:
+            return _fired(record, f"{label}:{fired}") / float(record.metrics["scored_seconds"])
+
+        sung = [w for w in ("yes", "right") if seed in music and seed in plain
+                and word_rate(music[seed], w) > word_rate(plain[seed], w)]
+        sung_clause = (
+            f" {' and '.join(f'`{w}`' for w in sung)} "
+            f"{'do' if len(sung) > 1 else 'does'} fire more on vocal tracks, which is "
+            f"consistent with sung words being heard, but that says nothing about `{word}`."
+            if sung else ""
+        )
+        paragraphs.append(
+            "**Correction.** An earlier version of this section read the gap between "
+            f"instrumental tracks ({f(pooled[0], 1)} per scored hour) and vocal tracks "
+            f"({f(pooled[1], 1)}) as evidence that `{word}` is a decision boundary "
+            "something in the music crosses, separate from words being sung. It also "
+            "claimed the vocals split ruled out an artifact of how the tracks were grouped. "
+            "Both readings were wrong. Within western art music the direction reverses: "
+            f"vocal tracks fire more than instrumental ones ({f(within[1], 1)} against "
+            f"{f(within[0], 1)}). The pooled gap comes from the groups' genre mix. Western "
+            f"art music is {f(_genre_hours(inst, GENRE_HIGH), 2)} of the instrumental "
+            f"group's {f(_value(inst, '#scored_hours'), 2)} scored hours, but only "
+            f"{f(_genre_hours(voc, GENRE_HIGH), 2)} of the vocal group's "
+            f"{f(_value(voc, '#scored_hours'), 2)}.{sung_clause} These records do not say "
+            f"what in western art music raises the `{word}` posterior."
+        )
+    else:
+        paragraphs.append(
+            "**Correction.** An earlier version of this section was corrected on the "
+            "strength of a reversal within western art music that these records no longer "
+            "show; the correction is withdrawn until it is re-derived."
+        )
+
+    others = sorted(r.provenance.seed for r in grouped.get(false_activation_task("music"), ())
+                    if r.provenance.seed not in seeds)
+    top = {}
+    for record in grouped.get(false_activation_task("music"), ()):
+        fired = record.metrics["labels_by_threshold"][label]
+        top[record.provenance.seed] = sorted(fired, key=lambda w: (-fired[w], w))[:2]
+    elsewhere = {tuple(top[s]) for s in others}
+    if others and len(elsewhere) == 1 and word not in top[others[0]] and word == top[seed][0]:
+        first, second = top[others[0]]
+        paragraphs.append(
+            f"**The breakdown and genre tables are seed {seed} only, and `{word}` is seed "
+            f"{seed}'s failure, not the architecture's.** {_seed_list(others).capitalize()} "
+            f"fail on `{first}` and `{second}` instead, and `{word}` is not among their two "
+            "most frequent words: see \"Fired as\" in the held-out table and the per-subset "
+            "table further down. Music fires every seed; which word it fires as changes "
+            f"with the seed. Neither table has been derived for {_seed_list(others)}."
+        )
+    else:
+        paragraphs.append(
+            f"**The breakdown and genre tables are seed {seed} only.** Neither table has "
+            f"been derived for {_seed_list(others) if others else 'any other seed'}."
+        )
+    paragraphs.append(
+        f"The breakdown below is derived from seed {seed}'s per-recording detail file by "
+        "`sentinel breakdown`, which writes a record of its own."
+    )
+    return "\n\n".join(paragraphs)
+
+
 EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
     Column(header="Checkpoint seed", key="@seed", aggregate="unique"),
     Column(header="Max abs diff", key="max_abs_diff", precision=6, aggregate="unique"),
@@ -2245,6 +2373,7 @@ def readme_tables(
             materialised,
             label_header="Subset @ threshold",
         ),
+        "breakdown_note": breakdown_note(materialised),
         "false_activation_breakdown": markdown_table(
             BREAKDOWN_COLUMNS, BREAKDOWN_ROWS, materialised, label_header="Subset / word"
         ),

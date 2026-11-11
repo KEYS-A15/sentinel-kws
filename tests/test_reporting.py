@@ -620,6 +620,7 @@ def test_readme_tables_render_all_pending_with_no_records():
         "verdict_intervention",
         "criteria_follow_up",
         "verdict_follow_up",
+        "breakdown_note",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",
@@ -850,6 +851,7 @@ PROSE_SECTIONS = (
     "headline",
     "headline_outcome",
     "detection_note",
+    "breakdown_note",
     "criteria_intervention",
     "verdict_intervention",
     "criteria_follow_up",
@@ -1466,3 +1468,28 @@ def test_a_value_on_an_at_or_below_bar_passes():
         4, "x", {0: 40.9}, 2, "40.90", "", lambda v, b: v <= b, "above"
     )
     assert judged.passed
+
+
+# --- the breakdown prose --------------------------------------------------------
+
+
+def test_the_correction_is_withdrawn_once_the_reversal_it_rests_on_is_gone():
+    """The correction's claim is a direction in the genre counts; a rerun that
+    reversed it must take the claim down rather than leave it standing typed."""
+    import copy
+    import dataclasses
+
+    records = list(_committed_records())
+    text = reporting.breakdown_note(records)
+    assert "Both readings were wrong" in text
+    vocals = reporting.breakdown_task("music-vocals")
+    for i, record in enumerate(records):
+        if record.task == vocals:
+            metrics = copy.deepcopy(dict(record.metrics))
+            for counts in metrics["genre_count_by_threshold"].values():
+                counts[reporting.GENRE_HIGH] = 0
+            records[i] = dataclasses.replace(record, metrics=metrics)
+    text = reporting.breakdown_note(records)
+    assert "Both readings were wrong" not in text
+    assert "the correction is withdrawn" in text
+    assert "splits by genre, not by vocals" not in text
