@@ -208,8 +208,8 @@ def test_an_empty_records_directory_renders_every_cell_pending(workspace, sectio
     assert _report(readme, records) == 0
     text = readme.read_bytes().decode("utf-8")
     for name in sections:
-        if name in ("criteria_intervention", "criteria_follow_up"):
-            continue  # fixed before any run, so they read the same with no records
+        if name in ("criteria_intervention", "criteria_follow_up", "heldout_note"):
+            continue  # read the same with no records: the bars, and the split's count
         rendered = _inside(text, name).strip()
         if not rendered.startswith("|"):
             # A prose section says PENDING in words; it has no cells to check.

@@ -1882,7 +1882,9 @@ def check_criteria(records: Iterable[ResultRecord], criteria: Mapping[str, Any])
         )
 
 
-_COUNT_WORDS = ("none", "one", "two", "three", "four")
+_COUNT_WORDS = (
+    "none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"
+)
 
 
 def _seed_list(seeds: Sequence[int]) -> str:
@@ -2014,6 +2016,9 @@ def criteria_intervention(criteria: Mapping[str, Any]) -> str:
 def criteria_follow_up(criteria: Mapping[str, Any]) -> str:
     bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
     return (
+        "**The criteria,** applied at the variant's selected threshold. Each bar is a "
+        f"baseline figure at {criteria['threshold']}, from the tables above. The variant "
+        "passes only if all three hold:\n\n"
         "1. Every variant seed's held-out music rate is below the best baseline seed's, "
         f"{bars['heldout_best']} per scored hour.\n"
         "2. Every variant seed's test hit rate is at or above the worst baseline seed's, "
@@ -2204,6 +2209,193 @@ def outcome(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
         f"music training {'cuts' if cuts else 'moves'} held-out music false activations "
         f"from {_span(before.values(), 2)} to {_span(after.values(), 2)} per scored "
         f"hour{holds}.{but}{trade}"
+    )
+
+
+# --- prose that states a setting or a count -----------------------------------
+#
+# Sentences in the Results section that carry a number read from a record: the
+# stream settings a run was configured with, a file count, a tolerance. Rendered
+# for the reason the tables are. A setting typed into prose describes the config
+# on the day it was typed, and the records may since have run under another.
+# These numbers are settings and counts rather than results, so no table need
+# repeat them, and the prose-numbers test does not ask it to.
+
+
+def _setting(group: Sequence[ResultRecord], section: str, key: str) -> Any:
+    """One config value every record in `group` ran with, or None for no records."""
+    values = {json.dumps(r.provenance.config[section][key]) for r in group}
+    if len(values) > 1:
+        raise ValueError(f"records disagree on {section}.{key}: {sorted(values)}")
+    return json.loads(next(iter(values))) if values else None
+
+
+def _seconds(value: float) -> str:
+    """A length in seconds as a setting is written: `1.4`, not `1.4000000000000001`."""
+    return f"{round(float(value), 6):g}"
+
+
+def latency_budget(records: Iterable[ResultRecord]) -> str:
+    grouped = _by_task(records)
+    group = (*grouped.get(TASK_LATENCY_ONNX, ()), *grouped.get(TASK_LATENCY_PYTORCH, ()))
+    hop = _setting(group, "stream", "hop_seconds")
+    if hop is None:
+        return f"The per-window budget is {PENDING}: no committed latency record."
+    return (
+        f"The hop is {_seconds(hop)} s — a {_seconds(hop * 1000)} ms budget per window — "
+        "so divide a runtime's p99 above by it to read the real-time margin; a "
+        "millisecond figure alone does not say whether the system keeps up."
+    )
+
+
+def _musan(grouped: Mapping[str, Sequence[ResultRecord]]) -> tuple[ResultRecord, ...]:
+    return tuple(r for s in MUSAN_SUBSETS for r in grouped.get(false_activation_task(s), ()))
+
+
+def scored_note(records: Iterable[ResultRecord]) -> str:
+    """The warm-up the scored duration leaves out, from the stream the runs used:
+    the trigger's first decision waits for a full smoothing buffer."""
+    group = _musan(_by_task(records))
+    window = _setting(group, "stream", "window_seconds")
+    if window is None:
+        warm = PENDING
+    else:
+        warm = _seconds(
+            window + (_setting(group, "stream", "smoothing_windows") - 1)
+            * _setting(group, "stream", "hop_seconds")
+        )
+    return (
+        "**Rates are per hour of scored audio, not per hour of recording.** The trigger "
+        f"cannot fire until its smoothing buffer is full, which is the first {warm} s of "
+        "every file, so that time is left out of the denominator "
+        "(`streaming.scored_seconds`). Dividing by total recording time would give a "
+        "lower rate than the trigger has. Both durations are in the source table below. "
+        "A count of zero is reported as an upper bound, never as a rate of zero."
+    )
+
+
+def vocals_note(records: Iterable[ResultRecord]) -> str:
+    grouped = _by_task(records)
+    music = _cell(grouped.get(false_activation_task("music"), ()), "audio_files",
+                  aggregate="unique")
+    bare = _cell(grouped.get(false_activation_task("music-unannotated"), ()), "audio_files",
+                 aggregate="unique")
+    return (
+        "**Music is also split by whether a track has vocals.** MUSAN annotates each "
+        f"music track `Y` or `N` for vocals; {bare} of its {music} tracks carry no "
+        "annotation and form a third group, so `music-vocals`, `music-instrumental` and "
+        "`music-unannotated` add up to `music`, word by word. Compare per-word counts "
+        "across groups as rates, against each row's own scored hours: the groups are not "
+        "the same size. The groups also differ in genre mix, which the split does not "
+        "control for; see the correction below."
+    )
+
+
+def _music_split() -> Mapping[str, Any]:
+    """The committed artist split, found like the criteria are."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "manifests" / "musan-music-split.json"
+        if candidate.is_file():
+            return json.loads(candidate.read_text(encoding="utf-8"))
+    raise FileNotFoundError("could not locate manifests/musan-music-split.json")
+
+
+def heldout_note() -> str:
+    """The split's own count of tracks it keeps off both sides, read from the
+    manifest that defines it rather than restated."""
+    excluded = sum(t["split"] == "excluded" for t in _music_split()["tracks"])
+    return (
+        "**Held-out music.** Training on MUSAN music as `_unknown_` would turn the music "
+        "rate into a rate on audio the model has heard. So the music is split by artist "
+        "before any training uses it. The split is in `manifests/musan-music-split.json`, "
+        "written by `sentinel data musan-split` under a hash rule in "
+        "`src/sentinel_kws/data/music_split.py`. It is stratified on western art music "
+        "and never reads a firing rate. Its own rows are re-checked in CI. No artist is "
+        "on both sides, two spellings of one artist are merged, and the "
+        f"{excluded} tracks without an artist are on neither side. The rows below are "
+        "summed by `sentinel heldout` from a music run's detail file, over the held-out "
+        "tracks alone. A model trained on the other side is judged on these rows only, "
+        "against the same tracks under the baseline."
+    )
+
+
+def detection_lengths(records: Iterable[ResultRecord]) -> str:
+    """The two lengths a detection run derives from its stream, as it recorded them."""
+    group = _by_task(records).get(TASK_DETECTION, ())
+    tolerance = _cell(group, "tolerance_seconds", aggregate="unique")
+    gap = _cell(group, "gap_seconds", aggregate="unique")
+    return (
+        "Two lengths come from the stream settings, not from a typed constant. A "
+        "detection belongs to a clip if it falls within "
+        "`clip + window + (smoothing − 1) × hop` of the clip's start, "
+        f"{tolerance} s at the shipped settings: past that point the clip can no longer "
+        "reach the trigger. Each gap is that influence plus the cooldown, "
+        f"{'also ' if gap == tolerance else ''}{gap} s, so one clip's cooldown ends "
+        "exactly when the next clip starts and cannot mask it."
+    )
+
+
+def accuracy_dirty_note(records: Iterable[ResultRecord]) -> str:
+    """Which baseline accuracy records carry `git_dirty`, and what they share.
+
+    The explanation of the cause is the investigation's, typed here once; the seeds,
+    the commit and the config hash are the records'. Empty when no record is dirty.
+    """
+    group = sorted(_by_task(records).get(TASK_ACCURACY, ()), key=lambda r: r.provenance.seed)
+    if not group:
+        return f"Dirty-tree flags on the accuracy records are {PENDING}: no record."
+    dirty = [r.provenance.seed for r in group if r.provenance.git_dirty]
+    if not dirty:
+        return ""
+    commits = {r.provenance.git_commit[:7] for r in group}
+    hashes = {r.provenance.config_hash[:12] for r in group}
+    shared = (
+        f" All {_COUNT_WORDS[len(group)]} ran from commit {next(iter(commits))} with config "
+        f"hash {next(iter(hashes))}; no source changed between them."
+        if len(commits) == len(hashes) == 1 else ""
+    )
+    return (
+        f"{_seed_list(dirty).capitalize()} {'was' if len(dirty) == 1 else 'were'} flagged "
+        "git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's "
+        f"own results file as an untracked modification.{shared}"
+    )
+
+
+def intervention_intro(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                       variants: Sequence[str]) -> str:
+    """The intervention's share and seeds, from the config its runs recorded."""
+    group = _by_task(records).get(TASK_ACCURACY + _variant_of(variants), ())
+    share = _setting(group, "augment", "music_unknown_share")
+    seeds = sorted(r.provenance.seed for r in group)
+    return (
+        "The intervention adds the training side of `manifests/musan-music-split.json` to "
+        f"`_unknown_`, at a fixed {PENDING if share is None else f'{share:g}'} of that "
+        f"class, and retrains {_seed_list(seeds) if seeds else PENDING}. These criteria "
+        "were committed before any training code for it existed. Each baseline figure is "
+        "quoted from a table above. Unless stated otherwise, everything is at the "
+        f"configured threshold of {criteria['threshold']}."
+    )
+
+
+def selection_rule(records: Iterable[ResultRecord], variants: Sequence[str]) -> str:
+    """The rule as committed, its seed count and reference threshold read from the
+    selection record that applied it."""
+    found = [r for r in records if r.task == TASK_THRESHOLD_SELECTION + _variant_of(variants)]
+    if found:
+        seeds = f"{len(found[0].metrics['seeds'])}-seed"
+        reference = found[0].metrics["reference_threshold"]
+        grid = _COUNT_WORDS[len(found[0].metrics["baseline_hits_by_threshold"])]
+    else:
+        seeds = reference = grid = PENDING
+    return (
+        f"- For each model, take the {seeds} mean validation hit rate at each of the {grid} "
+        "thresholds in `eval.threshold_sweep`, from `sentinel detection --split val`. The "
+        f"grid is those {grid} and no others.\n"
+        f"- The baseline's operating point stays {reference}.\n"
+        f"- The variant's is the highest threshold whose {seeds} mean validation hit rate "
+        f"is at least the baseline's {seeds} mean validation hit rate at {reference}.\n"
+        "- One threshold per model, not per seed: a deployed model gets one threshold.\n"
+        "- If no threshold qualifies, the rule says so and the variant fails."
     )
 
 
@@ -2479,6 +2671,14 @@ def readme_tables(
             label_header="Subset @ threshold",
         ),
         "breakdown_note": breakdown_note(materialised),
+        "latency_budget": latency_budget(materialised),
+        "scored_note": scored_note(materialised),
+        "vocals_note": vocals_note(materialised),
+        "heldout_note": heldout_note(),
+        "detection_lengths": detection_lengths(materialised),
+        "accuracy_dirty_note": accuracy_dirty_note(materialised),
+        "intervention_intro": intervention_intro(materialised, criteria, variants),
+        "selection_rule": selection_rule(materialised, variants),
         "matched_detection": matched_detection(materialised, criteria, variants),
         "outcome": outcome(materialised, criteria, variants),
         "false_activation_breakdown": markdown_table(

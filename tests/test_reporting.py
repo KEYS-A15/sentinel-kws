@@ -588,9 +588,9 @@ def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell():
 # --- the README tables --------------------------------------------------------
 
 
-#: Sections fixed before any run: the pre-registered criteria read the same with no
-#: records, which is the point of them.
-FIXED_SECTIONS = ("criteria_intervention", "criteria_follow_up")
+#: Sections that read the same with no records: the pre-registered criteria, which
+#: is the point of them, and the split manifest's own count.
+FIXED_SECTIONS = ("criteria_intervention", "criteria_follow_up", "heldout_note")
 
 
 def test_readme_tables_render_all_pending_with_no_records():
@@ -623,6 +623,14 @@ def test_readme_tables_render_all_pending_with_no_records():
         "breakdown_note",
         "matched_detection",
         "outcome",
+        "latency_budget",
+        "scored_note",
+        "vocals_note",
+        "heldout_note",
+        "detection_lengths",
+        "accuracy_dirty_note",
+        "intervention_intro",
+        "selection_rule",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",
@@ -1512,3 +1520,43 @@ def test_the_outcome_heading_follows_the_follow_up_judgement():
     assert reporting.outcome(records, criteria, variants).startswith(
         "### Outcome: music as `_unknown_` is adopted"
     )
+
+
+#: The digit-bearing passages Results prose may carry outside rendered sections,
+#: each a whole paragraph, by opening. The deterministic-pass paragraph cites
+#: superseded records, which the renderer never reads, and is rendered once a
+#: record states the reproduction; the fix commit is named by no record.
+_RESULTS_EXEMPT = ("**The pass is deterministic.**", "Fixed in 7be76ed.")
+
+
+def test_results_prose_outside_rendered_sections_carries_no_digits():
+    """`report --check` guards what sits between markers, so a digit typed anywhere
+    else in Results is an unguarded number. Headings, code and link targets are not
+    prose; the named exemptions are the only paragraphs left that carry one."""
+    text = _committed_readme().read_text(encoding="utf-8")
+    results_part = text.split("\n## Results\n", 1)[1].split("\n## Install\n", 1)[0]
+    prose = re.sub(
+        r"<!-- sentinel:report (\S+) begin -->.*?<!-- sentinel:report \1 end -->",
+        "",
+        results_part,
+        flags=re.S,
+    )
+    prose = re.sub(r"^```.*?^```", "", prose, flags=re.M | re.S)
+    typed = []
+    for block in prose.split("\n\n"):
+        block = block.strip()
+        if not block or block.startswith(_RESULTS_EXEMPT):
+            continue
+        for line in block.splitlines():
+            if line.startswith("#"):
+                continue
+            line = re.sub(r"`[^`]*`", "", re.sub(r"\]\([^)]*\)", "]", line))
+            typed += re.findall(r"\S*\d\S*", line)
+    assert not typed, f"Results prose outside rendered sections carries {typed}"
+
+
+def test_each_results_exemption_still_matches_a_paragraph():
+    """An exemption whose paragraph is gone exempts nothing and should be removed."""
+    text = _committed_readme().read_text(encoding="utf-8")
+    for opening in _RESULTS_EXEMPT:
+        assert f"\n{opening}" in text, f"exemption {opening!r} matches no paragraph"

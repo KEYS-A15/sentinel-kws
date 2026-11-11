@@ -71,7 +71,7 @@ says why.
 
 ### Classification accuracy (12-class, speaker-disjoint test split)
 
-Mean across per-seed records, with a Student-t 95% interval computed from them at
+Mean across per-seed records, with a Student-t interval computed from them at
 render time. The Seeds and Runs columns name the records that went in.
 
 <!-- sentinel:report accuracy begin -->
@@ -81,7 +81,11 @@ render time. The Seeds and Runs columns name the records that went in.
 | DS-CNN [music0.25] | 23180 | 0.9417 | [0.9361, 0.9474] | 0 / 1 / 2 | 3 | 2abc2dd |
 <!-- sentinel:report accuracy end -->
 
-Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them. Fixed in 7be76ed.
+<!-- sentinel:report accuracy_dirty_note begin -->
+Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's own results file as an untracked modification. All three ran from commit 7e58d92 with config hash 34d3fb7b4688; no source changed between them.
+<!-- sentinel:report accuracy_dirty_note end -->
+
+Fixed in 7be76ed.
 
 <!-- sentinel:report accuracy_reproduction begin -->
 Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5).
@@ -162,32 +166,29 @@ never `model.forward` in isolation.
 | ONNX Runtime | AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD | 16 | 1.30.0 | 0.57 | 0.79 | 0.96 | latency-onnx_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261005.json |
 <!-- sentinel:report latency end -->
 
-The hop is 0.1 s — a 100 ms budget per window — so divide a runtime's p99 above
-by it to read the real-time margin; a millisecond figure alone does not say
-whether the system keeps up.
+<!-- sentinel:report latency_budget begin -->
+The hop is 0.1 s — a 100 ms budget per window — so divide a runtime's p99 above by it to read the real-time margin; a millisecond figure alone does not say whether the system keeps up.
+<!-- sentinel:report latency_budget end -->
 
 Each row is a single run, not an average over repeats. This repo holds accuracy
 reproduction to a bit-for-bit standard (see below); latency has no equivalent
 multi-run record yet, so two decimal places here is a formatting choice, not a
 claim that a rerun reproduces those digits.
 
-GPU is not assumed faster. At batch 1 with a model this small, kernel launch
+GPU is not assumed faster. At a batch of one with a model this small, kernel launch
 overhead and host-to-device copies routinely exceed the compute; ONNX Runtime on
 CPU beating CUDA is a normal outcome here.
 
 ### False activations on continuous non-command audio
 
-Measured on MUSAN (OpenSLR SLR17), one record per subset. Speech, music and noise are
+Measured on MUSAN (OpenSLR `SLR17`), one record per subset. Speech, music and noise are
 reported separately and never pooled: their rates say different things about the
 trigger. Every threshold in `eval.threshold_sweep` comes from the same inference
 pass: the posteriors are computed once and replayed through the trigger at each one.
 
-**Rates are per hour of scored audio, not per hour of recording.** The trigger
-cannot fire until its smoothing buffer is full, which is the first 1.4 s of every
-file, so that time is left out of the denominator (`streaming.scored_seconds`).
-Dividing by total recording time would give a lower rate than the trigger has. Both
-durations are in the source table below. A count of zero is reported as an upper
-bound, never as a rate of zero.
+<!-- sentinel:report scored_note begin -->
+**Rates are per hour of scored audio, not per hour of recording.** The trigger cannot fire until its smoothing buffer is full, which is the first 1.4 s of every file, so that time is left out of the denominator (`streaming.scored_seconds`). Dividing by total recording time would give a lower rate than the trigger has. Both durations are in the source table below. A count of zero is reported as an upper bound, never as a rate of zero.
+<!-- sentinel:report scored_note end -->
 
 **The speech subset contains the command words.** By the corpus paper's figures
 about five sixths of it is running English: government hearings, and the English
@@ -198,13 +199,9 @@ on it has activated falsely, but it is a different failure from mistaking a coug
 for a command. "Fired as" breaks each count down by the label that fired, so the
 table shows which of the two it is.
 
-**Music is also split by whether a track has vocals.** MUSAN annotates each music
-track `Y` or `N` for vocals; 15 of its 660 tracks carry no annotation and form a
-third group, so `music-vocals`, `music-instrumental` and `music-unannotated` add up
-to `music`, word by word. Compare per-word counts across groups as rates, against
-each row's own scored hours: the groups are not the same size. The groups also
-differ in genre mix, which the split does not control for; see the correction
-below.
+<!-- sentinel:report vocals_note begin -->
+**Music is also split by whether a track has vocals.** MUSAN annotates each music track `Y` or `N` for vocals; 15 of its 660 tracks carry no annotation and form a third group, so `music-vocals`, `music-instrumental` and `music-unannotated` add up to `music`, word by word. Compare per-word counts across groups as rates, against each row's own scored hours: the groups are not the same size. The groups also differ in genre mix, which the split does not control for; see the correction below.
+<!-- sentinel:report vocals_note end -->
 
 <!-- sentinel:report breakdown_note begin -->
 **For seed 0, `on` sits high across all of the music, and it splits by genre, not by vocals.**
@@ -283,16 +280,9 @@ not at all for a genre of a few tracks.
 | music-vocals / soul | 3 | 0.19 | 0.85 | 0 | none fired |
 <!-- sentinel:report false_activation_genre end -->
 
-**Held-out music.** Training on MUSAN music as `_unknown_` would turn the music
-rate into a rate on audio the model has heard. So the music is split by artist
-before any training uses it. The split is in `manifests/musan-music-split.json`,
-written by `sentinel data musan-split` under a hash rule in
-`src/sentinel_kws/data/music_split.py`. It is stratified on western art music and
-never reads a firing rate. Its own rows are re-checked in CI. No artist is on both
-sides, two spellings of one artist are merged, and the 15 tracks without an artist
-are on neither side. The rows below are summed by `sentinel heldout` from a music
-run's detail file, over the held-out tracks alone. A model trained on the other
-side is judged on these rows only, against the same tracks under the baseline.
+<!-- sentinel:report heldout_note begin -->
+**Held-out music.** Training on MUSAN music as `_unknown_` would turn the music rate into a rate on audio the model has heard. So the music is split by artist before any training uses it. The split is in `manifests/musan-music-split.json`, written by `sentinel data musan-split` under a hash rule in `src/sentinel_kws/data/music_split.py`. It is stratified on western art music and never reads a firing rate. Its own rows are re-checked in CI. No artist is on both sides, two spellings of one artist are merged, and the 15 tracks without an artist are on neither side. The rows below are summed by `sentinel heldout` from a music run's detail file, over the held-out tracks alone. A model trained on the other side is judged on these rows only, against the same tracks under the baseline.
+<!-- sentinel:report heldout_note end -->
 
 <!-- sentinel:report false_activation_heldout begin -->
 | Subset @ threshold | Tracks | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as | on | Seed |
@@ -324,8 +314,8 @@ The three music groups were first measured on 2026-10-10 and match that pass, tw
 runs on two dates. The earlier records are in `results/superseded/`, kept as the
 other side of that comparison and cited for nothing else.
 
-**What a threshold costs is in the detection table, not this one.** A threshold of
-1.0 almost never fires and would look perfect here. The other half is how often the
+**What a threshold costs is in the detection table, not this one.** A threshold near
+the top almost never fires and would look perfect here. The other half is how often the
 trigger fires on a command at each threshold. A lone one-second clip never fills the
 five-window smoothing buffer, so isolated test clips would score no detections at
 any threshold. `sentinel detection` therefore lays every test-split command clip
@@ -333,11 +323,11 @@ end to end in one stream instead. Between clips go gaps of the test split's own
 background noise, at the level `_silence_` is trained at. The stream runs through
 the same windowing and trigger as the MUSAN runs.
 
-Two lengths come from the stream settings, not from a typed constant. A detection
-belongs to a clip if it falls within *clip + window + (smoothing − 1) × hop* of the
-clip's start, 2.4 s at the shipped settings: past that point the clip can no longer
-reach the trigger. Each gap is that influence plus the cooldown, also 2.4 s, so one
-clip's cooldown ends exactly when the next clip starts and cannot mask it. A clip
+<!-- sentinel:report detection_lengths begin -->
+Two lengths come from the stream settings, not from a typed constant. A detection belongs to a clip if it falls within `clip + window + (smoothing − 1) × hop` of the clip's start, 2.4 s at the shipped settings: past that point the clip can no longer reach the trigger. Each gap is that influence plus the cooldown, also 2.4 s, so one clip's cooldown ends exactly when the next clip starts and cannot mask it.
+<!-- sentinel:report detection_lengths end -->
+
+A clip
 scores a hit if its own word fires within that window. It scores a substitution if
 only another command fires, and a miss if nothing does. The cooldown ignores which
 word fired, so a wrong word can suppress the right one, and that counts as the
@@ -594,11 +584,9 @@ Where each subset's rows came from:
 
 ### Music as `_unknown_`: pass/fail, fixed before retraining
 
-The intervention adds the training side of `manifests/musan-music-split.json` to
-`_unknown_`, at a fixed 0.25 of that class, and retrains seeds 0, 1 and 2. These
-criteria were committed before any training code for it existed. Each baseline
-figure is quoted from a table above. Unless stated otherwise, everything is at the
-configured threshold of 0.85.
+<!-- sentinel:report intervention_intro begin -->
+The intervention adds the training side of `manifests/musan-music-split.json` to `_unknown_`, at a fixed 0.25 of that class, and retrains seeds 0, 1 and 2. These criteria were committed before any training code for it existed. Each baseline figure is quoted from a table above. Unless stated otherwise, everything is at the configured threshold of 0.85.
+<!-- sentinel:report intervention_intro end -->
 
 The intervention passes only if all four hold:
 
@@ -624,7 +612,7 @@ At 0.85, on the `[music0.25]` rows above, it fails two of the four criteria.
 
 Whether it passes or fails, this README shows the full trade-off for both models.
 That is held-out false-activation rate against hit rate at all eight thresholds,
-so the two can be compared at matched detection, not only at 0.85.
+so the two can be compared at matched detection, not only at the configured threshold.
 
 The table pairs each threshold's held-out rate (from `sentinel heldout`) with its
 hit rate (from `sentinel detection`), per seed, baseline first. Rows tagged
@@ -673,22 +661,20 @@ none of those rows use: validation-split detection.
 
 **The rule.**
 
-- For each model, take the 3-seed mean validation hit rate at each of the eight
-  thresholds in `eval.threshold_sweep`, from `sentinel detection --split val`. The
-  grid is those eight and no others.
+<!-- sentinel:report selection_rule begin -->
+- For each model, take the 3-seed mean validation hit rate at each of the eight thresholds in `eval.threshold_sweep`, from `sentinel detection --split val`. The grid is those eight and no others.
 - The baseline's operating point stays 0.85.
-- The variant's is the highest threshold whose 3-seed mean validation hit rate is at
-  least the baseline's 3-seed mean validation hit rate at 0.85.
+- The variant's is the highest threshold whose 3-seed mean validation hit rate is at least the baseline's 3-seed mean validation hit rate at 0.85.
 - One threshold per model, not per seed: a deployed model gets one threshold.
 - If no threshold qualifies, the rule says so and the variant fails.
+<!-- sentinel:report selection_rule end -->
 
 `sentinel select-threshold` applies the rule and writes a record. The record names
 the rule and the validation records it read.
 
-**The criteria,** applied at the variant's selected threshold. Each bar is a baseline
-figure at 0.85, from the tables above. The variant passes only if all three hold:
-
 <!-- sentinel:report criteria_follow_up begin -->
+**The criteria,** applied at the variant's selected threshold. Each bar is a baseline figure at 0.85, from the tables above. The variant passes only if all three hold:
+
 1. Every variant seed's held-out music rate is below the best baseline seed's, 36.14 per scored hour.
 2. Every variant seed's test hit rate is at or above the worst baseline seed's, 0.6021.
 3. Every variant seed's speech and noise rates are at or below the worst baseline seed's: 40.90 per scored hour on speech and 67.23 on noise.
@@ -708,7 +694,7 @@ The rule selected 0.8 for the variant. At 0.8, on the `[music0.25]` row below, i
 <!-- sentinel:report verdict_follow_up end -->
 
 Validation-split detection is the rule's only input. Each row gives the per-seed hits
-and hit rates and the 3-seed mean the rule compares:
+and hit rates and the mean over seeds the rule compares:
 
 <!-- sentinel:report detection_val begin -->
 | Split @ threshold | Clips | Hits | Hit rate | Mean hit rate | 95% interval | Substitutions | Misses | Gap firings | Gap scored (h) | Seed |
@@ -732,7 +718,7 @@ and hit rates and the 3-seed mean the rule compares:
 <!-- sentinel:report detection_val end -->
 
 The rule's outcome, then each model's numbers at its threshold. The criteria are read
-from the `[music0.25]` row; the baseline row is at 0.85, where the bars come from:
+from the `[music0.25]` row; the baseline row is at its configured threshold, where the bars come from:
 
 <!-- sentinel:report threshold_selection begin -->
 Applied to 6 validation records (seeds 0 / 1 / 2, 3703 clips each): the baseline keeps 0.85; [music0.25] takes 0.8, the highest threshold whose 3-seed mean validation hit rate, 0.6915, is at least the baseline's 0.6272 at 0.85. Source: `threshold-selection-music0-25_python_amd64-family-26-model-68-stepping-0-authenticamd_20261025.json`.
