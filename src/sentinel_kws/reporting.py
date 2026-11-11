@@ -40,7 +40,7 @@ from sentinel_kws.config import (
     variant_suffix,
 )
 from sentinel_kws.data.musan import RECORDED_SUBSETS as MUSAN_SUBSETS
-from sentinel_kws.labels import TARGET_WORDS
+from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, TARGET_WORDS
 from sentinel_kws.results import (
     ResultRecord,
     condition_label,
@@ -301,6 +301,45 @@ def _hit_interval(record: ResultRecord, threshold: str) -> tuple[float, float] |
     return None if hits is None else binomial_interval(hits, int(record.metrics["clips"]))
 
 
+#: Rows of a `confusion` matrix that are command words, in `LABELS` order: the clips
+#: a detection can hit, and so the denominator command-only accuracy shares with it.
+_COMMAND_ROWS = tuple(i for i in range(len(LABELS)) if i not in NON_COMMAND_INDICES)
+
+
+def _matrix(record: ResultRecord) -> np.ndarray:
+    return np.asarray(record.metrics["confusion"], dtype=np.int64)
+
+
+def _class_recall(record: ResultRecord, label: str) -> float | None:
+    """Recall of one class; None for a class the plan held none of, never zero."""
+    matrix, index = _matrix(record), LABELS.index(label)
+    total = int(matrix[index].sum())
+    return int(matrix[index, index]) / total if total else None
+
+
+def _command_clips(record: ResultRecord) -> int:
+    return int(_matrix(record)[list(_COMMAND_ROWS)].sum())
+
+
+def _command_accuracy(record: ResultRecord) -> float:
+    """Command clips classified as their own word, over command clips.
+
+    Pooled rather than a mean of per-class recalls, because pooled is what shares
+    the detection hit rate's denominator -- the same command clips -- and comparing
+    the two is the reason this number exists. `_silence_` and `_unknown_` are left
+    out on both sides: neither can fire.
+    """
+    matrix = _matrix(record)
+    return sum(int(matrix[i, i]) for i in _COMMAND_ROWS) / _command_clips(record)
+
+
+def _command_macro(record: ResultRecord) -> float | None:
+    """Mean recall over the ten command words, each word weighted equally; None
+    when a word has no clips, since a mean over nine is not a mean over ten."""
+    recalls = [_class_recall(record, LABELS[i]) for i in _COMMAND_ROWS]
+    return None if None in recalls else _mean(recalls)
+
+
 _DERIVED: dict[str, Callable[..., Any]] = {
     # Derived, never stored: a reader can check these against the count and the
     # duration in the same record.
@@ -322,6 +361,10 @@ _DERIVED: dict[str, Callable[..., Any]] = {
     "#hit_rate": _hit_rate,
     "#hit_interval": _hit_interval,
     "#gap_scored_hours": lambda r: float(r.metrics["gap_scored_seconds"]) / 3600.0,
+    "#class_recall": _class_recall,
+    "#command_clips": _command_clips,
+    "#command_accuracy": _command_accuracy,
+    "#command_macro": _command_macro,
 }
 
 
@@ -651,6 +694,70 @@ ACCURACY_COLUMNS: tuple[Column, ...] = (
 )
 
 ACCURACY_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_ACCURACY),)
+
+
+#: Command-only isolated accuracy, per seed, from each seed's `confusion` record. The
+#: per-class recalls include the two classes that never fire, so the matrix's
+#: twelve-class trace can be read off the same row.
+CONFUSION_COLUMNS: tuple[Column, ...] = (
+    Column(header="Command clips", key="#command_clips", aggregate="unique"),
+    Column(header="Command-only accuracy", key="#command_accuracy", precision=4),
+    Column(header="Macro mean, ten commands", key="#command_macro", precision=4),
+    *(
+        Column(header=label, key=f"#class_recall.{label}", precision=4)
+        for label in LABELS
+    ),
+    Column(header="Seed", key="@seed"),
+    Column(header="Commit", key="@commit", aggregate="unique"),
+)
+
+CONFUSION_ROWS: tuple[Row, ...] = (Row(label="DS-CNN", task=TASK_CONFUSION),)
+
+
+def check_confusion(records: Iterable[ResultRecord]) -> None:
+    """Refuse a `confusion` record that is not the evaluation it stands beside.
+
+    Two links, both exact. Its trace over its sum must be its seed's `accuracy`
+    record's `test_accuracy`: `sentinel confusion` evaluates the plan training scored
+    test on, so anything else is a different checkpoint or a different plan. Its
+    command rows must hold the clips the seed's `detection` record streamed, word by
+    word: command-only accuracy is published beside the hit rate as the same clips
+    scored two ways, and that is only true if they are the same clips.
+
+    A missing counterpart is refused too, not skipped: an unchecked matrix rendered
+    beside checked numbers would look exactly as trustworthy as they do.
+    """
+    materialised = tuple(records)
+    index = {(r.task, r.provenance.seed): r for r in materialised}
+    for record in materialised:
+        if record.kind != "confusion":
+            continue
+        variant = record.task.removeprefix(TASK_CONFUSION)
+        seed = record.provenance.seed
+        accuracy = index.get((TASK_ACCURACY + variant, seed))
+        detection = index.get((TASK_DETECTION + variant, seed))
+        if accuracy is None or detection is None:
+            missing = TASK_ACCURACY if accuracy is None else TASK_DETECTION
+            raise ValueError(
+                f"{record.filename} has no {missing + variant!r} record at seed {seed} to "
+                "be checked against; a confusion matrix renders only beside both"
+            )
+        matrix = _matrix(record)
+        top1 = int(np.trace(matrix)) / int(matrix.sum())
+        if top1 != float(accuracy.metrics["test_accuracy"]):
+            raise ValueError(
+                f"{record.filename} has top-1 {top1!r}, but {accuracy.filename} recorded "
+                f"{accuracy.metrics['test_accuracy']!r}: the matrix is not the evaluation "
+                "training recorded"
+            )
+        rows = {LABELS[i]: int(matrix[i].sum()) for i in _COMMAND_ROWS}
+        streamed = {w: int(n) for w, n in detection.metrics["clips_by_word"].items()}
+        if rows != streamed:
+            raise ValueError(
+                f"{record.filename} holds command clips {rows}, but {detection.filename} "
+                f"streamed {streamed}: isolated and streaming accuracy would not be over "
+                "the same clips"
+            )
 
 
 def _date_only(timestamp: str) -> str:
@@ -1381,16 +1488,81 @@ def _seeds_above(higher: Mapping[int, float], lower: Mapping[int, float]) -> str
     return f"{sum(higher[s] > lower[s] for s in shared)} of {len(shared)}"
 
 
+@dataclass(frozen=True)
+class _Streaming:
+    """The baseline's streaming hit rates beside its isolated command accuracy."""
+
+    hits: dict[int, float]
+    isolated: dict[int, float]
+    clips: str
+
+    @property
+    def trigger_loses_most(self) -> bool | None:
+        """Whether the classifier's isolated error is under half of what the trigger
+        misses, worst classifier seed against best trigger seed; None if unmeasured.
+
+        Under half is what makes "most" true: every clip the classifier gets wrong in
+        isolation could also be a streaming miss, so the trigger policy accounts for
+        at least the rest of the misses. Worst against best so a favourable pairing
+        of seeds cannot produce the claim.
+        """
+        if not self.hits or not self.isolated:
+            return None
+        error = 1.0 - min(self.isolated.values())
+        missed = 1.0 - max(self.hits.values())
+        return error < missed / 2
+
+
+def _streaming(grouped: Mapping[str, Sequence[ResultRecord]], label: str) -> _Streaming:
+    detection = grouped.get(TASK_DETECTION, ())
+    return _Streaming(
+        hits=_by_seed(detection, f"#hit_rate.{label}"),
+        isolated=_by_seed(grouped.get(TASK_CONFUSION, ()), "#command_accuracy"),
+        clips=_cell(detection, "clips", aggregate="unique"),
+    )
+
+
+_LOSES_MOST = "so the trigger policy, not the classifier, is where most detections are lost"
+
+
+def detection_note(records: Iterable[ResultRecord]) -> str:
+    """The detection table's reading, against command-only isolated accuracy.
+
+    Read against the twelve-class figure it once was, the comparison had two
+    denominators: detection counts command clips only, and `_silence_` and
+    `_unknown_` are among the easiest classes. Both sides here are the same clips.
+    """
+    grouped = _by_task(records)
+    label = _configured_in(grouped.get(TASK_DETECTION, ()))
+    s = _streaming(grouped, label)
+    isolated = _span(s.isolated.values(), 4)
+    if s.trigger_loses_most is None:
+        return (
+            f"At {label} the trigger hits {_span(s.hits.values(), 4)} of {s.clips} test "
+            f"commands. Command-only accuracy on the same clips in isolation is {isolated}."
+        )
+    reading = (
+        f"The worst seed's isolated error is under half the best seed's streaming miss "
+        f"rate, {_LOSES_MOST}."
+        if s.trigger_loses_most
+        else "The worst seed's isolated error is not under half the best seed's "
+        "streaming miss rate, so these records do not say which loses more."
+    )
+    return (
+        f"At {label} the trigger hits {_span(s.hits.values(), 4)} of {s.clips} test "
+        f"commands. The same {s.clips} clips, classified one at a time, are "
+        f"{isolated} correct ([command-only accuracy]({_ANCHOR_ACCURACY})). {reading}"
+    )
+
+
 def headline(records: Iterable[ResultRecord]) -> str:
     """The README's results block: one line per headline figure, each with its
     denominator and a link to the table it is read from.
 
-    The detection line sets the hit rate beside twelve-class accuracy,
-    `_silence_` and `_unknown_` included, while detection counts command clips
-    only. No record measures command-only isolated accuracy, so the line names
-    the twelve classes and draws no conclusion from the gap: a claim that the
-    trigger, not the classifier, loses most detections would rest on one
-    denominator standing in for the other.
+    The detection line sets the hit rate beside command-only isolated accuracy,
+    over the same command clips (`check_confusion` holds them to it). Its
+    conclusion is conditional: it appears only while `_Streaming.trigger_loses_most`
+    holds, so it cannot outlive the records that support it.
     """
     materialised = tuple(records)
     grouped = _by_task(materialised)
@@ -1407,13 +1579,13 @@ def headline(records: Iterable[ResultRecord]) -> str:
         f"{_cell(accuracy, '@seed', aggregate='n')} seeds. [Table]({_ANCHOR_ACCURACY})"
     ]
 
-    hits = _by_seed(detection, f"#hit_rate.{label}")
+    s = _streaming(grouped, label)
+    clause = f", {_LOSES_MOST}" if s.trigger_loses_most else ""
     lines.append(
-        f"- **Streaming detection at {label}:** the trigger hits {_span(hits.values(), 4)} "
-        f"of {_cell(detection, 'clips', aggregate='unique')} test commands played as one "
-        f"continuous stream, against {mean} twelve-class accuracy on isolated clips "
-        f"(`_silence_` and `_unknown_` included). "
-        f"[Table]({_ANCHOR_FALSE_ACTIVATION})"
+        f"- **Streaming detection at {label}:** the trigger hits {_span(s.hits.values(), 4)} "
+        f"of {s.clips} test commands played as one continuous stream, against "
+        f"{_span(s.isolated.values(), 4)} command-only accuracy on the same clips in "
+        f"isolation{clause}. [Table]({_ANCHOR_FALSE_ACTIVATION})"
     )
 
     speech_rates = _by_seed(speech, f"#rate_per_scored_hour.{label}")
@@ -1706,6 +1878,7 @@ def readme_tables(
         variants = _default_variants()
     materialised = tuple(records)
     check_variants(materialised)
+    check_confusion(materialised)
 
     def each(rows: Sequence[Row]) -> tuple[Row, ...]:
         return _per_variant(rows, variants)
@@ -1716,6 +1889,10 @@ def readme_tables(
         "accuracy": markdown_table(
             ACCURACY_COLUMNS, each(ACCURACY_ROWS), materialised, label_header="Model"
         ),
+        "confusion": markdown_table(
+            CONFUSION_COLUMNS, each(CONFUSION_ROWS), materialised, label_header="Model"
+        ),
+        "detection_note": detection_note(materialised),
         "snr_sweep": markdown_table(
             snr_sweep_columns(snr_sweep),
             snr_sweep_rows(snr_sweep),

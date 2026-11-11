@@ -598,6 +598,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "headline",
         "headline_outcome",
         "accuracy",
+        "confusion",
+        "detection_note",
         "snr_sweep",
         "snr_sweep_floor",
         "latency",
@@ -830,17 +832,23 @@ def _committed_readme() -> Path:
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
-def test_every_number_in_the_opening_appears_in_a_table_below():
-    """The opening summarises the tables; it must not say anything they do not.
+#: Rendered sections that are prose reading the tables, not tables: each may state
+#: only numbers some table renders.
+PROSE_SECTIONS = ("headline", "headline_outcome", "detection_note")
 
-    A figure computed for the opening alone -- a mean the tables never show, a rate
+
+def test_every_number_in_rendered_prose_appears_in_a_table():
+    """Rendered prose summarises the tables; it must not say anything they do not.
+
+    A figure computed for a sentence alone -- a mean the tables never show, a rate
     rounded differently -- is a number a reader cannot find and check.
     """
     committed = results.load_records(_committed_readme().parent / "results")
     tables = reporting.readme_tables(committed, *_sweeps())
-    opening = ("headline", "headline_outcome")
-    below = set(_NUMBER.findall(" ".join(t for n, t in tables.items() if n not in opening)))
-    for name in opening:
+    below = set(
+        _NUMBER.findall(" ".join(t for n, t in tables.items() if n not in PROSE_SECTIONS))
+    )
+    for name in PROSE_SECTIONS:
         text = re.sub(r"\]\([^)]*\)", "]", tables[name])  # link targets are not claims
         missing = sorted(set(_NUMBER.findall(text)) - below)
         assert not missing, f"{name} states {missing}, which no table below renders"
@@ -1233,3 +1241,137 @@ def test_genre_rows_rank_by_rate_and_never_render_a_zero_rate():
     summary = reporting.readme_tables([record], [None], [0.85])["false_activation_breakdown"]
     assert "| music-instrumental / on | 2 | 2.00 | 10 | 0.200 |" in summary
     assert "| 30.0 | 0.85 | 4 | 2.0 | 1 | 1 |" in summary
+
+
+# --- command-only isolated accuracy -------------------------------------------
+
+#: Invented: ten clips per command word, so a per-word count is a rate in tenths.
+_STREAMED = {word: 10 for word in TARGET_WORDS}
+_STREAM_CONFIG = {**CONFIG, "stream": {"threshold": 0.85}}
+
+
+def _stream_provenance(kind: str, seed: int) -> Provenance:
+    runtime = _WITH_BACKEND if kind == "detection" else _TORCH_ONLY
+    return _provenance(
+        "accuracy",
+        seeds=(seed,),
+        config=_STREAM_CONFIG,
+        config_hash=hash_mapping(_STREAM_CONFIG),
+        runtime=runtime,
+        device=_device("accuracy", threads=4 if kind == "detection" else None),
+    )
+
+
+def _matrix(right_per_word: int) -> list[list[int]]:
+    """Each command word `right_per_word` of ten right, the rest called `_unknown_`;
+    five `_unknown_` and five `_silence_` clips, all right."""
+    from sentinel_kws.labels import LABELS, SILENCE_LABEL, UNKNOWN_LABEL
+
+    unknown = LABELS.index(UNKNOWN_LABEL)
+    rows = [[0] * len(LABELS) for _ in LABELS]
+    for i, label in enumerate(LABELS):
+        if label in (UNKNOWN_LABEL, SILENCE_LABEL):
+            rows[i][i] = 5
+        else:
+            rows[i][i] = right_per_word
+            rows[i][unknown] = _STREAMED[label] - right_per_word
+    return rows
+
+
+def _streaming_records(seed: int, right_per_word: int, hits_per_word: int, **edits):
+    matrix = edits.pop("matrix", _matrix(right_per_word))
+    top1 = sum(matrix[i][i] for i in range(len(matrix))) / sum(map(sum, matrix))
+    clips = sum(_STREAMED.values())
+    hits = hits_per_word * len(_STREAMED)
+    confusion = ResultRecord(
+        kind="confusion",
+        task=reporting.TASK_CONFUSION,
+        provenance=_stream_provenance("confusion", seed),
+        duration_seconds=1.0,
+        metrics={
+            "split": "test",
+            "condition": "clean",
+            "labels": list(reporting.LABELS),
+            "confusion": matrix,
+        },
+    )
+    accuracy = ResultRecord(
+        kind="accuracy",
+        task=reporting.TASK_ACCURACY,
+        provenance=_stream_provenance("accuracy", seed),
+        duration_seconds=1.0,
+        metrics={
+            "test_accuracy": edits.pop("test_accuracy", top1),
+            "val_accuracy": 0.5,
+            "parameters": 1234,
+        },
+    )
+    detection = ResultRecord(
+        kind="detection",
+        task=reporting.TASK_DETECTION,
+        provenance=_stream_provenance("detection", seed),
+        duration_seconds=1.0,
+        metrics={
+            "split": "test",
+            "clips": clips,
+            "clips_by_word": edits.pop("clips_by_word", _STREAMED),
+            "audio_seconds": 1000.0,
+            "tolerance_seconds": 2.4,
+            "gap_seconds": 2.4,
+            "gap_scored_seconds": 100.0,
+            "threshold": 0.85,
+            "hits_by_threshold": {"0.85": hits},
+            "substitutions_by_threshold": {"0.85": 0},
+            "misses_by_threshold": {"0.85": clips - hits},
+            "fires_in_tolerance_by_threshold": {"0.85": hits},
+            "gap_fires_by_threshold": {"0.85": 0},
+            "hits_by_word_by_threshold": {
+                "0.85": {word: hits_per_word for word in _STREAMED}
+            },
+        },
+    )
+    return [confusion, accuracy, detection]
+
+
+def test_the_clause_appears_while_isolated_error_is_under_half_the_trigger_miss():
+    # Isolated error 0.1 against a best-seed miss of 0.4: under half.
+    records = _streaming_records(0, 9, 6) + _streaming_records(1, 9, 5)
+    text = reporting.headline(records)
+    assert "0.9000–0.9000 command-only accuracy on the same clips" in text
+    assert reporting._LOSES_MOST in text
+    assert reporting._LOSES_MOST in reporting.detection_note(records)
+
+
+def test_the_clause_is_withheld_when_isolated_error_is_not_under_half():
+    # Isolated error 0.3 on the worst seed against a best-seed miss of 0.4.
+    records = _streaming_records(0, 9, 6) + _streaming_records(1, 7, 5)
+    assert reporting._LOSES_MOST not in reporting.headline(records)
+    assert "do not say which loses more" in reporting.detection_note(records)
+
+
+def test_command_only_accuracy_leaves_out_the_classes_that_never_fire():
+    (confusion, *_) = _streaming_records(0, 9, 6)
+    assert reporting._command_clips(confusion) == 100
+    assert reporting._command_accuracy(confusion) == 0.9
+    assert reporting._class_recall(confusion, "_silence_") == 1.0
+
+
+def test_a_confusion_record_off_its_seeds_training_accuracy_is_refused():
+    records = _streaming_records(0, 9, 6, test_accuracy=0.5)
+    with pytest.raises(ValueError, match="not the evaluation training recorded"):
+        reporting.check_confusion(records)
+
+
+def test_a_confusion_record_over_other_clips_than_detection_streamed_is_refused():
+    other = {**_STREAMED, "yes": 9, "no": 11}
+    records = _streaming_records(0, 9, 6, clips_by_word=other)
+    with pytest.raises(ValueError, match="not be over the same clips"):
+        reporting.check_confusion(records)
+
+
+@pytest.mark.parametrize("dropped", [1, 2], ids=["accuracy", "detection"])
+def test_a_confusion_record_with_nothing_to_check_it_against_is_refused(dropped):
+    records = _streaming_records(0, 9, 6)
+    del records[dropped]
+    with pytest.raises(ValueError, match="renders only beside both"):
+        reporting.check_confusion(records)

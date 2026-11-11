@@ -6,7 +6,7 @@ command.
 
 <!-- sentinel:report headline begin -->
 - **Accuracy, twelve-class:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
-- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9456 twelve-class accuracy on isolated clips (`_silence_` and `_unknown_` included). [Table](#false-activations-on-continuous-non-command-audio)
+- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against PENDING command-only accuracy on the same clips in isolation. [Table](#false-activations-on-continuous-non-command-audio)
 - **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
 - **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
 - Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
@@ -86,6 +86,20 @@ Seeds 1 and 2 were flagged git_dirty by a since-fixed bug: the dirtiness check c
 <!-- sentinel:report accuracy_reproduction begin -->
 Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5).
 <!-- sentinel:report accuracy_reproduction end -->
+
+Command-only accuracy is the share of command clips classified as their own word,
+one clip at a time: the same clips the detection table streams, so the two compare
+like with like. Each seed's row comes from its `confusion` record, whose matrix
+reproduces that seed's twelve-class test accuracy exactly; `sentinel report`
+refuses to render it otherwise. The macro mean weights the ten commands equally,
+and the per-class columns, `_silence_` and `_unknown_` included, are recall.
+
+<!-- sentinel:report confusion begin -->
+| Model | Command clips | Command-only accuracy | Macro mean, ten commands | yes | no | up | down | left | right | on | off | stop | go | _unknown_ | _silence_ | Seed | Commit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| DS-CNN [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+<!-- sentinel:report confusion end -->
 
 ### Noise robustness (SNR sweep, held-out background recordings)
 
@@ -371,9 +385,9 @@ false-activation figure.
 | test @ 0.99 [music0.25] | 4074 | 137 / 88 / 155 | 0.0336 / 0.0216 / 0.0380 | [0.0285, 0.0396] / [0.0176, 0.0265] / [0.0326, 0.0444] | 0 / 0 / 0 | 3937 / 3986 / 3919 | 0 / 0 / 0 | 1.13 | 0 / 1 / 2 |
 <!-- sentinel:report detection end -->
 
-At 0.85 the trigger hits 60–63% of test commands against 94.6% isolated-clip
-accuracy, so the trigger policy, not the classifier, is where most detections are
-lost.
+<!-- sentinel:report detection_note begin -->
+At 0.85 the trigger hits 0.6021–0.6289 of 4074 test commands. Command-only accuracy on the same clips in isolation is PENDING.
+<!-- sentinel:report detection_note end -->
 
 <!-- sentinel:report false_activation begin -->
 | Subset @ threshold | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Fired as |
