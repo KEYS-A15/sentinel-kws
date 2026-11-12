@@ -6,7 +6,7 @@ command.
 
 <!-- sentinel:report headline begin -->
 - **Accuracy, twelve-class:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
-- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against PENDING command-only accuracy on the same clips in isolation. [Table](#false-activations-on-continuous-non-command-audio)
+- **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9453–0.9541 command-only accuracy on the same clips in isolation, so the trigger policy, not the classifier, is where most detections are lost. [Table](#false-activations-on-continuous-non-command-audio)
 - **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
 - **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
 - Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
@@ -101,8 +101,8 @@ and the per-class columns, `_silence_` and `_unknown_` included, are recall.
 <!-- sentinel:report confusion begin -->
 | Model | Command clips | Command-only accuracy | Macro mean, ten commands | yes | no | up | down | left | right | on | off | stop | go | _unknown_ | _silence_ | Seed | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DS-CNN | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
-| DS-CNN [music0.25] | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING | PENDING |
+| DS-CNN | 4074 | 0.9453 / 0.9497 / 0.9541 | 0.9450 / 0.9494 / 0.9539 | 0.9785 / 0.9737 / 0.9785 | 0.9778 / 0.9605 / 0.9728 | 0.9388 / 0.9482 / 0.9600 | 0.8966 / 0.9360 / 0.9261 | 0.9830 / 0.9757 / 0.9636 | 0.9394 / 0.9470 / 0.9495 | 0.9217 / 0.9293 / 0.9571 | 0.9229 / 0.9303 / 0.9279 | 0.9757 / 0.9805 / 0.9878 | 0.9154 / 0.9129 / 0.9154 | 0.8698 / 0.8455 / 0.8300 | 1.0000 / 1.0000 / 1.0000 | 0 / 1 / 2 | a0ca610 |
+| DS-CNN [music0.25] | 4074 | 0.9455 / 0.9482 / 0.9489 | 0.9452 / 0.9480 / 0.9486 | 0.9690 / 0.9833 / 0.9833 | 0.9704 / 0.9679 / 0.9753 | 0.9482 / 0.9341 / 0.9624 | 0.8966 / 0.9261 / 0.8818 | 0.9782 / 0.9757 / 0.9757 | 0.9571 / 0.9369 / 0.9495 | 0.9268 / 0.9318 / 0.9343 | 0.9179 / 0.9229 / 0.9154 | 0.9830 / 0.9805 / 0.9805 | 0.9055 / 0.9204 / 0.9279 | 0.8146 / 0.8300 / 0.8300 | 1.0000 / 1.0000 / 1.0000 | 0 / 1 / 2 | a0ca610 |
 <!-- sentinel:report confusion end -->
 
 ### Noise robustness (SNR sweep, held-out background recordings)
@@ -356,7 +356,7 @@ false-activation figure.
 <!-- sentinel:report detection end -->
 
 <!-- sentinel:report detection_note begin -->
-At 0.85 the trigger hits 0.6021–0.6289 of 4074 test commands. Command-only accuracy on the same clips in isolation is PENDING.
+At 0.85 the trigger hits 0.6021–0.6289 of 4074 test commands. The same 4074 clips, classified one at a time, are 0.9453–0.9541 correct ([command-only accuracy](#classification-accuracy-12-class-speaker-disjoint-test-split)). The worst seed's isolated error is under half the best seed's streaming miss rate, so the trigger policy, not the classifier, is where most detections are lost.
 <!-- sentinel:report detection_note end -->
 
 <!-- sentinel:report false_activation begin -->
