@@ -81,6 +81,34 @@ def test_a_superseded_record_resolves_a_detail_file_current_records_still_name(t
     assert detail.problems(tmp_path) == ()
 
 
+def test_a_detail_found_by_the_root_fallback_still_has_its_digest_checked(tmp_path, capsys):
+    """The fallback widens where a detail file is looked for, not what it must be.
+
+    A superseded record whose detail file sits at the root, edited since, must fail
+    `checksum --check` exactly as a record beside its own detail file would. The
+    manifest is regenerated after the edit, so the digest binding is the only check
+    left that can catch it.
+    """
+    from sentinel_kws import cli
+
+    _write_run(tmp_path)
+    head = results.git_commit_sha()
+    for record_path in tmp_path.glob("*.json"):
+        raw = json.loads(record_path.read_text(encoding="utf-8"))
+        raw["provenance"] = {"git_commit": head}
+        record_path.write_text(json.dumps(raw), encoding="utf-8")
+    (tmp_path / "superseded").mkdir()
+    (tmp_path / "music.json").rename(tmp_path / "superseded" / "music.json")
+    target = tmp_path / results.DETAIL_DIR / NAME
+    target.write_bytes(target.read_bytes() + b"\0")
+    results.write_checksums(tmp_path)
+
+    assert cli.main(["checksum", "--results-dir", str(tmp_path), "--check"]) == 1
+    errors = capsys.readouterr().err
+    assert "music.json names detail" in errors
+    assert "not the file this run wrote" in errors
+
+
 def test_a_detail_file_no_record_names_is_reported(tmp_path):
     _write_run(tmp_path)
     stray = tmp_path / results.DETAIL_DIR / ("other" + results.DETAIL_SUFFIX)

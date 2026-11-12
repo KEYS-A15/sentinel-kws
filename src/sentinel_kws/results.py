@@ -878,6 +878,49 @@ KIND_THRESHOLD_SELECTION = RecordKind(
     check=_check_threshold_selection,
 )
 
+def _check_confusion(metrics: Mapping[str, Any]) -> None:
+    """Refuse a matrix that cannot be read in `labels.LABELS` order as counts."""
+    if list(metrics["labels"]) != list(LABELS):
+        raise ValueError(
+            f"labels must be {list(LABELS)} in that order, got {list(metrics['labels'])}: "
+            "a matrix read against a different order assigns every count to a wrong class"
+        )
+    if not isinstance(metrics["split"], str) or not metrics["split"].strip():
+        raise ValueError(f"split must name the evaluated split, got {metrics['split']!r}")
+    if not _snr_condition(str(metrics["condition"])):
+        raise ValueError(f"condition {metrics['condition']!r} is not an SNR condition")
+    rows = metrics["confusion"]
+    if (
+        not isinstance(rows, list)
+        or len(rows) != len(LABELS)
+        or any(not isinstance(r, list) or len(r) != len(LABELS) for r in rows)
+        or not all(_is_count(n) for r in rows for n in r)
+    ):
+        raise ValueError(
+            f"confusion must be a {len(LABELS)}x{len(LABELS)} list of counts, rows the "
+            "true class"
+        )
+    if not sum(n for r in rows for n in r):
+        raise ValueError("confusion counts no examples: an empty matrix measures nothing")
+
+
+KIND_CONFUSION = RecordKind(
+    name="confusion",
+    # The confusion matrix of one evaluation pass, counts only: per-class recall and
+    # command-only accuracy are derived at render time, so each can be checked
+    # against the matrix in the same record. Written by `sentinel confusion` on the
+    # plan `sentinel train` evaluates test on, so the renderer can require its trace
+    # over its sum to equal that seed's `accuracy` record exactly -- the one link
+    # that shows the matrix is that evaluation and not another.
+    #
+    # A kind of its own rather than keys on `accuracy` or `snr-sweep`: either would
+    # invalidate every committed record of that kind, and `accuracy` is written by
+    # training.
+    metrics=frozenset({"split", "condition", "labels", "confusion"}),
+    required_provenance=("runtime.torch",),
+    check=_check_confusion,
+)
+
 #: Where a record's detail file lives, relative to the record's own directory, so a
 #: record and its detail move to `superseded/` together and still resolve. A detail
 #: current records still name stays put; `detail.problems` falls back to the root.
@@ -930,6 +973,7 @@ KINDS: dict[str, RecordKind] = {
         KIND_FALSE_ACTIVATION_DERIVED,
         KIND_DETECTION,
         KIND_THRESHOLD_SELECTION,
+        KIND_CONFUSION,
     )
 }
 

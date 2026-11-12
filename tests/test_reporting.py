@@ -12,6 +12,7 @@ The schema itself -- what a record must carry and what it refuses -- is
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -587,6 +588,11 @@ def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell():
 # --- the README tables --------------------------------------------------------
 
 
+#: Sections that read the same with no records: the pre-registered criteria, which
+#: is the point of them, and the split manifest's own count.
+FIXED_SECTIONS = ("criteria_intervention", "criteria_follow_up", "heldout_note")
+
+
 def test_readme_tables_render_all_pending_with_no_records():
     """The honest rendering of an unmeasured project, and the current one.
 
@@ -598,6 +604,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "headline",
         "headline_outcome",
         "accuracy",
+        "confusion",
+        "detection_note",
         "snr_sweep",
         "snr_sweep_floor",
         "latency",
@@ -608,6 +616,21 @@ def test_readme_tables_render_all_pending_with_no_records():
         "detection",
         "detection_val",
         "threshold_selection",
+        "criteria_intervention",
+        "verdict_intervention",
+        "criteria_follow_up",
+        "verdict_follow_up",
+        "breakdown_note",
+        "matched_detection",
+        "outcome",
+        "latency_budget",
+        "scored_note",
+        "vocals_note",
+        "heldout_note",
+        "detection_lengths",
+        "accuracy_dirty_note",
+        "intervention_intro",
+        "selection_rule",
         "false_activation_breakdown",
         "false_activation_genre",
         "tradeoff",
@@ -615,6 +638,8 @@ def test_readme_tables_render_all_pending_with_no_records():
         "accuracy_reproduction",
     }
     for name, table in tables.items():
+        if name in FIXED_SECTIONS:
+            continue
         if not table.startswith("|"):
             # A prose section, which says PENDING in words rather than in cells.
             assert PENDING in table, f"{name} does not report itself unmeasured"
@@ -830,17 +855,34 @@ def _committed_readme() -> Path:
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
-def test_every_number_in_the_opening_appears_in_a_table_below():
-    """The opening summarises the tables; it must not say anything they do not.
+#: Rendered sections that are prose reading the tables, not tables: each may state
+#: only numbers some table renders.
+PROSE_SECTIONS = (
+    "headline",
+    "headline_outcome",
+    "detection_note",
+    "breakdown_note",
+    "matched_detection",
+    "outcome",
+    "criteria_intervention",
+    "verdict_intervention",
+    "criteria_follow_up",
+    "verdict_follow_up",
+)
 
-    A figure computed for the opening alone -- a mean the tables never show, a rate
+
+def test_every_number_in_rendered_prose_appears_in_a_table():
+    """Rendered prose summarises the tables; it must not say anything they do not.
+
+    A figure computed for a sentence alone -- a mean the tables never show, a rate
     rounded differently -- is a number a reader cannot find and check.
     """
     committed = results.load_records(_committed_readme().parent / "results")
     tables = reporting.readme_tables(committed, *_sweeps())
-    opening = ("headline", "headline_outcome")
-    below = set(_NUMBER.findall(" ".join(t for n, t in tables.items() if n not in opening)))
-    for name in opening:
+    below = set(
+        _NUMBER.findall(" ".join(t for n, t in tables.items() if n not in PROSE_SECTIONS))
+    )
+    for name in PROSE_SECTIONS:
         text = re.sub(r"\]\([^)]*\)", "]", tables[name])  # link targets are not claims
         missing = sorted(set(_NUMBER.findall(text)) - below)
         assert not missing, f"{name} states {missing}, which no table below renders"
@@ -862,6 +904,37 @@ def test_the_openings_hand_written_prose_carries_no_digits():
     text = re.sub(r"\]\([^)]*\)", "]", text).replace(_PROSE_EXEMPT, "")
     typed = re.findall(r"\S*\d\S*", text)
     assert not typed, f"hand-written prose in the opening carries {typed}"
+
+
+def _github_slugs(markdown: str) -> set[str]:
+    """Heading anchors as GitHub generates them: lowercased, punctuation other than
+    `-` and `_` dropped, spaces to hyphens, `-1`, `-2` on repeats. Fenced code is
+    skipped, so a `# comment` in a shell block is not taken for a heading."""
+    prose = re.sub(r"^```.*?^```", "", markdown, flags=re.M | re.S)
+    slugs: set[str] = set()
+    for heading in re.findall(r"^#{1,6} +(.+?) *#*$", prose, flags=re.M):
+        base = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        slug, n = base, 0
+        while slug in slugs:
+            n += 1
+            slug = f"{base}-{n}"
+        slugs.add(slug)
+    return slugs
+
+
+def test_every_anchor_link_in_the_readme_resolves_to_a_heading():
+    """A renamed heading breaks every link to it silently: GitHub renders a dead
+    anchor as an ordinary link that scrolls nowhere. Rendered sections are covered
+    too, since the committed README is the rendered one."""
+    readme = _committed_readme()
+    text = readme.read_text(encoding="utf-8")
+    links = re.findall(r"\]\(([^)\s#]*)#([^)\s]+)\)", text)
+    assert links, "no anchor links found; the pattern no longer matches the README"
+    for target, anchor in links:
+        page = readme.parent / target if target else readme
+        assert anchor in _github_slugs(page.read_text(encoding="utf-8")), (
+            f"[...]({target}#{anchor}) names no heading in {page.name}"
+        )
 
 
 def test_the_committed_results_directory_holds_only_valid_records():
@@ -1202,3 +1275,288 @@ def test_genre_rows_rank_by_rate_and_never_render_a_zero_rate():
     summary = reporting.readme_tables([record], [None], [0.85])["false_activation_breakdown"]
     assert "| music-instrumental / on | 2 | 2.00 | 10 | 0.200 |" in summary
     assert "| 30.0 | 0.85 | 4 | 2.0 | 1 | 1 |" in summary
+
+
+# --- command-only isolated accuracy -------------------------------------------
+
+#: Invented: ten clips per command word, so a per-word count is a rate in tenths.
+_STREAMED = {word: 10 for word in TARGET_WORDS}
+_STREAM_CONFIG = {**CONFIG, "stream": {"threshold": 0.85}}
+
+
+def _stream_provenance(kind: str, seed: int) -> Provenance:
+    runtime = _WITH_BACKEND if kind == "detection" else _TORCH_ONLY
+    return _provenance(
+        "accuracy",
+        seeds=(seed,),
+        config=_STREAM_CONFIG,
+        config_hash=hash_mapping(_STREAM_CONFIG),
+        runtime=runtime,
+        device=_device("accuracy", threads=4 if kind == "detection" else None),
+    )
+
+
+def _matrix(right_per_word: int) -> list[list[int]]:
+    """Each command word `right_per_word` of ten right, the rest called `_unknown_`;
+    five `_unknown_` and five `_silence_` clips, all right."""
+    from sentinel_kws.labels import LABELS, SILENCE_LABEL, UNKNOWN_LABEL
+
+    unknown = LABELS.index(UNKNOWN_LABEL)
+    rows = [[0] * len(LABELS) for _ in LABELS]
+    for i, label in enumerate(LABELS):
+        if label in (UNKNOWN_LABEL, SILENCE_LABEL):
+            rows[i][i] = 5
+        else:
+            rows[i][i] = right_per_word
+            rows[i][unknown] = _STREAMED[label] - right_per_word
+    return rows
+
+
+def _streaming_records(seed: int, right_per_word: int, hits_per_word: int, **edits):
+    matrix = edits.pop("matrix", _matrix(right_per_word))
+    top1 = sum(matrix[i][i] for i in range(len(matrix))) / sum(map(sum, matrix))
+    clips = sum(_STREAMED.values())
+    hits = hits_per_word * len(_STREAMED)
+    confusion = ResultRecord(
+        kind="confusion",
+        task=reporting.TASK_CONFUSION,
+        provenance=_stream_provenance("confusion", seed),
+        duration_seconds=1.0,
+        metrics={
+            "split": "test",
+            "condition": "clean",
+            "labels": list(reporting.LABELS),
+            "confusion": matrix,
+        },
+    )
+    accuracy = ResultRecord(
+        kind="accuracy",
+        task=reporting.TASK_ACCURACY,
+        provenance=_stream_provenance("accuracy", seed),
+        duration_seconds=1.0,
+        metrics={
+            "test_accuracy": edits.pop("test_accuracy", top1),
+            "val_accuracy": 0.5,
+            "parameters": 1234,
+        },
+    )
+    detection = ResultRecord(
+        kind="detection",
+        task=reporting.TASK_DETECTION,
+        provenance=_stream_provenance("detection", seed),
+        duration_seconds=1.0,
+        metrics={
+            "split": "test",
+            "clips": clips,
+            "clips_by_word": edits.pop("clips_by_word", _STREAMED),
+            "audio_seconds": 1000.0,
+            "tolerance_seconds": 2.4,
+            "gap_seconds": 2.4,
+            "gap_scored_seconds": 100.0,
+            "threshold": 0.85,
+            "hits_by_threshold": {"0.85": hits},
+            "substitutions_by_threshold": {"0.85": 0},
+            "misses_by_threshold": {"0.85": clips - hits},
+            "fires_in_tolerance_by_threshold": {"0.85": hits},
+            "gap_fires_by_threshold": {"0.85": 0},
+            "hits_by_word_by_threshold": {
+                "0.85": {word: hits_per_word for word in _STREAMED}
+            },
+        },
+    )
+    return [confusion, accuracy, detection]
+
+
+def test_the_clause_appears_while_isolated_error_is_under_half_the_trigger_miss():
+    # Isolated error 0.1 against a best-seed miss of 0.4: under half.
+    records = _streaming_records(0, 9, 6) + _streaming_records(1, 9, 5)
+    text = reporting.headline(records)
+    assert "0.9000–0.9000 command-only accuracy on the same clips" in text
+    assert reporting._LOSES_MOST in text
+    assert reporting._LOSES_MOST in reporting.detection_note(records)
+
+
+def test_the_clause_is_withheld_when_isolated_error_is_not_under_half():
+    # Isolated error 0.3 on the worst seed against a best-seed miss of 0.4.
+    records = _streaming_records(0, 9, 6) + _streaming_records(1, 7, 5)
+    assert reporting._LOSES_MOST not in reporting.headline(records)
+    assert "do not say which loses more" in reporting.detection_note(records)
+
+
+def test_command_only_accuracy_leaves_out_the_classes_that_never_fire():
+    (confusion, *_) = _streaming_records(0, 9, 6)
+    assert reporting._command_clips(confusion) == 100
+    assert reporting._command_accuracy(confusion) == 0.9
+    assert reporting._class_recall(confusion, "_silence_") == 1.0
+
+
+def test_a_confusion_record_off_its_seeds_training_accuracy_is_refused():
+    records = _streaming_records(0, 9, 6, test_accuracy=0.5)
+    with pytest.raises(ValueError, match="not the evaluation training recorded"):
+        reporting.check_confusion(records)
+
+
+def test_a_confusion_record_over_other_clips_than_detection_streamed_is_refused():
+    other = {**_STREAMED, "yes": 9, "no": 11}
+    records = _streaming_records(0, 9, 6, clips_by_word=other)
+    with pytest.raises(ValueError, match="not be over the same clips"):
+        reporting.check_confusion(records)
+
+
+@pytest.mark.parametrize("dropped", [1, 2], ids=["accuracy", "detection"])
+def test_a_confusion_record_with_nothing_to_check_it_against_is_refused(dropped):
+    records = _streaming_records(0, 9, 6)
+    del records[dropped]
+    with pytest.raises(ValueError, match="renders only beside both"):
+        reporting.check_confusion(records)
+
+
+# --- the pre-registered criteria ----------------------------------------------
+
+
+def _committed_records():
+    return results.load_records(_committed_readme().parent / "results")
+
+
+def test_a_baseline_that_moved_from_its_bar_refuses_to_render():
+    """The file is authoritative; the message must say the records moved and must
+    never invite editing the file to match them."""
+    criteria = reporting.load_criteria()
+    criteria["bars"]["hit_worst"] = {**criteria["bars"]["hit_worst"], "value": "0.6000"}
+    with pytest.raises(reporting.CriteriaDrift) as raised:
+        reporting.check_criteria(_committed_records(), criteria)
+    message = str(raised.value)
+    assert "is authoritative and the records have moved" in message
+    assert "hit_worst: fixed at 0.6000" in message
+    assert not re.search(r"(edit|regenerate|update the file|to match)", message.lower())
+
+
+def test_the_criteria_render_from_the_file_not_from_records():
+    criteria = reporting.load_criteria()
+    criteria["bars"]["heldout_best"] = {**criteria["bars"]["heldout_best"], "value": "99.99"}
+    assert "99.99 per scored hour" in reporting.criteria_intervention(criteria)
+    assert "99.99 per scored hour" in reporting.criteria_follow_up(criteria)
+
+
+def test_every_committed_bar_matches_the_baseline_records():
+    reporting.check_criteria(_committed_records(), reporting.load_criteria())
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *args], cwd=_committed_readme().parent, capture_output=True, text=True
+    )
+
+
+@pytest.mark.parametrize("block", ["intervention", "follow_up"])
+def test_each_bar_was_committed_before_the_records_it_judges(block):
+    """Pre-registration as a checkable fact rather than a sentence: the commit that
+    first stated the bars carries every one of them in its README, and is an ancestor
+    of every record the block says it precedes."""
+    criteria = reporting.load_criteria()
+    entry = criteria["preregistrations"][block]
+    shown = _git("show", f"{entry['commit']}:README.md")
+    assert shown.returncode == 0, shown.stderr
+    for name in entry["bars"]:
+        assert criteria["bars"][name]["value"] in shown.stdout, (
+            f"{name} = {criteria['bars'][name]['value']} is not in README.md at "
+            f"{entry['commit'][:12]}"
+        )
+    grouped = reporting._by_task(_committed_records())
+    for task in entry["precedes"]:
+        assert grouped.get(task), f"no committed record for {task!r}"
+        for record in grouped[task]:
+            ancestry = _git(
+                "merge-base", "--is-ancestor", entry["commit"], record.provenance.git_commit
+            )
+            assert ancestry.returncode == 0, (
+                f"{record.filename} was written at {record.provenance.git_commit[:12]}, "
+                f"which does not descend from the {block} criteria at {entry['commit'][:12]}"
+            )
+
+
+def test_a_value_on_an_at_or_below_bar_passes():
+    judged = reporting._against(
+        4, "x", {0: 40.9}, 2, "40.90", "", lambda v, b: v <= b, "above"
+    )
+    assert judged.passed
+
+
+# --- the breakdown prose --------------------------------------------------------
+
+
+def test_the_correction_is_withdrawn_once_the_reversal_it_rests_on_is_gone():
+    """The correction's claim is a direction in the genre counts; a rerun that
+    reversed it must take the claim down rather than leave it standing typed."""
+    import copy
+    import dataclasses
+
+    records = list(_committed_records())
+    text = reporting.breakdown_note(records)
+    assert "Both readings were wrong" in text
+    vocals = reporting.breakdown_task("music-vocals")
+    for i, record in enumerate(records):
+        if record.task == vocals:
+            metrics = copy.deepcopy(dict(record.metrics))
+            for counts in metrics["genre_count_by_threshold"].values():
+                counts[reporting.GENRE_HIGH] = 0
+            records[i] = dataclasses.replace(record, metrics=metrics)
+    text = reporting.breakdown_note(records)
+    assert "Both readings were wrong" not in text
+    assert "the correction is withdrawn" in text
+    assert "splits by genre, not by vocals" not in text
+
+
+def test_the_outcome_heading_follows_the_follow_up_judgement():
+    """Typed, "is not adopted" would outlast records that reached the opposite."""
+    records = _committed_records()
+    variants = reporting._default_variants()
+    criteria = reporting.load_criteria()
+    assert reporting.outcome(records, criteria, variants).startswith(
+        "### Outcome: music as `_unknown_` is not adopted"
+    )
+    for name in ("speech_worst", "noise_worst"):
+        criteria["bars"][name] = {**criteria["bars"][name], "value": "1000.00"}
+    assert reporting.outcome(records, criteria, variants).startswith(
+        "### Outcome: music as `_unknown_` is adopted"
+    )
+
+
+#: The digit-bearing passages Results prose may carry outside rendered sections,
+#: each a whole paragraph, by opening. The deterministic-pass paragraph cites
+#: superseded records, which the renderer never reads, and is rendered once a
+#: record states the reproduction; the fix commit is named by no record.
+_RESULTS_EXEMPT = ("**The pass is deterministic.**", "Fixed in 7be76ed.")
+
+
+def test_results_prose_outside_rendered_sections_carries_no_digits():
+    """`report --check` guards what sits between markers, so a digit typed anywhere
+    else in Results is an unguarded number. Headings, code and link targets are not
+    prose; the named exemptions are the only paragraphs left that carry one."""
+    text = _committed_readme().read_text(encoding="utf-8")
+    results_part = text.split("\n## Results\n", 1)[1].split("\n## Install\n", 1)[0]
+    prose = re.sub(
+        r"<!-- sentinel:report (\S+) begin -->.*?<!-- sentinel:report \1 end -->",
+        "",
+        results_part,
+        flags=re.S,
+    )
+    prose = re.sub(r"^```.*?^```", "", prose, flags=re.M | re.S)
+    typed = []
+    for block in prose.split("\n\n"):
+        block = block.strip()
+        if not block or block.startswith(_RESULTS_EXEMPT):
+            continue
+        for line in block.splitlines():
+            if line.startswith("#"):
+                continue
+            line = re.sub(r"`[^`]*`", "", re.sub(r"\]\([^)]*\)", "]", line))
+            typed += re.findall(r"\S*\d\S*", line)
+    assert not typed, f"Results prose outside rendered sections carries {typed}"
+
+
+def test_each_results_exemption_still_matches_a_paragraph():
+    """An exemption whose paragraph is gone exempts nothing and should be removed."""
+    text = _committed_readme().read_text(encoding="utf-8")
+    for opening in _RESULTS_EXEMPT:
+        assert f"\n{opening}" in text, f"exemption {opening!r} matches no paragraph"

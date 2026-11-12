@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 from sentinel_kws import results
-from sentinel_kws.labels import TARGET_WORDS
+from sentinel_kws.labels import LABELS, TARGET_WORDS
 from sentinel_kws.results import (
     KINDS,
     DeviceInfo,
@@ -121,6 +121,14 @@ KIND_METRICS: dict[str, dict] = {
         "variant_hits_by_threshold": {"0.5": [2, 2, 2], "0.85": [1, 1, 1]},
         "source_records": ["a.json", "b.json", "c.json", "d.json", "e.json", "f.json"],
     },
+    "confusion": {
+        "split": "test",
+        "condition": "clean",
+        "labels": list(LABELS),
+        "confusion": [
+            [3 if t == p else 0 for p in range(len(LABELS))] for t in range(len(LABELS))
+        ],
+    },
 }
 
 _TORCH_ONLY = RuntimeVersions(python="3.11.9", numpy="1.26.4", torch="2.4.1")
@@ -140,6 +148,7 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "false-activation-derived": _TORCH_ONLY,
     "detection": _WITH_BACKEND,
     "threshold-selection": _TORCH_ONLY,
+    "confusion": _TORCH_ONLY,
 }
 
 _TIMED_KINDS = ("latency", "false-activation", "detection")
@@ -1013,3 +1022,36 @@ def test_a_measured_zero_is_a_valid_record():
         count_by_threshold={"0.5": 0, "0.85": 0},
         labels_by_threshold={"0.5": {}, "0.85": {}},
     )
+
+
+# --- the confusion kind -------------------------------------------------------
+
+
+def _confusion(**metrics) -> ResultRecord:
+    return _record("confusion", metrics={**KIND_METRICS["confusion"], **metrics})
+
+
+def test_a_confusion_matrix_in_another_label_order_is_refused():
+    """Read against a different order, every count lands on a wrong class."""
+    with pytest.raises(ValueError, match="in that order"):
+        _confusion(labels=list(reversed(LABELS)))
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        [[1] * len(LABELS)] * (len(LABELS) - 1),
+        [[1] * (len(LABELS) - 1)] * len(LABELS),
+        [[0.5] * len(LABELS)] * len(LABELS),
+        [[-1] * len(LABELS)] * len(LABELS),
+    ],
+    ids=["short", "narrow", "fractional", "negative"],
+)
+def test_a_confusion_matrix_that_is_not_square_counts_is_refused(matrix):
+    with pytest.raises(ValueError, match="list of counts"):
+        _confusion(confusion=matrix)
+
+
+def test_an_empty_confusion_matrix_is_refused():
+    with pytest.raises(ValueError, match="counts no examples"):
+        _confusion(confusion=[[0] * len(LABELS)] * len(LABELS))

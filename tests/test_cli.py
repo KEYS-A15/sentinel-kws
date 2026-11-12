@@ -208,6 +208,40 @@ def test_the_sweep_record_renders_into_the_readme_table(trained, smoke_config):
     assert reporting.PENDING not in table
 
 
+def test_confusion_reproduces_the_accuracy_training_recorded(
+    trained, smoke_config_path, smoke_cache_dir
+):
+    """The cross-check `reporting` enforces, at its source: `sentinel confusion`
+    evaluates the plan `sentinel train` scored test on, so its trace over its sum is
+    that record's `test_accuracy` exactly, not approximately."""
+    _, workspace = trained
+    out = workspace / "confusion-results"
+    code = cli.main(
+        [
+            "confusion",
+            "--config",
+            str(smoke_config_path),
+            "--cache-dir",
+            str(smoke_cache_dir),
+            "--checkpoint",
+            str(next((workspace / "checkpoints").glob("*.pt"))),
+            "--results-dir",
+            str(out),
+        ]
+    )
+    assert code == 0
+    (written,) = out.glob("*.json")
+    record = results.load_record(written)
+    assert record.kind == results.KIND_CONFUSION.name
+    assert record.task == reporting.TASK_CONFUSION
+    assert record.provenance.seeds == (0,)
+
+    accuracy = results.load_record(next((workspace / "results").glob("*.json")))
+    matrix = record.metrics["confusion"]
+    trace = sum(matrix[i][i] for i in range(len(matrix)))
+    assert trace / sum(map(sum, matrix)) == accuracy.metrics["test_accuracy"]
+
+
 def test_eval_refuses_a_checkpoint_trained_under_a_different_model(
     trained, smoke_config, smoke_cache_dir, tmp_path
 ):

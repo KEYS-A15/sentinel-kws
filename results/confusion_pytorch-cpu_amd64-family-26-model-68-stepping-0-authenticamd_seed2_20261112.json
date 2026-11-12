@@ -1,0 +1,301 @@
+{
+  "duration_seconds": 2.017934699997568,
+  "kind": "confusion",
+  "metrics": {
+    "condition": "clean",
+    "confusion": [
+      [
+        410,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        2
+      ],
+      [
+        0,
+        394,
+        2,
+        2,
+        2,
+        0,
+        0,
+        0,
+        0,
+        1,
+        4,
+        0
+      ],
+      [
+        0,
+        0,
+        408,
+        0,
+        1,
+        0,
+        1,
+        5,
+        3,
+        1,
+        4,
+        2
+      ],
+      [
+        2,
+        7,
+        1,
+        376,
+        0,
+        0,
+        3,
+        0,
+        1,
+        12,
+        3,
+        1
+      ],
+      [
+        5,
+        1,
+        1,
+        1,
+        397,
+        1,
+        0,
+        0,
+        0,
+        0,
+        5,
+        1
+      ],
+      [
+        0,
+        1,
+        1,
+        0,
+        4,
+        376,
+        0,
+        1,
+        0,
+        0,
+        13,
+        0
+      ],
+      [
+        0,
+        0,
+        5,
+        0,
+        0,
+        0,
+        379,
+        4,
+        0,
+        0,
+        5,
+        3
+      ],
+      [
+        0,
+        0,
+        11,
+        0,
+        2,
+        0,
+        6,
+        373,
+        0,
+        3,
+        6,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        406,
+        0,
+        3,
+        0
+      ],
+      [
+        0,
+        15,
+        1,
+        8,
+        1,
+        0,
+        0,
+        0,
+        2,
+        368,
+        4,
+        3
+      ],
+      [
+        4,
+        9,
+        5,
+        7,
+        11,
+        9,
+        8,
+        2,
+        9,
+        13,
+        376,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        503
+      ]
+    ],
+    "labels": [
+      "yes",
+      "no",
+      "up",
+      "down",
+      "left",
+      "right",
+      "on",
+      "off",
+      "stop",
+      "go",
+      "_unknown_",
+      "_silence_"
+    ],
+    "split": "test"
+  },
+  "notes": "test split, checkpoint epoch 24",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "pytorch-cpu",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": 16
+    },
+    "git_commit": "a0ca6106a13868697aaeabdb82bf5d2149519515",
+    "git_dirty": false,
+    "input_hash": "e4087aff8c15af9be53edc487f8302e8a578ae91b6555ce4560bff0e4ec996f2",
+    "runtime": {
+      "backend_version": "2.14.0+cpu",
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [
+      2
+    ],
+    "timestamp": "2026-11-12T00:18:13+00:00"
+  },
+  "schema_version": 4,
+  "task": "confusion"
+}

@@ -31,6 +31,7 @@ from sentinel_kws.config import (
     variant_suffix,
 )
 from sentinel_kws.data.music_split import DEFAULT_MANIFEST as DEFAULT_MUSIC_SPLIT
+from sentinel_kws.labels import LABELS
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
 
 #: Where records land unless `--results-dir` says otherwise. The flag itself is
@@ -370,11 +371,15 @@ def _cmd_train(args: argparse.Namespace) -> int:
 # --- sentinel eval ------------------------------------------------------------
 
 
-def _cmd_eval(args: argparse.Namespace) -> int:
+def _evaluation_setup(args: argparse.Namespace) -> tuple[Any, ...] | None:
+    """What `eval` and `confusion` both evaluate with, or None after saying why not.
+
+    One copy, so the two commands cannot come to load a checkpoint, refuse a
+    drifted config or open the split's noise differently.
+    """
     from sentinel_kws.data.cache import BackgroundBank, WaveformCache
     from sentinel_kws.features.mel_torch import LogMelSpectrogram
     from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
-    from sentinel_kws.train.evaluate import format_confusion, snr_sweep, sweep_metrics
 
     config = load_config(args.config)
     checkpoint = load_checkpoint(args.checkpoint)
@@ -388,10 +393,10 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         if not args.allow_config_drift:
-            return 2
+            return None
     variant = _variant(checkpoint, config)
     if variant is None:
-        return 2
+        return None
 
     splits = _splits_for(config)
     cache = WaveformCache.open(
@@ -399,6 +404,16 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     )
     backgrounds = BackgroundBank.open(cache.directory, splits, args.split)
     front_end = LogMelSpectrogram(config.features, config.data.sample_rate)
+    return config, checkpoint, variant, splits, cache, backgrounds, front_end
+
+
+def _cmd_eval(args: argparse.Namespace) -> int:
+    from sentinel_kws.train.evaluate import format_confusion, snr_sweep, sweep_metrics
+
+    setup = _evaluation_setup(args)
+    if setup is None:
+        return 2
+    config, checkpoint, variant, splits, cache, backgrounds, front_end = setup
 
     clock = time.perf_counter()
 
@@ -462,6 +477,73 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         ),
         duration_seconds=duration,
         metrics=sweep_metrics(sweep, sweeps[True]),
+        notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
+    )
+    _write(record, args)
+    return 0
+
+
+# --- sentinel confusion ---------------------------------------------------------
+
+
+def _cmd_confusion(args: argparse.Namespace) -> int:
+    """One clean pass over the split's twelve-class plan, recorded as its matrix.
+
+    The plan `sentinel train` evaluates test on: same builder, eval seed and
+    condition, so the matrix's trace over its sum must reproduce that seed's
+    `accuracy` record, and `reporting` refuses to render it if it does not. Not a
+    flag on `eval`, which writes an `snr-sweep` record, and a second one at a seed
+    that already has one is refused at render time.
+    """
+    from sentinel_kws.train.evaluate import evaluate_split, format_confusion
+
+    setup = _evaluation_setup(args)
+    if setup is None:
+        return 2
+    config, checkpoint, variant, splits, cache, backgrounds, front_end = setup
+
+    clock = time.perf_counter()
+    result = evaluate_split(
+        checkpoint.model,
+        front_end,
+        config,
+        splits,
+        cache,
+        backgrounds,
+        split=args.split,
+        snr_db=None,
+        device=args.device,
+        workers=args.workers,
+    )
+    duration = time.perf_counter() - clock
+    print(f"top-1 {result.top1:.4f} over {result.examples} clips")
+    print(format_confusion(result))
+
+    record = results.ResultRecord(
+        kind=results.KIND_CONFUSION.name,
+        task=reporting.TASK_CONFUSION + variant,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=results.hash_mapping(
+                {
+                    "manifest_hash": manifest_hash(splits),
+                    "split": args.split,
+                    "eval_seed": config.data.seed,
+                    "condition": result.condition,
+                }
+            ),
+            device=_device_info(f"pytorch-{args.device}"),
+            seeds=(checkpoint.seed,),
+            backend_package="torch",
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics={
+            "split": args.split,
+            "condition": result.condition,
+            "labels": list(LABELS),
+            "confusion": result.confusion.tolist(),
+        },
         notes=args.notes or f"{args.split} split, checkpoint epoch {checkpoint.epoch}",
     )
     _write(record, args)
@@ -1478,6 +1560,11 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
     config = load_config(args.config)
     records = results.load_records(results_dir)
+    try:
+        reporting.check_criteria(records, reporting.load_criteria())
+    except reporting.CriteriaDrift as drift:
+        print(f"error: {drift}", file=sys.stderr)
+        return 1
     tables = reporting.readme_tables(
         records, config.eval.snr_db_sweep, config.eval.threshold_sweep
     )
@@ -1666,6 +1753,24 @@ def build_parser() -> argparse.ArgumentParser:
         "disagrees with the config",
     )
     evaluate.set_defaults(handler=_cmd_eval)
+
+    confusion = subparsers.add_parser(
+        "confusion",
+        help="record the clean confusion matrix of a checkpoint on the twelve-class plan",
+    )
+    _add_common(confusion)
+    _add_run(confusion)
+    confusion.add_argument("--checkpoint", type=Path, required=True, help="a .pt to evaluate")
+    confusion.add_argument(
+        "--split", default="test", choices=("val", "test"), help="split to evaluate"
+    )
+    confusion.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="evaluate even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    confusion.set_defaults(handler=_cmd_confusion)
 
     export_cmd = subparsers.add_parser(
         "export", help="export a checkpoint to ONNX and check it against PyTorch"
