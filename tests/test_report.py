@@ -208,6 +208,8 @@ def test_an_empty_records_directory_renders_every_cell_pending(workspace, sectio
     assert _report(readme, records) == 0
     text = readme.read_bytes().decode("utf-8")
     for name in sections:
+        if name in ("criteria_intervention", "criteria_follow_up", "heldout_note"):
+            continue  # read the same with no records: the bars, and the split's count
         rendered = _inside(text, name).strip()
         if not rendered.startswith("|"):
             # A prose section says PENDING in words; it has no cells to check.
@@ -393,3 +395,15 @@ def test_a_record_from_a_moved_checkout_is_refused_and_says_rerun():
 
 def test_the_committed_results_all_name_commits_in_heads_history():
     assert results.unreachable_commits(Path(__file__).parents[1] / "results") == ()
+
+
+def test_report_refuses_to_render_over_a_moved_baseline(workspace, monkeypatch, capsys):
+    """`report` and `report --check` both stop on drift, and say the file wins."""
+    readme, records = workspace
+    criteria = reporting.load_criteria()
+    criteria["bars"]["noise_worst"] = {**criteria["bars"]["noise_worst"], "value": "1.00"}
+    monkeypatch.setattr(reporting, "load_criteria", lambda: criteria)
+    root = Path(results.__file__).resolve().parents[2]
+    for flag in ((), ("--check",)):
+        assert _report(readme, root / "results", *flag) == 1
+        assert "is authoritative and the records have moved" in capsys.readouterr().err

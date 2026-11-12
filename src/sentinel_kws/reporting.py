@@ -21,11 +21,13 @@ records on device and may need to print them there too.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from pathlib import Path
 from statistics import NormalDist
 from statistics import mean as _mean
 from statistics import stdev as _stdev
@@ -1125,6 +1127,134 @@ def genre_rows(records: Iterable[ResultRecord]) -> tuple[Row, ...]:
     return tuple(rows)
 
 
+#: The two genres the breakdown prose sets side by side: the one the `on` firings
+#: concentrate in, and a large one where they almost do not. Named here, read from
+#: the records; which way the comparison comes out is the records' to say.
+GENRE_HIGH, GENRE_LOW = "westernart", "hiphop"
+
+
+def breakdown_note(records: Iterable[ResultRecord]) -> str:
+    """The breakdown and genre tables read as prose, including the correction.
+
+    Each claim the prose makes about direction -- vocal tracks of one genre firing
+    more than instrumental ones while the pooled groups go the other way, `on`
+    being one seed's word rather than every seed's -- is computed here and the
+    sentence carrying it appears only while the records bear it out. A typed
+    correction would stand even after a rerun had unmade it.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    word = BREAKDOWN_WORD
+    found = {s: grouped.get(breakdown_task(s), ()) for s in BREAKDOWN_SUBSETS}
+    if not all(found.values()):
+        return f"The `{word}` breakdown is {PENDING}: no committed breakdown record."
+    inst, voc, speech = (found[s][0] for s in BREAKDOWN_SUBSETS)
+    seeds = sorted({r.provenance.seed for group in found.values() for r in group})
+    seed = seeds[0]
+    label = _configured(inst)
+    q = inst.metrics["track_mean_posterior_quantiles"]
+
+    def rate(record: ResultRecord, genre: str) -> float:
+        return _genre_count(record, genre) / _genre_hours(record, genre)
+
+    def f(value: float, precision: int) -> str:
+        return format_cell(value, precision)
+
+    pooled = _breakdown_rate(inst), _breakdown_rate(voc)
+    within = rate(inst, GENRE_HIGH), rate(voc, GENRE_HIGH)
+    reverses = pooled[0] > pooled[1] and within[1] > within[0]
+    heading = (
+        f"**For seed {seed}, `{word}` sits high across all of the music, and it splits by "
+        "genre, not by vocals.**" if reverses else
+        f"**For seed {seed}, `{word}` sits high across all of the music.**"
+    )
+    paragraphs = [
+        f"{heading}\nOn instrumental tracks the mean posterior for `{word}` is "
+        f"{f(inst.metrics['mean_posterior'], 3)} over every window, fired or not. The "
+        f"median track sits at {f(q['median'], 3)} and the middle half at "
+        f"{f(q['p25'], 3)} to {f(q['p75'], 3)}. `{word}` is the most probable class in "
+        f"{f(_argmax_share(inst), 1)}% of all windows. On the speech subset the mean is "
+        f"{f(speech.metrics['mean_posterior'], 3)} and the share is "
+        f"{f(_argmax_share(speech), 1)}%. The firings at {label} are the upper tail of a "
+        "distribution that sits high across the whole subset, not isolated spikes on a "
+        f"few tracks: {_at_configured(inst, 'tracks_firing_by_threshold')} of the "
+        f"{inst.metrics['tracks']} instrumental tracks fire `{word}` at least once, and it "
+        f"takes {_at_configured(inst, 'tracks_for_half_by_threshold')} of them to account "
+        "for half the firings.",
+        f"At {label}, instrumental western art music fires `{word}` {f(within[0], 1)} "
+        f"times per scored hour against {f(rate(inst, GENRE_LOW), 1)} on instrumental "
+        f"hip-hop. Western art music *with* vocals fires "
+        f"{'more still' if within[1] > within[0] else 'less'}, at {f(within[1], 1)}.",
+    ]
+
+    if reverses:
+        music = {r.provenance.seed: r
+                 for r in grouped.get(false_activation_task("music-vocals"), ())}
+        plain = {r.provenance.seed: r
+                 for r in grouped.get(false_activation_task("music-instrumental"), ())}
+
+        def word_rate(record: ResultRecord, fired: str) -> float:
+            return _fired(record, f"{label}:{fired}") / float(record.metrics["scored_seconds"])
+
+        sung = [w for w in ("yes", "right") if seed in music and seed in plain
+                and word_rate(music[seed], w) > word_rate(plain[seed], w)]
+        sung_clause = (
+            f" {' and '.join(f'`{w}`' for w in sung)} "
+            f"{'do' if len(sung) > 1 else 'does'} fire more on vocal tracks, which is "
+            f"consistent with sung words being heard, but that says nothing about `{word}`."
+            if sung else ""
+        )
+        paragraphs.append(
+            "**Correction.** An earlier version of this section read the gap between "
+            f"instrumental tracks ({f(pooled[0], 1)} per scored hour) and vocal tracks "
+            f"({f(pooled[1], 1)}) as evidence that `{word}` is a decision boundary "
+            "something in the music crosses, separate from words being sung. It also "
+            "claimed the vocals split ruled out an artifact of how the tracks were grouped. "
+            "Both readings were wrong. Within western art music the direction reverses: "
+            f"vocal tracks fire more than instrumental ones ({f(within[1], 1)} against "
+            f"{f(within[0], 1)}). The pooled gap comes from the groups' genre mix. Western "
+            f"art music is {f(_genre_hours(inst, GENRE_HIGH), 2)} of the instrumental "
+            f"group's {f(_value(inst, '#scored_hours'), 2)} scored hours, but only "
+            f"{f(_genre_hours(voc, GENRE_HIGH), 2)} of the vocal group's "
+            f"{f(_value(voc, '#scored_hours'), 2)}.{sung_clause} These records do not say "
+            f"what in western art music raises the `{word}` posterior."
+        )
+    else:
+        paragraphs.append(
+            "**Correction.** An earlier version of this section was corrected on the "
+            "strength of a reversal within western art music that these records no longer "
+            "show; the correction is withdrawn until it is re-derived."
+        )
+
+    others = sorted(r.provenance.seed for r in grouped.get(false_activation_task("music"), ())
+                    if r.provenance.seed not in seeds)
+    top = {}
+    for record in grouped.get(false_activation_task("music"), ()):
+        fired = record.metrics["labels_by_threshold"][label]
+        top[record.provenance.seed] = sorted(fired, key=lambda w: (-fired[w], w))[:2]
+    elsewhere = {tuple(top[s]) for s in others}
+    if others and len(elsewhere) == 1 and word not in top[others[0]] and word == top[seed][0]:
+        first, second = top[others[0]]
+        paragraphs.append(
+            f"**The breakdown and genre tables are seed {seed} only, and `{word}` is seed "
+            f"{seed}'s failure, not the architecture's.** {_seed_list(others).capitalize()} "
+            f"fail on `{first}` and `{second}` instead, and `{word}` is not among their two "
+            "most frequent words: see \"Fired as\" in the held-out table and the per-subset "
+            "table further down. Music fires every seed; which word it fires as changes "
+            f"with the seed. Neither table has been derived for {_seed_list(others)}."
+        )
+    else:
+        paragraphs.append(
+            f"**The breakdown and genre tables are seed {seed} only.** Neither table has "
+            f"been derived for {_seed_list(others) if others else 'any other seed'}."
+        )
+    paragraphs.append(
+        f"The breakdown below is derived from seed {seed}'s per-recording detail file by "
+        "`sentinel breakdown`, which writes a record of its own."
+    )
+    return "\n\n".join(paragraphs)
+
+
 EXPORT_PARITY_COLUMNS: tuple[Column, ...] = (
     Column(header="Checkpoint seed", key="@seed", aggregate="unique"),
     Column(header="Max abs diff", key="max_abs_diff", precision=6, aggregate="unique"),
@@ -1681,6 +1811,594 @@ def headline_outcome(records: Iterable[ResultRecord], variants: Sequence[str]) -
     return " ".join(sentences)
 
 
+# --- the pre-registered criteria ----------------------------------------------
+#
+# The bars were typed into the README before the runs they judge, and they stay
+# where they were typed: `manifests/music-criteria.json` holds them as the strings
+# that were committed, and the criteria render from it, never from records. A bar
+# recomputed from current records would move with any rerun of the baseline, which
+# is precisely what a pre-registered bar must not do.
+
+CRITERIA_NAME = "music-criteria.json"
+
+
+def criteria_path() -> Path:
+    """`manifests/music-criteria.json`, found by walking up from this file like the
+    configs are, so a render from any directory reads the committed bars."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "manifests" / CRITERIA_NAME
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"could not locate manifests/{CRITERIA_NAME}")
+
+
+def load_criteria(path: Path | str | None = None) -> dict[str, Any]:
+    return json.loads(Path(path or criteria_path()).read_text(encoding="utf-8"))
+
+
+class CriteriaDrift(ValueError):
+    """The baseline records no longer give a bar the criteria file fixed."""
+
+
+def _bar_now(grouped: Mapping[str, Sequence[ResultRecord]], bar: Mapping[str, Any],
+             threshold: str) -> str | None:
+    """A bar as the current baseline records would give it, formatted as typed."""
+    group = grouped.get(bar["task"], ())
+    if not group:
+        return None
+    precision = bar.get("precision")
+    if bar["pick"] in ("unique", "interval"):
+        return _cell(group, bar["metric"], precision, bar["pick"])
+    values = _by_seed(group, f"{bar['metric']}.{threshold}").values()
+    pick = min if bar["pick"] == "min" else max
+    return format_cell(pick(values), precision) if values else None
+
+
+def check_criteria(records: Iterable[ResultRecord], criteria: Mapping[str, Any]) -> None:
+    """Refuse to render while the baseline records disagree with a fixed bar.
+
+    The file wins. A disagreement means the records under a bar were rerun or
+    replaced since it was committed, and the verdicts above it were reached against
+    the old value. The message says so and never suggests editing the file: a bar
+    edited to match a rerun is a criterion chosen after the fact.
+    """
+    grouped = _by_task(records)
+    problems = []
+    for name, bar in criteria["bars"].items():
+        now = _bar_now(grouped, bar, criteria["threshold"])
+        # Unmeasured is not drift: a bar with no records under it has nothing to
+        # disagree with, and renders its verdicts PENDING.
+        if now not in (None, PENDING) and now != bar["value"]:
+            problems.append(
+                f"{name}: fixed at {bar['value']} before the runs it judges, but the "
+                f"current {bar['task']!r} records give {now}"
+            )
+    if problems:
+        raise CriteriaDrift(
+            f"{CRITERIA_NAME} is authoritative and the records have moved: "
+            + "; ".join(problems)
+            + ". The bars were committed before the runs they judge and are not updated "
+            "to follow a rerun. Find out why the baseline records changed."
+        )
+
+
+_COUNT_WORDS = (
+    "none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"
+)
+
+
+def _seed_list(seeds: Sequence[int]) -> str:
+    """`seed 2`, `seeds 0 and 1`, `seeds 0, 1 and 2`."""
+    names = [str(s) for s in seeds]
+    joined = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    return f"{_plural(len(names), 'seed')} {joined}"
+
+
+@dataclass(frozen=True)
+class _Judged:
+    """One criterion read against its bar."""
+
+    number: int
+    name: str
+    passed: bool | None
+    text: str
+
+    def line(self) -> str:
+        state = PENDING if self.passed is None else ("passes" if self.passed else "fails")
+        return f"- **{self.number}. {self.name}: {state}.** {self.text}"
+
+
+def _against(number: int, name: str, values: Mapping[int, float], precision: int,
+             bar: str, unit: str, ok: Callable[[float, float], bool], side: str) -> _Judged:
+    """Every seed's value against one bar; the failing seeds named, with theirs.
+
+    Compared unrounded against the bar as typed: the bar is the fixed string, and a
+    value is judged as measured, not as rounded for display."""
+    if not values:
+        return _Judged(number, name, None, f"No record yet; the bar is {bar}.")
+    shown = " / ".join(format_cell(values[s], precision) for s in sorted(values))
+    failing = sorted(s for s, v in values.items() if not ok(v, float(bar)))
+    if not failing:
+        return _Judged(number, name, True, f"{shown}{unit}, against a bar of {bar}.")
+    theirs = " and ".join(format_cell(values[s], precision) for s in failing)
+    return _Judged(
+        number, name, False,
+        f"{_seed_list(failing).capitalize()} at {theirs}{unit}, {side} the bar of {bar} "
+        f"(all seeds {shown}).",
+    )
+
+
+def _collateral(number: int, grouped: Mapping[str, Sequence[ResultRecord]],
+                criteria: Mapping[str, Any], variant: str, label: str) -> _Judged:
+    """Speech and noise against the worst baseline seed's, with what fired on a
+    failing seed and whether that seed was also the baseline's worst there."""
+    bars = criteria["bars"]
+    reference = criteria["threshold"]
+    subsets = (("speech", bars["speech_worst"]["value"]),
+               ("noise", bars["noise_worst"]["value"]))
+    hours = {s: _value(grouped[false_activation_task(s)][0], "#scored_hours")
+             for s in ("speech", "music", "noise") if grouped.get(false_activation_task(s))}
+    smallest = min(hours, key=lambda s: hours[s]) if len(hours) == 3 else None
+    passed: bool | None = True
+    parts: list[str] = []
+    for subset, bar in subsets:
+        group = grouped.get(false_activation_task(subset) + variant, ())
+        rates = _by_seed(group, f"#rate_per_scored_hour.{label}")
+        if not rates:
+            passed = None
+            parts = [f"No record yet; the bars are {subsets[0][1]} and {subsets[1][1]}."]
+            break
+        judged = _against(number, "", rates, 2, bar, " per scored hour",
+                          lambda v, b: v <= b, "above")
+        if judged.passed:
+            parts.append(f"{subset.capitalize()} passes, at {judged.text}")
+            continue
+        passed = False
+        parts.append(f"{subset.capitalize()} fails: {judged.text[0].lower()}{judged.text[1:]}")
+        baseline = _by_seed(grouped.get(false_activation_task(subset), ()),
+                            f"#rate_per_scored_hour.{reference}")
+        worst = max(baseline, key=lambda s: baseline[s]) if baseline else None
+        for record in sorted(group, key=lambda r: r.provenance.seed):
+            seed = record.provenance.seed
+            if rates[seed] <= float(bar):
+                continue
+            fired = record.metrics["labels_by_threshold"][label]
+            word = max(sorted(fired), key=lambda w: fired[w])
+            parts.append(f"`{word}` makes up {fired[word]} of seed {seed}'s "
+                         f"{_count_at(record, label)} firings.")
+            if seed == worst:
+                parts.append(f"Seed {seed} was also the worst baseline seed on {subset}.")
+        if subset == smallest:
+            parts.append(f"{subset.capitalize()} is the smallest of the three MUSAN subsets "
+                         f"({format_cell(hours[subset], 2)} scored hours).")
+    return _Judged(number, "No collateral damage", passed, " ".join(parts))
+
+
+def _verdict(judged: Sequence[_Judged], noun: str, opening: str) -> str:
+    """The heading and count, then failures first and passes after, each in
+    criterion order. The heading is rendered too: typed, it would state a verdict
+    the records beneath it might no longer reach."""
+    if any(j.passed is None for j in judged):
+        head = f"#### Verdict: {PENDING}\n\n{opening}, the verdict is {PENDING}."
+    else:
+        failed = [j for j in judged if not j.passed]
+        total = _COUNT_WORDS[len(judged)]
+        head = (
+            f"#### Verdict: the {noun} {'fails' if failed else 'passes'}\n\n"
+            + (f"{opening}, it fails {_COUNT_WORDS[len(failed)]} of the {total} criteria."
+               if failed else f"{opening}, it passes all {total} criteria.")
+        )
+    ordered = sorted(judged, key=lambda j: (j.passed is not False, j.number))
+    return head + "\n\n" + "\n".join(j.line() for j in ordered)
+
+
+def criteria_intervention(criteria: Mapping[str, Any]) -> str:
+    """The four criteria, with the bars as the file holds them and nothing else."""
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    lower = bars["accuracy_interval"].strip("[]").split(",")[0].strip()
+    return (
+        "1. **Primary.** Every intervention seed's held-out music false-activation rate "
+        f"is below the best baseline seed's, {bars['heldout_best']} per scored hour. It "
+        f"is measured on the same {bars['heldout_tracks']} held-out tracks, by "
+        "`sentinel heldout` under the same manifest hash.\n"
+        "2. **Detection.** No intervention seed's hit rate falls below the worst "
+        f"baseline seed's, {bars['hit_worst']}.\n"
+        "3. **Accuracy.** The intervention's 3-seed test-accuracy interval overlaps or "
+        f"sits above the baseline's {bars['accuracy_interval']}. It fails if its upper "
+        f"bound is below {lower}.\n"
+        "4. **No collateral damage.** Every intervention seed's speech and noise "
+        "false-activation rates are at or below the worst baseline seed's for that "
+        f"subset: {bars['speech_worst']} per scored hour on speech and "
+        f"{bars['noise_worst']} on noise."
+    )
+
+
+def criteria_follow_up(criteria: Mapping[str, Any]) -> str:
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    return (
+        "**The criteria,** applied at the variant's selected threshold. Each bar is a "
+        f"baseline figure at {criteria['threshold']}, from the tables above. The variant "
+        "passes only if all three hold:\n\n"
+        "1. Every variant seed's held-out music rate is below the best baseline seed's, "
+        f"{bars['heldout_best']} per scored hour.\n"
+        "2. Every variant seed's test hit rate is at or above the worst baseline seed's, "
+        f"{bars['hit_worst']}.\n"
+        "3. Every variant seed's speech and noise rates are at or below the worst "
+        f"baseline seed's: {bars['speech_worst']} per scored hour on speech and "
+        f"{bars['noise_worst']} on noise."
+    )
+
+
+def _variant_of(variants: Sequence[str]) -> str:
+    named = [v for v in variants if v]
+    if len(named) != 1:
+        raise ValueError(f"the criteria judge one variant, got {named}")
+    return named[0]
+
+
+def _judge_intervention(grouped: Mapping[str, Sequence[ResultRecord]],
+                        criteria: Mapping[str, Any], variant: str) -> list[_Judged]:
+    """The four criteria read off the variant's records at the configured threshold."""
+    label = criteria["threshold"]
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+
+    def rates(task: str, key: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task + variant, ()), f"{key}.{label}")
+
+    accuracy = [float(r.metrics["test_accuracy"])
+                for r in grouped.get(TASK_ACCURACY + variant, ())]
+    bounds = confidence_interval(accuracy)
+    lower, upper = (float(b) for b in bars["accuracy_interval"].strip("[]").split(","))
+    if bounds is None:
+        third = _Judged(3, "Accuracy", None,
+                        f"No interval yet; the bar is {bars['accuracy_interval']}.")
+    elif bounds[1] >= lower:
+        where = "sits above" if bounds[0] >= upper else "overlaps"
+        third = _Judged(3, "Accuracy", True, f"The interval {_format_interval(bounds, 4)} "
+                                             f"{where} the baseline's "
+                                             f"{bars['accuracy_interval']}.")
+    else:
+        third = _Judged(3, "Accuracy", False, f"The interval {_format_interval(bounds, 4)} "
+                                              f"has its upper bound below "
+                                              f"{format_cell(lower, 4)}.")
+    return [
+        _against(1, "Primary", rates(heldout_task(), "#rate_per_scored_hour"), 2,
+                 bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
+        _against(2, "Detection", rates(TASK_DETECTION, "#hit_rate"), 4, bars["hit_worst"],
+                 "", lambda v, b: v >= b, "below"),
+        third,
+        _collateral(4, grouped, criteria, variant, label),
+    ]
+
+
+def verdict_intervention(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                         variants: Sequence[str]) -> str:
+    variant = _variant_of(variants)
+    judged = _judge_intervention(_by_task(records), criteria, variant)
+    return _verdict(judged, "intervention",
+                    f"At {criteria['threshold']}, on the `[{variant[1:]}]` rows above")
+
+
+def _selected(records: Sequence[ResultRecord], variant: str) -> str | None:
+    """The variant's selected threshold; PENDING with no selection record, None when
+    the rule found none."""
+    found = [r for r in records if r.task == TASK_THRESHOLD_SELECTION + variant]
+    return found[0].metrics["selected_threshold"] if found else PENDING
+
+
+def _judge_follow_up(grouped: Mapping[str, Sequence[ResultRecord]],
+                     criteria: Mapping[str, Any], variant: str,
+                     selected: str) -> list[_Judged]:
+    """The three follow-up criteria at the threshold the selection record names."""
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+
+    def rates(task: str, key: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task + variant, ()), f"{key}.{selected}")
+
+    return [
+        _against(1, "Held-out music", rates(heldout_task(), "#rate_per_scored_hour"), 2,
+                 bars["heldout_best"], " per scored hour", lambda v, b: v < b, "not below"),
+        _against(2, "Test detection", rates(TASK_DETECTION, "#hit_rate"), 4,
+                 bars["hit_worst"], "", lambda v, b: v >= b, "below"),
+        _collateral(3, grouped, criteria, variant, selected),
+    ]
+
+
+def verdict_follow_up(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                      variants: Sequence[str]) -> str:
+    materialised = tuple(records)
+    variant = _variant_of(variants)
+    selected = _selected(materialised, variant)
+    if selected == PENDING:
+        return f"#### Verdict: {PENDING}\n\nNo committed selection record."
+    if selected is None:
+        return ("#### Verdict: the variant fails\n\nNo threshold qualifies under the rule, "
+                "so the variant fails.")
+    judged = _judge_follow_up(_by_task(materialised), criteria, variant, selected)
+    return _verdict(
+        judged, "variant",
+        f"The rule selected {selected} for the variant. At {selected}, on the "
+        f"`[{variant[1:]}]` row below",
+    )
+
+
+#: The threshold the matched-detection reading is taken at, picked by eye from the
+#: test rows. Which is exactly why the section it renders claims no operating point.
+MATCHED_READING = 0.5
+
+
+def matched_detection(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                      variants: Sequence[str]) -> str:
+    """The trade-off table read at one low threshold for the variant against the
+    baseline at its configured one, in the precision the table prints."""
+    grouped = _by_task(records)
+    variant = _variant_of(variants)
+    reading, reference = threshold_label(MATCHED_READING), criteria["threshold"]
+
+    def at(task: str, key: str, label: str, precision: int) -> str:
+        return _span(_by_seed(grouped.get(task, ()), f"{key}.{label}").values(), precision)
+
+    return (
+        f"At {reading} the intervention hits "
+        f"{at(TASK_DETECTION + variant, '#hit_rate', reading, 4)}, with held-out music at "
+        f"{at(heldout_task() + variant, '#rate_per_scored_hour', reading, 2)} per scored "
+        f"hour. The baseline, at its shipped {reference}, hits "
+        f"{at(TASK_DETECTION, '#hit_rate', reference, 4)} at "
+        f"{at(heldout_task(), '#rate_per_scored_hour', reference, 2)} per scored hour.\n\n"
+        "Training on music shifted the posteriors, so one fixed threshold puts the two "
+        f"models at different operating points. But {reading} was read off these rows: "
+        "test-split detection and held-out music. Choosing it from them would be choosing "
+        "an operating point on the evaluation set, so no operating point is claimed here, "
+        "and the verdict above stands."
+    )
+
+
+def outcome(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+            variants: Sequence[str]) -> str:
+    """The Outcome heading and paragraph, from the follow-up's judgements.
+
+    The heading is rendered with the paragraph: it states the decision, and a typed
+    decision would outlast the records that reached it.
+    """
+    materialised = tuple(records)
+    grouped = _by_task(materialised)
+    variant = _variant_of(variants)
+    selected = _selected(materialised, variant)
+    title = "### Outcome: music as `_unknown_`"
+    if selected == PENDING:
+        return f"{title} is {PENDING}\n\nNo committed selection record."
+    if selected is None:
+        return (f"{title} is not adopted\n\nNo threshold detects at least as well as the "
+                "baseline on validation, so it is not adopted.")
+    judged = _judge_follow_up(grouped, criteria, variant, selected)
+    if any(j.passed is None for j in judged):
+        return f"{title} is {PENDING}\n\nThe follow-up verdict is {PENDING}."
+    if all(j.passed for j in judged):
+        return (f"{title} is adopted\n\nAt {selected}, a threshold chosen on validation, "
+                "it passes every pre-registered criterion of the follow-up.")
+    music, detection, collateral = judged
+    accuracy = _judge_intervention(grouped, criteria, variant)[2]
+    reference = criteria["threshold"]
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+
+    def rates(task: str, label: str) -> dict[int, float]:
+        return _by_seed(grouped.get(task, ()), f"#rate_per_scored_hour.{label}")
+
+    before = rates(heldout_task(), reference)
+    after = rates(heldout_task() + variant, selected)
+    cuts = bool(after and before) and max(after.values()) < min(before.values())
+    held = [name for name, j in (("accuracy", accuracy), ("test detection", detection))
+            if j.passed]
+    holds = f", and holds {' and '.join(held)}" if held else ""
+    above = []
+    for subset, bar in (("speech", bars["speech_worst"]), ("noise", bars["noise_worst"])):
+        mine = rates(false_activation_task(subset) + variant, selected)
+        above.append((subset, sum(v > float(bar) for v in mine.values()), len(mine)))
+    pushed = [(subset, n, total) for subset, n, total in above if n]
+    but = ""
+    if pushed:
+        (first, n, total), *rest = pushed
+        but = (f" But it pushes {first} false activations above the worst baseline seed's "
+               f"on {_COUNT_WORDS[n]} of {_COUNT_WORDS[total]} seeds"
+               + "".join(f", and {s} on {_COUNT_WORDS[k]}" for s, k, _ in rest) + ".")
+    trade = (" It trades music errors for speech errors, and is not adopted."
+             if music.passed and above[0][1] else " It is not adopted.")
+    return (
+        f"{title} is not adopted\n\n"
+        "At a threshold chosen on validation to detect at least as well as the baseline, "
+        f"music training {'cuts' if cuts else 'moves'} held-out music false activations "
+        f"from {_span(before.values(), 2)} to {_span(after.values(), 2)} per scored "
+        f"hour{holds}.{but}{trade}"
+    )
+
+
+# --- prose that states a setting or a count -----------------------------------
+#
+# Sentences in the Results section that carry a number read from a record: the
+# stream settings a run was configured with, a file count, a tolerance. Rendered
+# for the reason the tables are. A setting typed into prose describes the config
+# on the day it was typed, and the records may since have run under another.
+# These numbers are settings and counts rather than results, so no table need
+# repeat them, and the prose-numbers test does not ask it to.
+
+
+def _setting(group: Sequence[ResultRecord], section: str, key: str) -> Any:
+    """One config value every record in `group` ran with, or None for no records."""
+    values = {json.dumps(r.provenance.config[section][key]) for r in group}
+    if len(values) > 1:
+        raise ValueError(f"records disagree on {section}.{key}: {sorted(values)}")
+    return json.loads(next(iter(values))) if values else None
+
+
+def _seconds(value: float) -> str:
+    """A length in seconds as a setting is written: `1.4`, not `1.4000000000000001`."""
+    return f"{round(float(value), 6):g}"
+
+
+def latency_budget(records: Iterable[ResultRecord]) -> str:
+    grouped = _by_task(records)
+    group = (*grouped.get(TASK_LATENCY_ONNX, ()), *grouped.get(TASK_LATENCY_PYTORCH, ()))
+    hop = _setting(group, "stream", "hop_seconds")
+    if hop is None:
+        return f"The per-window budget is {PENDING}: no committed latency record."
+    return (
+        f"The hop is {_seconds(hop)} s — a {_seconds(hop * 1000)} ms budget per window — "
+        "so divide a runtime's p99 above by it to read the real-time margin; a "
+        "millisecond figure alone does not say whether the system keeps up."
+    )
+
+
+def _musan(grouped: Mapping[str, Sequence[ResultRecord]]) -> tuple[ResultRecord, ...]:
+    return tuple(r for s in MUSAN_SUBSETS for r in grouped.get(false_activation_task(s), ()))
+
+
+def scored_note(records: Iterable[ResultRecord]) -> str:
+    """The warm-up the scored duration leaves out, from the stream the runs used:
+    the trigger's first decision waits for a full smoothing buffer."""
+    group = _musan(_by_task(records))
+    window = _setting(group, "stream", "window_seconds")
+    if window is None:
+        warm = PENDING
+    else:
+        warm = _seconds(
+            window + (_setting(group, "stream", "smoothing_windows") - 1)
+            * _setting(group, "stream", "hop_seconds")
+        )
+    return (
+        "**Rates are per hour of scored audio, not per hour of recording.** The trigger "
+        f"cannot fire until its smoothing buffer is full, which is the first {warm} s of "
+        "every file, so that time is left out of the denominator "
+        "(`streaming.scored_seconds`). Dividing by total recording time would give a "
+        "lower rate than the trigger has. Both durations are in the source table below. "
+        "A count of zero is reported as an upper bound, never as a rate of zero."
+    )
+
+
+def vocals_note(records: Iterable[ResultRecord]) -> str:
+    grouped = _by_task(records)
+    music = _cell(grouped.get(false_activation_task("music"), ()), "audio_files",
+                  aggregate="unique")
+    bare = _cell(grouped.get(false_activation_task("music-unannotated"), ()), "audio_files",
+                 aggregate="unique")
+    return (
+        "**Music is also split by whether a track has vocals.** MUSAN annotates each "
+        f"music track `Y` or `N` for vocals; {bare} of its {music} tracks carry no "
+        "annotation and form a third group, so `music-vocals`, `music-instrumental` and "
+        "`music-unannotated` add up to `music`, word by word. Compare per-word counts "
+        "across groups as rates, against each row's own scored hours: the groups are not "
+        "the same size. The groups also differ in genre mix, which the split does not "
+        "control for; see the correction below."
+    )
+
+
+def _music_split() -> Mapping[str, Any]:
+    """The committed artist split, found like the criteria are."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "manifests" / "musan-music-split.json"
+        if candidate.is_file():
+            return json.loads(candidate.read_text(encoding="utf-8"))
+    raise FileNotFoundError("could not locate manifests/musan-music-split.json")
+
+
+def heldout_note() -> str:
+    """The split's own count of tracks it keeps off both sides, read from the
+    manifest that defines it rather than restated."""
+    excluded = sum(t["split"] == "excluded" for t in _music_split()["tracks"])
+    return (
+        "**Held-out music.** Training on MUSAN music as `_unknown_` would turn the music "
+        "rate into a rate on audio the model has heard. So the music is split by artist "
+        "before any training uses it. The split is in `manifests/musan-music-split.json`, "
+        "written by `sentinel data musan-split` under a hash rule in "
+        "`src/sentinel_kws/data/music_split.py`. It is stratified on western art music "
+        "and never reads a firing rate. Its own rows are re-checked in CI. No artist is "
+        "on both sides, two spellings of one artist are merged, and the "
+        f"{excluded} tracks without an artist are on neither side. The rows below are "
+        "summed by `sentinel heldout` from a music run's detail file, over the held-out "
+        "tracks alone. A model trained on the other side is judged on these rows only, "
+        "against the same tracks under the baseline."
+    )
+
+
+def detection_lengths(records: Iterable[ResultRecord]) -> str:
+    """The two lengths a detection run derives from its stream, as it recorded them."""
+    group = _by_task(records).get(TASK_DETECTION, ())
+    tolerance = _cell(group, "tolerance_seconds", aggregate="unique")
+    gap = _cell(group, "gap_seconds", aggregate="unique")
+    return (
+        "Two lengths come from the stream settings, not from a typed constant. A "
+        "detection belongs to a clip if it falls within "
+        "`clip + window + (smoothing − 1) × hop` of the clip's start, "
+        f"{tolerance} s at the shipped settings: past that point the clip can no longer "
+        "reach the trigger. Each gap is that influence plus the cooldown, "
+        f"{'also ' if gap == tolerance else ''}{gap} s, so one clip's cooldown ends "
+        "exactly when the next clip starts and cannot mask it."
+    )
+
+
+def accuracy_dirty_note(records: Iterable[ResultRecord]) -> str:
+    """Which baseline accuracy records carry `git_dirty`, and what they share.
+
+    The explanation of the cause is the investigation's, typed here once; the seeds,
+    the commit and the config hash are the records'. Empty when no record is dirty.
+    """
+    group = sorted(_by_task(records).get(TASK_ACCURACY, ()), key=lambda r: r.provenance.seed)
+    if not group:
+        return f"Dirty-tree flags on the accuracy records are {PENDING}: no record."
+    dirty = [r.provenance.seed for r in group if r.provenance.git_dirty]
+    if not dirty:
+        return ""
+    commits = {r.provenance.git_commit[:7] for r in group}
+    hashes = {r.provenance.config_hash[:12] for r in group}
+    shared = (
+        f" All {_COUNT_WORDS[len(group)]} ran from commit {next(iter(commits))} with config "
+        f"hash {next(iter(hashes))}; no source changed between them."
+        if len(commits) == len(hashes) == 1 else ""
+    )
+    return (
+        f"{_seed_list(dirty).capitalize()} {'was' if len(dirty) == 1 else 'were'} flagged "
+        "git_dirty by a since-fixed bug: the dirtiness check counted the previous seed's "
+        f"own results file as an untracked modification.{shared}"
+    )
+
+
+def intervention_intro(records: Iterable[ResultRecord], criteria: Mapping[str, Any],
+                       variants: Sequence[str]) -> str:
+    """The intervention's share and seeds, from the config its runs recorded."""
+    group = _by_task(records).get(TASK_ACCURACY + _variant_of(variants), ())
+    share = _setting(group, "augment", "music_unknown_share")
+    seeds = sorted(r.provenance.seed for r in group)
+    return (
+        "The intervention adds the training side of `manifests/musan-music-split.json` to "
+        f"`_unknown_`, at a fixed {PENDING if share is None else f'{share:g}'} of that "
+        f"class, and retrains {_seed_list(seeds) if seeds else PENDING}. These criteria "
+        "were committed before any training code for it existed. Each baseline figure is "
+        "quoted from a table above. Unless stated otherwise, everything is at the "
+        f"configured threshold of {criteria['threshold']}."
+    )
+
+
+def selection_rule(records: Iterable[ResultRecord], variants: Sequence[str]) -> str:
+    """The rule as committed, its seed count and reference threshold read from the
+    selection record that applied it."""
+    found = [r for r in records if r.task == TASK_THRESHOLD_SELECTION + _variant_of(variants)]
+    if found:
+        seeds = f"{len(found[0].metrics['seeds'])}-seed"
+        reference = found[0].metrics["reference_threshold"]
+        grid = _COUNT_WORDS[len(found[0].metrics["baseline_hits_by_threshold"])]
+    else:
+        seeds = reference = grid = PENDING
+    return (
+        f"- For each model, take the {seeds} mean validation hit rate at each of the {grid} "
+        "thresholds in `eval.threshold_sweep`, from `sentinel detection --split val`. The "
+        f"grid is those {grid} and no others.\n"
+        f"- The baseline's operating point stays {reference}.\n"
+        f"- The variant's is the highest threshold whose {seeds} mean validation hit rate "
+        f"is at least the baseline's {seeds} mean validation hit rate at {reference}.\n"
+        "- One threshold per model, not per seed: a deployed model gets one threshold.\n"
+        "- If no threshold qualifies, the rule says so and the variant fails."
+    )
+
+
 # --- the trade-off figure -----------------------------------------------------
 #
 # The tradeoff table as a picture, written by `sentinel report` beside the README
@@ -1860,6 +2578,7 @@ def readme_tables(
     snr_sweep: Sequence[float | None],
     threshold_sweep: Sequence[float],
     variants: Sequence[str] | None = None,
+    criteria: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
     """Every README results section, rendered from the records that exist.
 
@@ -1873,9 +2592,16 @@ def readme_tables(
     own, beside the baseline's, in the tables the intervention's criteria read. By
     default the baseline and `configs/music-unknown.yaml`'s, read from the file
     rather than typed, so the README's rows follow the config that names them.
+
+    `criteria` are the pre-registered bars, by default `manifests/music-criteria.json`.
+    Whether the records still give them is :func:`check_criteria`'s question, asked
+    by `sentinel report` of the committed records rather than here, where a test's
+    invented baseline would disagree with real bars by design.
     """
     if variants is None:
         variants = _default_variants()
+    if criteria is None:
+        criteria = load_criteria()
     materialised = tuple(records)
     check_variants(materialised)
     check_confusion(materialised)
@@ -1934,12 +2660,27 @@ def readme_tables(
             label_header="Split @ threshold",
         ),
         "threshold_selection": threshold_selection(materialised, variants),
+        "criteria_intervention": criteria_intervention(criteria),
+        "verdict_intervention": verdict_intervention(materialised, criteria, variants),
+        "criteria_follow_up": criteria_follow_up(criteria),
+        "verdict_follow_up": verdict_follow_up(materialised, criteria, variants),
         "false_activation_heldout": markdown_table(
             HELDOUT_COLUMNS,
             each(heldout_rows(threshold_sweep)),
             materialised,
             label_header="Subset @ threshold",
         ),
+        "breakdown_note": breakdown_note(materialised),
+        "latency_budget": latency_budget(materialised),
+        "scored_note": scored_note(materialised),
+        "vocals_note": vocals_note(materialised),
+        "heldout_note": heldout_note(),
+        "detection_lengths": detection_lengths(materialised),
+        "accuracy_dirty_note": accuracy_dirty_note(materialised),
+        "intervention_intro": intervention_intro(materialised, criteria, variants),
+        "selection_rule": selection_rule(materialised, variants),
+        "matched_detection": matched_detection(materialised, criteria, variants),
+        "outcome": outcome(materialised, criteria, variants),
         "false_activation_breakdown": markdown_table(
             BREAKDOWN_COLUMNS, BREAKDOWN_ROWS, materialised, label_header="Subset / word"
         ),
