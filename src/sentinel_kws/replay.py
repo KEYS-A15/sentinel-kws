@@ -25,6 +25,7 @@ from typing import Protocol
 
 import numpy as np
 
+from sentinel_kws import policy as policies
 from sentinel_kws import streaming
 from sentinel_kws.config import Config, FeatureConfig
 from sentinel_kws.features import mel_numpy
@@ -225,6 +226,33 @@ def activations_by_threshold(
         )
         detections[float(threshold)] = tuple(d for d in fired if d is not None)
     return detections
+
+
+def activations_by_policy(
+    times: np.ndarray,
+    posteriors: np.ndarray,
+    stream: streaming.StreamConfig,
+    grid: Sequence[policies.Policy],
+    thresholds: Sequence[float],
+) -> dict[str, dict[float, tuple[streaming.Detection, ...]]]:
+    """Every detection one recording's posteriors produce, per policy and threshold.
+
+    Each policy goes through :func:`activations_by_threshold`, so every point is the
+    identical `streaming.TriggerPolicy` the daemon runs and `mean5` is not a second
+    implementation of the shipped trigger. `stream` is the instrument: its window,
+    hop and cooldown are every policy's, and no policy may smooth over more windows
+    than it (`policy.within`).
+    """
+    labels = [p.label for p in grid]
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"duplicate policies in the grid: {labels}")
+    out: dict[str, dict[float, tuple[streaming.Detection, ...]]] = {}
+    for policy in grid:
+        policies.within(policy, stream)
+        out[policy.label] = activations_by_threshold(
+            times, posteriors, policy.apply(stream), thresholds
+        )
+    return out
 
 
 def percentile_ms(seconds: Sequence[float], percentile: float) -> float:

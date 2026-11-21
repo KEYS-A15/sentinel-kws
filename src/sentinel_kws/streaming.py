@@ -38,6 +38,11 @@ _SECONDS_PER_HOUR = 3600.0
 #: consecutive buffers.
 _MAX_TIMESTAMP_GAP_HOPS = 8.0
 
+#: How the last `smoothing_windows` posterior vectors become one decision.
+#: `mean` is the shipped policy; the others exist to test whether a different
+#: aggregator beats its trade-off frontier (see `policy.py`).
+AGGREGATORS = ("mean", "max", "vote")
+
 
 @dataclass(frozen=True)
 class StreamConfig:
@@ -57,6 +62,12 @@ class StreamConfig:
     #: Classes that can never fire. _unknown_ and _silence_ describe the absence
     #: of a command; a confident _unknown_ is a rejection, not an activation.
     muted_indices: frozenset[int] = field(default=NON_COMMAND_INDICES)
+    #: `mean`: average the buffer. `max`: each class's peak over the buffer.
+    #: `vote`: fire when `votes` of the buffered windows each put a threshold-clearing
+    #: posterior on the same class. The default is the policy every published record
+    #: was measured under, so a config that names neither field is that policy.
+    aggregator: str = "mean"
+    votes: int = 0
 
     def __post_init__(self) -> None:
         if self.sample_rate <= 0:
@@ -81,6 +92,24 @@ class StreamConfig:
         if self.cooldown_seconds < 0:
             raise ValueError(
                 f"cooldown_seconds must be non-negative, got {self.cooldown_seconds}"
+            )
+        if self.aggregator not in AGGREGATORS:
+            raise ValueError(
+                f"aggregator must be one of {AGGREGATORS}, got {self.aggregator!r}"
+            )
+        if self.aggregator == "vote":
+            if not 1 <= self.votes <= self.smoothing_windows:
+                raise ValueError(
+                    f"votes must be in [1, smoothing_windows={self.smoothing_windows}] "
+                    f"for the vote aggregator, got {self.votes}"
+                )
+        elif self.votes != 0:
+            # A vote count on an aggregator that ignores it would make two configs
+            # that behave identically compare unequal, and put a number in a record
+            # that nothing read.
+            raise ValueError(
+                f"votes applies to the vote aggregator only, got {self.votes} with "
+                f"{self.aggregator!r}"
             )
         object.__setattr__(self, "muted_indices", frozenset(self.muted_indices))
         for index in self.muted_indices:
@@ -165,7 +194,7 @@ class TriggerPolicy:
         if not self.is_warm:
             return None
 
-        averaged = np.mean(np.stack(self._history), axis=0)
+        stacked = np.stack(self._history)
         candidates = [
             index for index in range(NUM_CLASSES) if index not in self._config.muted_indices
         ]
@@ -177,10 +206,23 @@ class TriggerPolicy:
             # detection on a muted class carrying that class's own score.
             return None
 
-        best = max(candidates, key=lambda index: averaged[index])
-        score = float(averaged[best])
-        if score < self._config.threshold:
-            return None
+        if self._config.aggregator == "vote":
+            decision = self._vote(stacked, candidates)
+            if decision is None:
+                return None
+            best, score = decision
+        else:
+            # `mean` is the expression every record was measured with; it is left
+            # as it was so the shipped policy stays bit-for-bit reproducible.
+            pooled = (
+                np.mean(stacked, axis=0)
+                if self._config.aggregator == "mean"
+                else np.max(stacked, axis=0)
+            )
+            best = max(candidates, key=lambda index: pooled[index])
+            score = float(pooled[best])
+            if score < self._config.threshold:
+                return None
 
         # The refractory period is not cosmetic. At a 1.0 s window and 0.1 s hop
         # a single spoken word sits inside roughly nine consecutive windows and
@@ -194,6 +236,34 @@ class TriggerPolicy:
         return Detection(
             index=best, label=LABELS[best], score=score, timestamp=float(timestamp)
         )
+
+    def _vote(
+        self, stacked: np.ndarray, candidates: list[int]
+    ) -> tuple[int, float] | None:
+        """The class with enough threshold-clearing windows, and its score.
+
+        A window votes for its best non-muted class, as the mean path picks its
+        class, and only if that posterior clears the threshold. Counting windows
+        rather than averaging them is the point: one confident window among
+        several quiet ones still counts, which a mean dilutes.
+
+        The score is the mean posterior of the voting windows, so it is at least the
+        threshold by construction. Ties on vote count go to the higher score, then
+        the lower class index, so the choice is deterministic.
+        """
+        threshold = self._config.threshold
+        voters: dict[int, list[float]] = {}
+        for vector in stacked:
+            top = max(candidates, key=lambda index: vector[index])
+            if vector[top] >= threshold:
+                voters.setdefault(top, []).append(float(vector[top]))
+        eligible = [(c, v) for c, v in voters.items() if len(v) >= self._config.votes]
+        if not eligible:
+            return None
+        best, values = max(
+            eligible, key=lambda item: (len(item[1]), sum(item[1]) / len(item[1]), -item[0])
+        )
+        return best, sum(values) / len(values)
 
     def _validated(self, posteriors: np.ndarray) -> np.ndarray:
         array = np.asarray(posteriors, dtype=np.float64)

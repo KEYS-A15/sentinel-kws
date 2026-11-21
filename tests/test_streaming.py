@@ -398,3 +398,118 @@ def test_scored_seconds_counts_exactly_the_decisions_the_policy_makes():
 def test_a_recording_too_short_to_warm_the_policy_scores_nothing(seconds):
     config = StreamConfig()
     assert scored_seconds(int(seconds * config.sample_rate), config) == 0.0
+
+
+# --- aggregators: mean (shipped), max, vote -------------------------------------
+
+NO = 1
+
+
+def _naive_mean_trigger(vectors, config: StreamConfig, hop: float = 0.1):
+    """The shipped trigger, re-derived with no shared code: the bit-for-bit anchor."""
+    fired, last = [], None
+    for i, _ in enumerate(vectors):
+        if i + 1 < config.smoothing_windows:
+            continue
+        mean = np.mean(np.stack(vectors[i + 1 - config.smoothing_windows : i + 1]), axis=0)
+        candidates = [c for c in range(NUM_CLASSES) if c not in config.muted_indices]
+        best = max(candidates, key=lambda c: mean[c])
+        t = i * hop
+        if mean[best] < config.threshold:
+            continue
+        if last is not None and t - last < config.cooldown_seconds:
+            continue
+        last = t
+        fired.append((best, float(mean[best]), t))
+    return fired
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_the_default_policy_is_the_shipped_mean_trigger_bit_for_bit(seed):
+    rng = np.random.default_rng(seed)
+    logits = rng.normal(0.0, 4.0, size=(300, NUM_CLASSES))
+    vectors = list(np.exp(logits) / np.exp(logits).sum(axis=1, keepdims=True))
+    config = StreamConfig(threshold=0.6)
+    got = [(d.index, d.score, d.timestamp) for d in feed(TriggerPolicy(config), vectors)]
+    assert got == _naive_mean_trigger(vectors, config)
+    assert config.aggregator == "mean" and config.votes == 0
+
+
+def test_a_config_rejects_an_unknown_aggregator():
+    with pytest.raises(ValueError, match="aggregator"):
+        StreamConfig(aggregator="median")
+
+
+@pytest.mark.parametrize("votes", [0, 4])
+def test_the_vote_aggregator_needs_votes_within_the_buffer(votes):
+    with pytest.raises(ValueError, match="votes"):
+        StreamConfig(aggregator="vote", smoothing_windows=3, votes=votes)
+
+
+@pytest.mark.parametrize("aggregator", ["mean", "max"])
+def test_votes_on_an_aggregator_that_ignores_them_is_rejected(aggregator):
+    with pytest.raises(ValueError, match="votes"):
+        StreamConfig(aggregator=aggregator, votes=2)
+
+
+def test_max_fires_on_one_peak_that_the_mean_dilutes():
+    quiet, peak = posterior(YES, 0.2), posterior(YES, 0.97)
+    window = [quiet, quiet, peak, quiet, quiet]
+    mean = StreamConfig(smoothing_windows=5, threshold=0.85)
+    peaked = StreamConfig(smoothing_windows=5, threshold=0.85, aggregator="max")
+    assert feed(TriggerPolicy(mean), window) == []
+    fired = feed(TriggerPolicy(peaked), window)
+    assert [(d.index, round(d.score, 2)) for d in fired] == [(YES, 0.97)]
+
+
+def test_max_still_waits_for_a_full_buffer():
+    config = StreamConfig(smoothing_windows=3, threshold=0.85, aggregator="max")
+    assert feed(TriggerPolicy(config), [posterior(YES)] * 2) == []
+
+
+def test_max_never_fires_a_muted_class():
+    config = StreamConfig(smoothing_windows=2, threshold=0.5, aggregator="max")
+    assert feed(TriggerPolicy(config), [posterior(UNKNOWN_INDEX)] * 4) == []
+
+
+def _vote(n, k, threshold=0.85):
+    return StreamConfig(smoothing_windows=n, threshold=threshold, aggregator="vote", votes=k)
+
+
+def test_a_vote_needs_k_windows_clearing_the_threshold_on_one_class():
+    loud, quiet = posterior(YES, 0.95), posterior(YES, 0.3)
+    assert feed(TriggerPolicy(_vote(3, 2)), [loud, quiet, quiet]) == []
+    fired = feed(TriggerPolicy(_vote(3, 2)), [loud, quiet, loud])
+    assert len(fired) == 1 and fired[0].index == YES
+    assert fired[0].score == pytest.approx(0.95)
+
+
+def test_votes_for_different_classes_do_not_add_up():
+    config = _vote(3, 2)
+    assert feed(TriggerPolicy(config), [posterior(YES), posterior(NO), posterior(2)]) == []
+
+
+def test_a_tie_on_votes_goes_to_the_higher_mean_score():
+    fired = feed(
+        TriggerPolicy(_vote(4, 2)),
+        [posterior(YES, 0.9), posterior(NO, 0.99), posterior(YES, 0.9), posterior(NO, 0.99)],
+    )
+    assert [d.index for d in fired] == [NO]
+
+
+def test_a_vote_score_is_at_least_the_threshold():
+    rng = np.random.default_rng(3)
+    logits = rng.normal(0.0, 4.0, size=(400, NUM_CLASSES))
+    vectors = list(np.exp(logits) / np.exp(logits).sum(axis=1, keepdims=True))
+    fired = feed(TriggerPolicy(_vote(5, 3, threshold=0.6)), vectors)
+    assert fired and all(d.score >= 0.6 for d in fired)
+
+
+@pytest.mark.parametrize("aggregator,votes", [("mean", 0), ("max", 0), ("vote", 2)])
+def test_every_aggregator_honours_the_cooldown(aggregator, votes):
+    config = StreamConfig(
+        smoothing_windows=3, threshold=0.85, aggregator=aggregator, votes=votes
+    )
+    fired = feed(TriggerPolicy(config), [posterior(YES)] * 30)
+    assert len(fired) >= 2
+    assert all(b.timestamp - a.timestamp >= 1.0 for a, b in pairwise(fired))
