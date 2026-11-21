@@ -1047,3 +1047,72 @@ def test_detection_writes_one_record_that_partitions_the_test_clips(
     assert "PENDING" not in reporting.readme_tables(
         [record], [None], smoke_config.eval.threshold_sweep
     )["detection"].splitlines()[2]
+
+
+# --- sentinel half ----------------------------------------------------------------
+
+
+def _half_records(results_dir, label):
+    task = f"false-activation-musan-{label}"
+    return [r for r in results.load_records(results_dir) if r.task == task]
+
+
+def test_half_sums_music_dev_and_eval_so_that_they_partition_the_run(split_run):
+    from sentinel_kws.data import music_split
+
+    music, manifest_path, results_dir = split_run
+    manifest = music_split.load(manifest_path)
+    for half, side in (("dev", music_split.TRAIN), ("eval", music_split.HELDOUT)):
+        assert cli.main(
+            ["half", "--record", str(music), "--half", half, "--music-split",
+             str(manifest_path), "--results-dir", str(results_dir)]
+        ) == 0
+        (record,) = _half_records(results_dir, f"music-{half}")
+        assert record.kind == results.KIND_FALSE_ACTIVATION_DERIVED.name
+        assert record.metrics["audio_tracks"] == sorted(music_split.members(manifest, side))
+
+    (dev,) = _half_records(results_dir, "music-dev")
+    (held,) = _half_records(results_dir, "music-eval")
+    source = results.load_record(music)
+    for threshold, count in source.metrics["count_by_threshold"].items():
+        halves = dev.metrics["count_by_threshold"][threshold] + (
+            held.metrics["count_by_threshold"][threshold]
+        )
+        # The unannotated track is on neither side, so the halves never exceed the run.
+        assert halves <= count
+    assert detail.problems(results_dir) == ()
+
+
+def test_music_eval_is_the_held_out_record_by_another_name(split_run):
+    music, manifest_path, results_dir = split_run
+    for command in (["heldout", "--split"], ["half", "--half", "eval", "--music-split"]):
+        assert cli.main(
+            [command[0], "--record", str(music), *command[1:], str(manifest_path),
+             "--results-dir", str(results_dir)]
+        ) == 0
+    (held,) = _heldout_records(results_dir)
+    (eval_half,) = _half_records(results_dir, "music-eval")
+    for key in ("audio_files", "audio_seconds", "scored_seconds", "count_by_threshold",
+                "labels_by_threshold", "audio_tracks", "split_sha256"):
+        assert eval_half.metrics[key] == held.metrics[key], key
+
+
+def test_half_refuses_a_subset_with_no_halves_manifest(split_run, capsys, tmp_path):
+    music, _, results_dir = split_run
+    speech = next(results_dir.glob("false-activation-musan-speech_*.json"))
+    code = cli.main(
+        ["half", "--record", str(speech), "--half", "dev",
+         "--halves", str(tmp_path / "absent.json"), "--results-dir", str(results_dir)]
+    )
+    assert code == 2
+    assert "no split manifest" in capsys.readouterr().err
+    assert not _half_records(results_dir, "speech-dev")
+
+
+def test_half_refuses_a_subgroup_record(split_run, capsys):
+    _, _, results_dir = split_run
+    vocals = next(results_dir.glob("false-activation-musan-music-vocals_*.json"))
+    assert cli.main(
+        ["half", "--record", str(vocals), "--half", "dev", "--results-dir", str(results_dir)]
+    ) == 2
+    assert "halves are summed from" in capsys.readouterr().err

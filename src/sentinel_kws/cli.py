@@ -30,6 +30,7 @@ from sentinel_kws.config import (
     to_mapping,
     variant_suffix,
 )
+from sentinel_kws.data.half_split import DEFAULT_MANIFEST as DEFAULT_HALVES_SPLIT
 from sentinel_kws.data.music_split import DEFAULT_MANIFEST as DEFAULT_MUSIC_SPLIT
 from sentinel_kws.labels import LABELS
 from sentinel_kws.splits import DatasetSplits, build_splits, manifest_hash, summarize
@@ -255,6 +256,60 @@ def _cmd_data_musan_split(args: argparse.Namespace) -> int:
         hours = sum(r["samples"] for r in rows) / config.data.sample_rate / 3600
         artists = len({r["canonical_artist"] for r in rows if r["canonical_artist"]})
         print(f"{side:>8}: {len(rows):>4} tracks  {artists:>3} artists  {hours:6.2f} h")
+    print(f"wrote {output}")
+    return 0
+
+
+def _cmd_data_musan_halves(args: argparse.Namespace) -> int:
+    """Write the MUSAN speech and noise dev/eval split manifest from the archive.
+
+    One MD5-checked pass over the archive, running no model: the rule reads each
+    recording's source, its LibriVox language or Sound Bible recorder, and its length
+    (`data.half_split`). Never replaces a manifest that differs without --replace,
+    for the reason `musan-split` does not: records name it by digest.
+    """
+    from sentinel_kws.data import half_split, musan
+
+    config = load_config(args.config)
+    archive = musan.MusanArchive(args.archive)
+    lengths = {
+        r.name: r.samples.size
+        for r in archive.recordings(config.data.sample_rate)
+        if r.subset in half_split.SUBSETS
+    }
+    assert archive.sidecars is not None and archive.sha256 is not None
+    items = half_split.items_of(
+        lengths,
+        archive.sidecars[half_split.LIBRIVOX_ANNOTATIONS],
+        archive.sidecars[half_split.SOUND_BIBLE_LICENSE],
+    )
+    manifest = half_split.build(items, archive.sha256)
+    if found := half_split.problems(manifest):
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+    payload = half_split.encode(manifest)
+    output = Path(args.output)
+    if output.exists() and output.read_bytes().replace(b"\r\n", b"\n") != payload:
+        if not args.replace:
+            print(
+                f"error: {output} exists and is not the split this archive gives; pass "
+                "--replace to replace it. Records name it by digest.",
+                file=sys.stderr,
+            )
+            return 1
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(payload)
+    for subset in half_split.SUBSETS:
+        for half in half_split.HALVES:
+            rows = [
+                r
+                for r in manifest["recordings"]
+                if r["subset"] == subset and r["split"] == half
+            ]
+            hours = sum(r["samples"] for r in rows) / config.data.sample_rate / 3600
+            units = len({r["unit"] for r in rows if r["unit"]})
+            print(f"{subset:>6} {half:>8}: {len(rows):>4} files {units:>3} units {hours:.1f}h")
     print(f"wrote {output}")
     return 0
 
@@ -1455,6 +1510,137 @@ def _cmd_heldout(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_half(args: argparse.Namespace) -> int:
+    """Derive one subset's false activations over its dev or eval half, and record them.
+
+    Arithmetic on committed bytes, like `heldout`, which it generalises to the three
+    subsets and both halves. Before anything is summed: the detail file is checked
+    against its digest, the manifests against their own rules, and the manifests'
+    archive and recording lengths against the run's. Music's dev half is the train side
+    of the artist split and its eval half is the held-out side, so `music` eval sums
+    the same tracks `heldout` does.
+    """
+    import math
+    from collections import Counter
+
+    from sentinel_kws import detail
+    from sentinel_kws.data import half_split, music_split
+    from sentinel_kws.labels import TARGET_WORDS
+
+    source = results.load_record(args.record)
+    payload = _detail_of(source, args.record)
+    if isinstance(payload, int):
+        return payload
+    subset = source.metrics["audio_subset"]
+    if subset not in ("speech", "music", "noise"):
+        print(
+            f"error: {source.filename} is the {subset!r} record; halves are summed from "
+            "the speech, music or noise record",
+            file=sys.stderr,
+        )
+        return 2
+    if Path(args.results_dir).resolve() != args.record.parent.resolve():
+        print(
+            "error: --results-dir must be the source record's directory: the derived "
+            "record names the same detail file, by a path relative to itself",
+            file=sys.stderr,
+        )
+        return 2
+
+    wanted = args.music_split if subset == "music" else args.halves
+    if not Path(wanted).is_file():
+        print(f"error: no split manifest at {wanted}", file=sys.stderr)
+        return 2
+
+    clock = time.perf_counter()
+    found: list[str] = []
+    if subset == "music":
+        manifest = music_split.load(args.music_split)
+        found += music_split.problems(manifest)
+        chosen_members = half_split.music_members(manifest, args.half)
+        split_path = args.music_split
+        lengths = {r["member"]: r["samples"] for r in manifest["tracks"]}
+    else:
+        manifest = half_split.load(args.halves)
+        found += half_split.problems(manifest)
+        chosen_members = half_split.members(manifest, subset, args.half)
+        split_path = args.halves
+        lengths = {r["member"]: r["samples"] for r in manifest["recordings"]}
+    archive_sha = manifest["archive_sha256"]
+    if archive_sha != source.metrics["audio_archive_sha256"]:
+        found.append(
+            f"{split_path} was built from archive {archive_sha[:12]}; "
+            f"{source.filename} measured {source.metrics['audio_archive_sha256'][:12]}"
+        )
+    head, rows = detail.decode(payload)
+    by_name = {r["name"]: r for r in detail.subset_rows(rows, subset)}
+    if not chosen_members:
+        found.append(f"the {args.half} half of {subset} is empty")
+    if missing := sorted(chosen_members - set(by_name)):
+        found.append(f"{args.half} recordings absent from the detail file: {missing[:5]}")
+    if wrong := sorted(
+        n for n in chosen_members & set(by_name) if by_name[n]["samples"] != lengths[n]
+    ):
+        found.append(f"{args.half} recordings whose length differs from the run: {wrong[:5]}")
+    if found:
+        for problem in found:
+            print(f"error: {problem}", file=sys.stderr)
+        return 1
+
+    chosen = [by_name[name] for name in sorted(chosen_members)]
+    labels = head["thresholds"]
+    fired = {
+        t: Counter(d[0] for r in chosen for d in r["detections"].get(t, ())) for t in labels
+    }
+    split_sha256 = results.normalised_digest(split_path)
+    sample_rate = int(source.provenance.config["data"]["sample_rate"])
+    label = f"{subset}-{args.half}"
+    metrics = {
+        **{
+            key: source.metrics[key]
+            for key in (
+                "audio_corpus",
+                "audio_version",
+                "audio_archive_md5",
+                "audio_archive_sha256",
+                "threshold",
+            )
+        },
+        "audio_subset": label,
+        "audio_files": len(chosen),
+        "audio_seconds": sum(r["samples"] for r in chosen) / sample_rate,
+        "scored_seconds": math.fsum(r["scored_seconds"] for r in chosen),
+        "count_by_threshold": {t: sum(fired[t].values()) for t in labels},
+        "labels_by_threshold": {
+            t: {word: fired[t][word] for word in TARGET_WORDS} for t in labels
+        },
+        "source_record": source.filename,
+        "split_sha256": split_sha256,
+        "audio_tracks": [r["name"] for r in chosen],
+    }
+    duration = time.perf_counter() - clock
+
+    record = results.ResultRecord(
+        kind=results.KIND_FALSE_ACTIVATION_DERIVED.name,
+        task=f"false-activation-musan-{label}" + variant_suffix(source.provenance.config),
+        provenance=results.build_provenance(
+            config=source.provenance.config,
+            input_hash=results.hash_mapping(
+                {"detail_sha256": source.detail.sha256, "split_sha256": split_sha256}
+            ),
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            seeds=source.provenance.seeds,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=duration,
+        metrics=metrics,
+        notes=args.notes,
+        detail=source.detail,
+    )
+    _write(record, args)
+    return 0
+
+
 # --- sentinel checksum --------------------------------------------------------
 
 
@@ -1690,6 +1876,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--replace", action="store_true", help="replace an existing manifest that differs"
     )
     musan_split.set_defaults(handler=_cmd_data_musan_split)
+
+    musan_halves = data_sub.add_parser(
+        "musan-halves", help="write the MUSAN speech and noise dev/eval split manifest"
+    )
+    musan_halves.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    musan_halves.add_argument(
+        "--archive",
+        type=Path,
+        default=Path("data") / "musan.tar.gz",
+        help="the MUSAN tarball, read directly; never extracted",
+    )
+    musan_halves.add_argument(
+        "--output", type=Path, default=DEFAULT_HALVES_SPLIT, help="where the manifest goes"
+    )
+    musan_halves.add_argument(
+        "--replace", action="store_true", help="replace an existing manifest that differs"
+    )
+    musan_halves.set_defaults(handler=_cmd_data_musan_halves)
 
     music = data_sub.add_parser(
         "music-bank", help="decode the music split's train tracks for the music variant"
@@ -1978,6 +2184,28 @@ def build_parser() -> argparse.ArgumentParser:
     heldout.add_argument("--overwrite", action="store_true", help="replace a same-day record")
     heldout.add_argument("--notes", default="", help="free text stored in the record")
     heldout.set_defaults(handler=_cmd_heldout)
+
+    half = subparsers.add_parser(
+        "half",
+        help="derive a false-activation record's counts over one subset's dev or eval "
+        "half, and record them",
+    )
+    half.add_argument(
+        "--record", type=Path, required=True, help="the speech, music or noise record"
+    )
+    half.add_argument("--half", choices=("dev", "eval"), required=True)
+    half.add_argument(
+        "--halves", type=Path, default=DEFAULT_HALVES_SPLIT, help="the speech/noise split"
+    )
+    half.add_argument(
+        "--music-split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the music split"
+    )
+    half.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    half.add_argument("--overwrite", action="store_true", help="replace a same-day record")
+    half.add_argument("--notes", default="", help="free text stored in the record")
+    half.set_defaults(handler=_cmd_half)
 
     select = subparsers.add_parser(
         "select-threshold",
