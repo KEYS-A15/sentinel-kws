@@ -32,7 +32,9 @@ Decisions, and what each guards against:
   and a Sound Bible file with no recorder cannot be placed in a stratum or shown
   disjoint; the music split excludes its unannotated tracks for the same reason.
 - **Parse, do not guess.** A file under an unknown source directory, an annotation line
-  with too few fields and a Sound Bible block naming two recorders all raise.
+  with too few fields and a one-title Sound Bible block naming two recorders all raise.
+  A misaligned Sound Bible block (several titles, none, or several recorders) is
+  excluded, and `musan-halves` names it.
 - **The manifest is committed and re-checked from its own columns,** so CI holds it to
   the rule without the 11 GB archive and a hand edit fails.
 
@@ -54,7 +56,7 @@ from sentinel_kws.data import music_split
 
 #: Bumped with any change to the rule below. It is part of every unit's sort key, so a
 #: new version is a new split rather than an edited one.
-RULE = "musan-half-split-v1"
+RULE = "musan-half-split-v2"
 
 #: The share of each stratum's duration given to eval.
 EVAL_SHARE = Fraction(1, 2)
@@ -77,6 +79,7 @@ SOUND_BIBLE_LICENSE = "musan/noise/sound-bible/LICENSE"
 MUSIC_SIDE = {DEV: music_split.TRAIN, EVAL: music_split.HELDOUT}
 
 _SOUND_BIBLE_ID = re.compile(r"noise-sound-bible-\d+")
+_TITLE = re.compile(r"Title\s*:", re.IGNORECASE)
 _RECORDED_BY = re.compile(r"Recorded by\s+(.+)", re.IGNORECASE)
 
 
@@ -113,33 +116,48 @@ def parse_librivox_annotations(text: str) -> dict[str, str]:
     return parsed
 
 
-def parse_sound_bible(text: str) -> dict[str, str]:
-    """Sound Bible id -> recorder, from the `LICENSE`'s blocks.
+def parse_sound_bible(text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Sound Bible `(id -> recorder, id -> why it is unattributable)`, from the `LICENSE`.
 
-    A block opens at a bare `noise-sound-bible-NNNN` line and holds a `Recorded by X`
-    line. A recording whose block has none is absent from the result, and a block that
-    names two different recorders raises: either way the recorder is not guessed. The
-    recorder is whitespace- and case-folded, because the file spells one person more
-    than one way (`Matthiew11 ` with a trailing space).
+    A block opens at a bare `noise-sound-bible-NNNN` line and should hold one `Title:`
+    and one `Recorded by X`. The file as shipped has one block with three titles and two
+    recorders (0085) and one with a recorder and no title (0002): a misaligned block, so
+    which entry belongs to which file is unknowable. Such a block, with more than one
+    title, no title, or more than one distinct recorder, is returned as unattributable
+    and its file is excluded. A block with exactly one title naming two recorders is a
+    contradiction rather than a misalignment, and raises. A recording with no block is
+    in neither result. The recorder is whitespace- and case-folded, because the file
+    spells one person more than one way (`Matthiew11 ` with a trailing space).
     """
-    found: dict[str, str] = {}
+    blocks: dict[str, tuple[int, list[str]]] = {}
     current: str | None = None
     for line in text.splitlines():
         stripped = line.strip()
         if _SOUND_BIBLE_ID.fullmatch(stripped):
             current = stripped
+            blocks[current] = (0, [])
             continue
         if current is None:
             continue
-        match = _RECORDED_BY.fullmatch(stripped)
-        if match:
-            recorder = " ".join(match.group(1).split()).casefold()
-            if found.setdefault(current, recorder) != recorder:
-                raise ValueError(
-                    f"{SOUND_BIBLE_LICENSE} names two recorders for {current}: "
-                    f"{found[current]!r} and {recorder!r}"
-                )
-    return found
+        titles, recorders = blocks[current]
+        if _TITLE.match(stripped):
+            blocks[current] = (titles + 1, recorders)
+        elif match := _RECORDED_BY.fullmatch(stripped):
+            recorders.append(" ".join(match.group(1).split()).casefold())
+
+    found: dict[str, str] = {}
+    unattributable: dict[str, str] = {}
+    for block, (titles, recorders) in blocks.items():
+        distinct = sorted(set(recorders))
+        if titles == 1 and len(distinct) > 1:
+            raise ValueError(
+                f"{SOUND_BIBLE_LICENSE} names two recorders for {block}: {distinct}"
+            )
+        if recorders and (titles != 1 or len(distinct) > 1):
+            unattributable[block] = f"{titles} title(s), recorder(s) {distinct}"
+        elif recorders:
+            found[block] = distinct[0]
+    return found, unattributable
 
 
 def items_of(
@@ -147,7 +165,7 @@ def items_of(
 ) -> tuple[Item, ...]:
     """Every speech and noise recording of the archive, placed in a stratum."""
     languages = parse_librivox_annotations(librivox_text)
-    recorders = parse_sound_bible(sound_bible_text)
+    recorders, _ = parse_sound_bible(sound_bible_text)
     items = []
     for member, samples in sorted(samples_by_member.items()):
         parts = PurePosixPath(member).parts

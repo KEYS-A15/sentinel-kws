@@ -283,6 +283,10 @@ def _cmd_data_musan_halves(args: argparse.Namespace) -> int:
         archive.sidecars[half_split.LIBRIVOX_ANNOTATIONS],
         archive.sidecars[half_split.SOUND_BIBLE_LICENSE],
     )
+    for block, why in half_split.parse_sound_bible(
+        archive.sidecars[half_split.SOUND_BIBLE_LICENSE]
+    )[1].items():
+        print(f"excluded: {block} is a misaligned LICENSE block ({why})")
     manifest = half_split.build(items, archive.sha256)
     if found := half_split.problems(manifest):
         for problem in found:

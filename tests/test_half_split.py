@@ -54,18 +54,65 @@ def _items():
 
 
 def test_sound_bible_recorders_are_whitespace_and_case_folded():
-    parsed = half_split.parse_sound_bible(SOUND_BIBLE)
+    parsed, unattributable = half_split.parse_sound_bible(SOUND_BIBLE)
     assert parsed == {
         "noise-sound-bible-0001": "alice",
         "noise-sound-bible-0002": "alice",
         "noise-sound-bible-0003": "bob",
     }
+    assert unattributable == {}
 
 
-def test_a_block_naming_two_recorders_raises():
-    text = "noise-sound-bible-0001\nRecorded by Alice\nRecorded by Bob\n"
+def test_a_single_title_block_naming_two_recorders_raises():
+    text = "noise-sound-bible-0001\nTitle: A\nRecorded by Alice\nRecorded by Bob\n"
     with pytest.raises(ValueError, match="two recorders"):
         half_split.parse_sound_bible(text)
+
+
+# The shape of block 0085: one header, three titles, two recorders.
+BLOCK_0085 = """\
+noise-sound-bible-0085
+Title: Woop Woop
+Recorded by Mike Koenig
+Title: Ambulance
+Recorded by Mike Koenig
+Title: Vehicle Alarm
+Recorded by nps.gov
+========================================================================
+noise-sound-bible-0001
+Title: A
+Recorded by Mike Koenig
+"""
+
+
+def test_a_multi_entry_block_is_unattributable_and_its_file_excluded():
+    parsed, unattributable = half_split.parse_sound_bible(BLOCK_0085)
+    assert parsed == {"noise-sound-bible-0001": "mike koenig"}
+    assert list(unattributable) == ["noise-sound-bible-0085"]
+    stem = "musan/noise/sound-bible/noise-sound-bible-{:04d}.wav"
+    members = {stem.format(i): RATE for i in (1, 85)}
+    split = half_split.assign(half_split.items_of(members, "", BLOCK_0085))
+    assert split["noise/noise-sound-bible-0085"] == EXCLUDED
+    assert split["noise/noise-sound-bible-0001"] != EXCLUDED
+
+
+def test_a_multi_title_block_with_one_recorder_is_still_unattributable():
+    text = "noise-sound-bible-0001\nTitle: A\nTitle: B\nRecorded by Alice\n"
+    _, unattributable = half_split.parse_sound_bible(text)
+    assert list(unattributable) == ["noise-sound-bible-0001"]
+
+
+def test_a_block_with_a_recorder_and_no_title_is_excluded_like_a_missing_block():
+    text = "noise-sound-bible-0002\nRecorded by Alice\n"
+    parsed, unattributable = half_split.parse_sound_bible(text)
+    assert parsed == {} and list(unattributable) == ["noise-sound-bible-0002"]
+    # 0000 is absent from the LICENSE altogether; both end up with no unit.
+    stem = "musan/noise/sound-bible/noise-sound-bible-{:04d}.wav"
+    members = {stem.format(i): RATE for i in (0, 2)}
+    split = half_split.assign(half_split.items_of(members, "", text))
+    assert {split["noise/noise-sound-bible-0000"], split["noise/noise-sound-bible-0002"]} == {
+        EXCLUDED
+    }
 
 
 def test_a_librivox_line_without_a_language_raises():

@@ -821,6 +821,8 @@ the property, it enforces it: speaker ids are parsed out of the filenames and
 disjointness across splits is asserted. A filename it cannot parse raises, because
 a silently wrong speaker id defeats the check that justifies the whole policy.
 
+**MUSAN speech and noise are split by file, with one recorder exception.** Sound Bible recorder attribution comes from the archive's LICENSE as written, which has one misaligned block, and files it can't attribute are excluded.
+
 **Clips are centre-padded, not end-padded.** Speech Commands clips are nominally
 one second but many are shorter. End-padding every short clip places the word at
 `t=0` in every training example, and the model learns that position as a feature.
