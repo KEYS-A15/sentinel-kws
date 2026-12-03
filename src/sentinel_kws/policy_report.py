@@ -1,0 +1,434 @@
+"""The trigger-policy phase's README sections and frontier figure.
+
+Rendered from records and from `manifests/policy-criteria.json`, and held by
+`sentinel report --check` like everything else. Split from `reporting` only for size;
+it renders through the same helpers.
+
+Decisions, and what each guards against:
+
+- **The criteria render from the manifest, never from records,** as the music
+  criteria do: a bar recomputed from a rerun would be a bar chosen after the fact.
+- **The whole frontier is drawn, whatever the verdict,** so a reader sees every
+  point rather than the one the rule chose.
+- **The verdict is read off records at the selected point only.** A point that looks
+  better on the eval rows was not selected, and nothing here promotes it.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from sentinel_kws import policy as policies
+from sentinel_kws import reporting
+from sentinel_kws.policy_selection import SUBSETS, parse, point
+from sentinel_kws.reporting import PENDING, format_cell
+from sentinel_kws.results import ResultRecord, threshold_label
+
+_HOUR = 3600.0
+_CURRENT = policies.CURRENT.label
+
+
+def _hit_rate(record: ResultRecord, name: str) -> float:
+    policy, t = parse(name)
+    return record.metrics["hits_by_policy"][policy.label][t] / record.metrics["clips"]
+
+
+def _rate(record: ResultRecord, name: str) -> float:
+    policy, t = parse(name)
+    hours = record.metrics["scored_seconds_by_policy"][policy.label] / _HOUR
+    return record.metrics["count_by_policy"][policy.label][t] / hours
+
+
+class _Runs:
+    """The phase's records, by seed."""
+
+    def __init__(self, records: Iterable[ResultRecord]) -> None:
+        grouped = reporting._by_task(records)
+
+        def by_seed(task: str) -> dict[int, ResultRecord]:
+            return {r.provenance.seed: r for r in grouped.get(task, ())}
+
+        self.test = by_seed(reporting.policy_detection_task("test"))
+        self.eval = {
+            s: by_seed(reporting.policy_false_activation_task(s, "eval")) for s in SUBSETS
+        }
+        found = grouped.get(reporting.TASK_POLICY_SELECTION, [])
+        self.selection = found[0] if found else None
+
+    @property
+    def chosen(self) -> str | None:
+        if self.selection is None:
+            return None
+        m = self.selection.metrics
+        return point(m["selected_policy"], m["selected_threshold"])
+
+
+def _seeds(values: Mapping[int, float], precision: int) -> str:
+    if not values:
+        return PENDING
+    return " / ".join(format_cell(values[s], precision) for s in sorted(values))
+
+
+# --- criteria and selection ---------------------------------------------------
+
+
+def _criteria(criteria: Mapping[str, Any]) -> str:
+    numbered = "\n".join(f"{i}. {text}" for i, text in enumerate(criteria["criteria"], 1))
+    verdicts = criteria["verdicts"]
+    return (
+        f"**The grid.** {criteria['grid']}\n\n"
+        f"**The selection rule.** {criteria['rule']}\n\n"
+        "**The criteria,** applied to the selected point, per seed:\n\n"
+        f"{numbered}\n\n"
+        "**Verdicts.**\n\n"
+        f"- 1, 2 and 3 pass: {verdicts['adopted']}.\n"
+        f"- 1 and 3 pass, 2 fails: {verdicts['cost']}.\n"
+        f"- 3 fails: {verdicts['mean5']}.\n"
+        f"- Anything else: {verdicts['other']}."
+    )
+
+
+def _selection(runs: _Runs) -> str:
+    if runs.selection is None:
+        return f"Selected point: {PENDING}."
+    m = runs.selection.metrics
+    chosen, reference = runs.chosen, m["reference_point"]
+    total = len(m["val_hits"])
+    clips = m["clips"] * len(m["seeds"])
+    return (
+        f"The rule selected **`{chosen}`**: {sum(m['val_hits'][chosen])} validation hits "
+        f"summed over the seeds, of {clips}, against {sum(m['val_hits'][reference])} for "
+        f"`{reference}`. {len(m['feasible_points'])} of the {total} points were feasible "
+        f"on the dev halves. Source: `{runs.selection.filename}`."
+    )
+
+
+# --- the verdict --------------------------------------------------------------
+
+
+def _judge_detection(runs: _Runs, bar: str) -> tuple[bool | None, str]:
+    chosen = runs.chosen
+    if chosen is None or len(runs.test) < 3:
+        return None, f"No record yet; the bar is {bar}."
+    values = {s: _hit_rate(r, chosen) for s, r in runs.test.items()}
+    m = next(iter(runs.test.values())).metrics
+    reference = point(_CURRENT, threshold_label(m["threshold"]))
+    change = " / ".join(
+        f"{values[s] - _hit_rate(runs.test[s], reference):+.4f}" for s in sorted(values)
+    )
+    failing = [s for s in sorted(values) if not values[s] > float(bar)]
+    detail = (
+        f"Test hit rate {_seeds(values, 4)}, against a bar of strictly above {bar}; "
+        f"change from `{reference}` per seed {change}."
+    )
+    if failing:
+        detail += f" {reporting._seed_list(failing).capitalize()} not above it."
+    return not failing, detail
+
+
+def _judge_false_activations(
+    runs: _Runs, bars: Mapping[str, str]
+) -> tuple[bool | None, str]:
+    chosen = runs.chosen
+    if chosen is None or any(len(runs.eval[s]) < 3 for s in SUBSETS):
+        return None, "No record yet; the bars are " + ", ".join(
+            f"{bars[s]} on {s}" for s in SUBSETS
+        ) + "."
+    passed, parts = True, []
+    for subset in SUBSETS:
+        values = {s: _rate(r, chosen) for s, r in runs.eval[subset].items()}
+        failing = [s for s in sorted(values) if values[s] > float(bars[subset])]
+        if failing:
+            passed = False
+            theirs = ", ".join(f"seed {s} at {format_cell(values[s], 2)}" for s in failing)
+            parts.append(
+                f"{subset}: {theirs} per scored hour, above {bars[subset]} (all seeds "
+                f"{_seeds(values, 2)})"
+            )
+        else:
+            parts.append(
+                f"{subset}: {_seeds(values, 2)} per scored hour, at or below "
+                f"{bars[subset]}"
+            )
+    return passed, "; ".join(parts) + "."
+
+
+def _verdict(runs: _Runs, criteria: Mapping[str, Any]) -> str:
+    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
+    detection = _judge_detection(runs, bars["hit_best"])
+    false = _judge_false_activations(runs, {s: bars[f"{s}_eval_worst"] for s in SUBSETS})
+    chosen = runs.chosen
+    if chosen is None:
+        frontier = (None, "No selection record yet.")
+    elif parse(chosen)[0].label == _CURRENT:
+        frontier = (False, f"The rule selected `{chosen}`, a {_CURRENT} point.")
+    else:
+        frontier = (True, f"The rule selected `{chosen}`.")
+
+    verdicts = criteria["verdicts"]
+    if frontier[0] is False:
+        heading = verdicts["mean5"]
+    elif None in (frontier[0], detection[0], false[0]):
+        heading = PENDING
+    elif detection[0]:
+        heading = verdicts["adopted" if false[0] else "cost"]
+    else:
+        heading = verdicts["other"]
+
+    lines = []
+    for number, (name, (passed, text)) in enumerate(
+        (("Detection", detection), ("False activations", false), ("Frontier", frontier)), 1
+    ):
+        state = PENDING if passed is None else ("passes" if passed else "fails")
+        lines.append(f"- **{number}. {name}: {state}.** {text}")
+    return f"#### Verdict: {heading}\n\n" + "\n".join(lines)
+
+
+# --- latency and the full table -----------------------------------------------
+
+
+def _table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
+    lines = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return "\n".join(lines)
+
+
+def _latency(runs: _Runs, reference: str) -> str:
+    names = [point(p.label, reference) for p in policies.GRID]
+    if runs.chosen is not None and runs.chosen not in names:
+        names.append(runs.chosen)
+    header = ["Point", "Hits", "Median (s)", "p10 (s)", "p90 (s)", "Seeds"]
+
+    def cells(name: str) -> list[str]:
+        if not runs.test:
+            return [f"`{name}`", *[PENDING] * 5]
+        policy, t = parse(name)
+        found = {
+            s: r.metrics["latency_by_policy"][policy.label][t] for s, r in runs.test.items()
+        }
+        columns = []
+        for key, precision in (("hits", None), ("median", 2), ("p10", 2), ("p90", 2)):
+            columns.append(
+                " / ".join(
+                    "none" if found[s][key] is None else format_cell(found[s][key], precision)
+                    for s in sorted(found)
+                )
+            )
+        return [f"`{name}`", *columns, " / ".join(map(str, sorted(found)))]
+
+    table = _table(header, [cells(n) for n in names])
+    common = {s: r.metrics["latency_common"] for s, r in sorted(runs.test.items())}
+    if not common:
+        note = f"Over the clips both the current and the selected point hit: {PENDING}."
+    else:
+        first = next(iter(common.values()))
+
+        def over(key: str, stat: str) -> str:
+            return " / ".join(
+                "none" if c[key][stat] is None else format_cell(c[key][stat], 2)
+                for c in common.values()
+            )
+
+        shared = " / ".join(str(c["clips"]) for c in common.values())
+        note = (
+            f"Over the clips both `{first['reference_point']}` and "
+            f"`{first['chosen_point']}` hit ({shared} "
+            f"clips per seed), the median is {over('reference_latency', 'median')} s for the "
+            f"first and {over('chosen_latency', 'median')} s for the second."
+        )
+    return (
+        f"{table}\n\n{note} Latency is the first right-label firing minus the clip end, "
+        "over hits; the dataset does not say where the word ends."
+    )
+
+
+def _points(runs: _Runs, thresholds: Sequence[float]) -> str:
+    columns = (f"{s.capitalize()} eval (per scored h)" for s in SUBSETS)
+    header = ["Point", "Test hit rate", *columns]
+    rows = []
+    for policy in policies.GRID:
+        for t in thresholds:
+            name = point(policy.label, threshold_label(t))
+            rows.append(
+                [
+                    f"`{name}`",
+                    _seeds({s: _hit_rate(r, name) for s, r in runs.test.items()}, 4),
+                    *(
+                        _seeds({s: _rate(r, name) for s, r in runs.eval[sub].items()}, 2)
+                        for sub in SUBSETS
+                    ),
+                ]
+            )
+    return (
+        "<details><summary>Every point, per seed (the figure's table view)</summary>\n\n"
+        f"{_table(header, rows)}\n\n</details>"
+    )
+
+
+def sections(
+    records: Iterable[ResultRecord],
+    criteria: Mapping[str, Any],
+    thresholds: Sequence[float],
+) -> dict[str, str]:
+    runs = _Runs(records)
+    return {
+        "policy_criteria": _criteria(criteria),
+        "policy_selection": _selection(runs),
+        "policy_verdict": _verdict(runs, criteria),
+        "policy_latency": _latency(runs, criteria["threshold"]),
+        "policy_points": _points(runs, thresholds),
+    }
+
+
+# --- the frontier figure ------------------------------------------------------
+
+_WIDTH, _PANEL, _LEFT, _RIGHT = 720, 300, 78, 700
+_TOP, _BOTTOM, _FLOOR = 34, 222, 246  # within a panel
+_HEAD = 40
+
+# Three categorical hues, validated all-pairs light and dark, with a shape each as
+# the second encoding; the current policy is the neutral ink line the rest must beat.
+_STYLE = """<style>
+  svg { --surface:#fcfcfb; --ink:#1a1a19; --muted:#5f5e5a; --grid:#e4e3df;
+        --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; }
+  @media (prefers-color-scheme: dark) {
+    svg { --surface:#1a1a19; --ink:#f0efec; --muted:#c3c2b7; --grid:#3a3a37;
+          --s1:#3987e5; --s2:#d95926; --s3:#199e70; }
+  }
+  .bg { fill:var(--surface); } .grid { stroke:var(--grid); stroke-width:1; }
+  text { fill:var(--muted); font:12px system-ui,sans-serif; } .ink { fill:var(--ink); }
+  .pt { stroke:var(--surface); stroke-width:1; }
+  .mean { fill:var(--s1); } .max { fill:var(--s2); } .vote { fill:var(--s3); }
+  .mean5 { fill:var(--ink); }
+  .line { fill:none; stroke:var(--ink); stroke-width:1.5; stroke-linejoin:round; }
+  .ring { fill:none; stroke:var(--ink); stroke-width:2; }
+</style>"""
+
+
+def _mark(kind: str, x: float, y: float, title: str) -> str:
+    inner = f"<title>{title}</title>"
+    if kind == "max":
+        return (
+            f'<rect class="pt {kind}" x="{x - 3.5:.1f}" y="{y - 3.5:.1f}" width="7" '
+            f'height="7">{inner}</rect>'
+        )
+    if kind == "vote":
+        low, left, right = y + 3.5, x - 4.5, x + 4.5
+        corners = f"{x:.1f},{y - 4.5:.1f} {right:.1f},{low:.1f} {left:.1f},{low:.1f}"
+        return f'<polygon class="pt {kind}" points="{corners}">{inner}</polygon>'
+    return f'<circle class="pt {kind}" cx="{x:.1f}" cy="{y:.1f}" r="3.5">{inner}</circle>'
+
+
+def frontier_svg(records: Iterable[ResultRecord], thresholds: Sequence[float]) -> str:
+    """One panel per MUSAN subset: test hit rate against that eval half's false
+    activations (log), every point of the grid at every seed.
+
+    Each seed's `mean5` points are joined: that line is the frontier an aggregator
+    has to beat. Zero counts sit on a labelled floor, as in the trade-off figure.
+    """
+    runs = _Runs(records)
+    height = _HEAD + len(SUBSETS) * _PANEL
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {_WIDTH} {height}" '
+        f'width="{_WIDTH}" height="{height}" role="img">\n'
+        "<title>Trigger policies: eval-half false activations against test hit rate"
+        f"</title>\n{_STYLE}\n"
+        f'<rect class="bg" width="{_WIDTH}" height="{height}"/>'
+    ]
+    if not runs.test or not any(runs.eval.values()):
+        out.append(
+            f'<text class="ink" x="{_WIDTH / 2:.1f}" y="{height / 2:.1f}" '
+            f'text-anchor="middle">{PENDING}</text>'
+        )
+        return "\n".join(out) + "\n</svg>\n"
+
+    legend = (("mean5", "mean5 (current)"), ("mean", "mean 1-3"), ("max", "max"),
+              ("vote", "vote"))
+    for index, (kind, label) in enumerate(legend):
+        at = _LEFT + index * 140
+        out.append(_mark(kind, at, 16, label))
+        out.append(f'<text class="ink" x="{at + 10}" y="20">{label}</text>')
+
+    configured = next(iter(runs.test.values())).metrics["threshold"]
+    ringed = {point(_CURRENT, threshold_label(configured)), runs.chosen}
+    for number, subset in enumerate(SUBSETS):
+        base = _HEAD + number * _PANEL
+        data: dict[tuple[str, str, int], tuple[float, float]] = {}
+        for seed, detected in runs.test.items():
+            measured = runs.eval[subset].get(seed)
+            if measured is None:
+                continue
+            for policy in policies.GRID:
+                for t in thresholds:
+                    label = threshold_label(t)
+                    name = point(policy.label, label)
+                    data[(policy.label, label, seed)] = (
+                        _hit_rate(detected, name),
+                        _rate(measured, name),
+                    )
+        positive = [rate for _, rate in data.values() if rate > 0]
+        low = math.floor(math.log10(min(positive))) if positive else 0
+        high = max(math.ceil(math.log10(max(positive))) if positive else 1, low + 1)
+
+        def x(hit: float) -> float:
+            return _LEFT + hit * (_RIGHT - _LEFT)
+
+        def y(rate: float, base: int = base, low: int = low, high: int = high) -> float:
+            if rate <= 0:
+                return base + _FLOOR
+            return base + _BOTTOM - (math.log10(rate) - low) / (high - low) * (_BOTTOM - _TOP)
+
+        out.append(
+            f'<text class="ink" x="{_LEFT}" y="{base + 20}">{subset.capitalize()} eval half: '
+            "false activations per scored hour</text>"
+        )
+        for decade in range(low, high + 1):
+            at = y(10.0**decade)
+            out.append(
+                f'<line class="grid" x1="{_LEFT}" x2="{_RIGHT}" y1="{at:.1f}" y2="{at:.1f}"/>'
+            )
+            out.append(
+                f'<text x="{_LEFT - 8}" y="{at + 4:.1f}" text-anchor="end">'
+                f"{format_cell(10.0**decade, max(0, -decade))}</text>"
+            )
+        out.append(
+            f'<text x="{_LEFT - 8}" y="{base + _FLOOR + 4}" text-anchor="end">0 fired</text>'
+        )
+        for tick in range(6):
+            at = x(tick / 5)
+            out.append(
+                f'<line class="grid" x1="{at:.1f}" x2="{at:.1f}" y1="{base + _TOP}" '
+                f'y2="{base + _BOTTOM}"/>'
+            )
+            out.append(
+                f'<text x="{at:.1f}" y="{base + _FLOOR + 22}" text-anchor="middle">'
+                f"{tick / 5:.1f}</text>"
+            )
+        for seed in sorted({k[2] for k in data}):
+            line = [
+                data[(_CURRENT, threshold_label(t), seed)] for t in sorted(thresholds)
+            ]
+            run = " ".join(f"{x(h):.1f},{y(r):.1f}" for h, r in line if r > 0)
+            out.append(f'<polyline class="line" points="{run}"/>')
+        for (label, t, seed), (hit, rate) in sorted(data.items()):
+            kind = "mean5" if label == _CURRENT else policies.by_label(label).aggregator
+            name = point(label, t)
+            out.append(
+                _mark(
+                    kind,
+                    x(hit),
+                    y(rate),
+                    f"{name} seed {seed}: hit rate {hit:.4f}, {rate:.2f} per scored hour",
+                )
+            )
+            if name in ringed:
+                at_x, at_y = x(hit), y(rate)
+                out.append(f'<circle class="ring" cx="{at_x:.1f}" cy="{at_y:.1f}" r="8"/>')
+    out.append(
+        f'<text class="ink" x="{(_LEFT + _RIGHT) / 2:.1f}" y="{height - 6}" '
+        'text-anchor="middle">Test hit rate (continuous stream). Rings: mean5@0.85 and '
+        "the selected point.</text>"
+    )
+    return "\n".join(out) + "\n</svg>\n"
