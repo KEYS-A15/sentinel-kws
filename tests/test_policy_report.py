@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from sentinel_kws import policy, policy_report, policy_selection, reporting
+from sentinel_kws import policy, policy_report, policy_selection, reporting, results
 from test_results import KIND_METRICS, _per_policy, _provenance, _record
 
 THRESHOLDS = (0.5, 0.85)
@@ -109,6 +111,26 @@ def _phase(chosen="max3", hits=600, counts=(10, 10, 10)):
 
 def _sections(records):
     return policy_report.sections(records, CRITERIA, THRESHOLDS)
+
+
+def _committed():
+    return reporting.load_criteria(reporting.criteria_path(reporting.POLICY_CRITERIA_NAME))
+
+
+def test_the_committed_manifest_states_the_rule_the_code_applies():
+    assert _committed()["rule"] == policy_selection.RULE
+
+
+def test_every_committed_bar_matches_the_baseline_records_and_is_stated():
+    criteria = _committed()
+    records = results.load_records(Path(__file__).parents[1] / "results")
+    reporting.check_criteria(records, criteria)
+    grouped = reporting._by_task(records)
+    stated = " ".join(criteria["criteria"])
+    for name, bar in criteria["bars"].items():
+        now = reporting._bar_now(grouped, bar, criteria["threshold"])
+        assert now == bar["value"], name
+        assert bar["value"] in stated, name
 
 
 def test_before_any_run_everything_measured_is_pending():

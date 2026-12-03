@@ -105,6 +105,61 @@ def _selection(runs: _Runs) -> str:
     )
 
 
+def _framing(records: Sequence[ResultRecord], criteria: Mapping[str, Any]) -> str:
+    """The phase's question, with the two readings that motivate it taken from the
+    published detection records."""
+    group = reporting._by_task(records).get(reporting.TASK_DETECTION, ())
+
+    def span(threshold: str) -> str:
+        values = reporting._by_seed(group, f"#hit_rate.{threshold}").values()
+        return reporting._span(values, 4) if values else PENDING
+
+    low, configured = threshold_label(reporting.MATCHED_READING), criteria["threshold"]
+    return (
+        f"**{criteria['question']}** At {low}, `{_CURRENT}` already hits {span(low)} of "
+        f"test commands, against {span(configured)} at the shipped {configured}, so "
+        "lowering the threshold alone recovers most detections, at a false-activation "
+        "cost. The question is whether max, a vote or shorter smoothing reaches a better "
+        "(hit rate, false-activation rate) point than any threshold of "
+        f"`{_CURRENT}`."
+    )
+
+
+def _half_task(subset: str, half: str) -> str:
+    """The task `sentinel half` files a derived record under."""
+    return f"false-activation-musan-{subset}-{half}"
+
+
+def _halves(records: Sequence[ResultRecord], criteria: Mapping[str, Any]) -> str:
+    """`mean5` on every half at the configured threshold: where the eval bars come
+    from, and how little audio some of them rest on."""
+    threshold = criteria["threshold"]
+    grouped = reporting._by_task(records)
+    noise = []
+    for half in ("dev", "eval"):
+        group = grouped.get(_half_task("noise", half), ())
+        hours = reporting._value(group[0], "#scored_hours") if group else None
+        noise.append(PENDING if hours is None else format_cell(hours, 2))
+    rows = tuple(
+        reporting.Row(
+            label=f"{subset}-{half} @ {threshold}",
+            task=_half_task(subset, half),
+        )
+        for subset in SUBSETS
+        for half in ("dev", "eval")
+    )
+    # Without the per-word columns: six rows of three seeds' words is unreadable.
+    columns = tuple(
+        c for c in reporting._heldout_columns(threshold) if c.header not in ("Fired as", "on")
+    )
+    table = reporting.markdown_table(columns, rows, records, label_header="Half @ threshold")
+    return (
+        f"The noise sides are small, {noise[0]} scored hours for dev and {noise[1]} for "
+        f"eval, so their intervals are wide. `{_CURRENT}` at {threshold} on every half, "
+        f"summed by `sentinel half`:\n\n{table}"
+    )
+
+
 # --- the verdict --------------------------------------------------------------
 
 
@@ -272,8 +327,11 @@ def sections(
     criteria: Mapping[str, Any],
     thresholds: Sequence[float],
 ) -> dict[str, str]:
+    records = tuple(records)
     runs = _Runs(records)
     return {
+        "policy_framing": _framing(records, criteria),
+        "policy_halves": _halves(records, criteria),
         "policy_criteria": _criteria(criteria),
         "policy_selection": _selection(runs),
         "policy_verdict": _verdict(runs, criteria),

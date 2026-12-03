@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 940" width="720" height="940" role="img">
+<title>Trigger policies: eval-half false activations against test hit rate</title>
+<style>
+  svg { --surface:#fcfcfb; --ink:#1a1a19; --muted:#5f5e5a; --grid:#e4e3df;
+        --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; }
+  @media (prefers-color-scheme: dark) {
+    svg { --surface:#1a1a19; --ink:#f0efec; --muted:#c3c2b7; --grid:#3a3a37;
+          --s1:#3987e5; --s2:#d95926; --s3:#199e70; }
+  }
+  .bg { fill:var(--surface); } .grid { stroke:var(--grid); stroke-width:1; }
+  text { fill:var(--muted); font:12px system-ui,sans-serif; } .ink { fill:var(--ink); }
+  .pt { stroke:var(--surface); stroke-width:1; }
+  .mean { fill:var(--s1); } .max { fill:var(--s2); } .vote { fill:var(--s3); }
+  .mean5 { fill:var(--ink); }
+  .line { fill:none; stroke:var(--ink); stroke-width:1.5; stroke-linejoin:round; }
+  .ring { fill:none; stroke:var(--ink); stroke-width:2; }
+</style>
+<rect class="bg" width="720" height="940"/>
+<text class="ink" x="360.0" y="470.0" text-anchor="middle">PENDING</text>
+</svg>

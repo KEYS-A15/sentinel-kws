@@ -2172,8 +2172,9 @@ def _print_checksum_problems(problems: Sequence[str]) -> None:
 # --- sentinel report ----------------------------------------------------------
 
 
-#: The trade-off figure, relative to the README that embeds it.
+#: The figures, relative to the README that embeds them.
 FIGURE_PATH = Path("docs") / "tradeoff.svg"
+FRONTIER_PATH = Path("docs") / "frontier.svg"
 
 
 def _read_text_keeping_newlines(path: Path) -> tuple[str, str]:
@@ -2222,10 +2223,15 @@ def _cmd_report(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
+    from sentinel_kws import policy_report
+
     config = load_config(args.config)
     records = results.load_records(results_dir)
     try:
-        reporting.check_criteria(records, reporting.load_criteria())
+        for name in (reporting.CRITERIA_NAME, reporting.POLICY_CRITERIA_NAME):
+            reporting.check_criteria(
+                records, reporting.load_criteria(reporting.criteria_path(name))
+            )
     except reporting.CriteriaDrift as drift:
         print(f"error: {drift}", file=sys.stderr)
         return 1
@@ -2238,21 +2244,29 @@ def _cmd_report(args: argparse.Namespace) -> int:
     rendered = reporting.splice_tables(current, tables)
     source = f"{len(records)} records in {results_dir}"
     # Beside the README, not the working directory, so a README rendered in a
-    # scratch directory never overwrites the repository's figure.
-    figure = readme.parent / FIGURE_PATH
-    drawn = reporting.tradeoff_svg(records, config.eval.threshold_sweep)
-    on_disk = _read_text_keeping_newlines(figure)[0] if figure.is_file() else None
+    # scratch directory never overwrites the repository's figures.
+    sweep = config.eval.threshold_sweep
+    figures = {
+        readme.parent / FIGURE_PATH: reporting.tradeoff_svg(records, sweep),
+        readme.parent / FRONTIER_PATH: policy_report.frontier_svg(records, sweep),
+    }
+    stale = {
+        path: drawn
+        for path, drawn in figures.items()
+        if not path.is_file() or _read_text_keeping_newlines(path)[0] != drawn
+    }
+    names = " and ".join(str(path) for path in figures)
 
     if args.check:
-        if on_disk != drawn:
+        if stale:
             print(
-                f"error: {figure} differs from what the {source} render. "
-                "Run `uv run sentinel report` and commit the result.",
+                f"error: {' and '.join(map(str, stale))} differ from what the {source} "
+                "render. Run `uv run sentinel report` and commit the result.",
                 file=sys.stderr,
             )
             return 1
         if rendered == current:
-            print(f"{readme} and {figure} match the {source}")
+            print(f"{readme}, {names} match the {source}")
             return 0
         sys.stdout.writelines(
             difflib.unified_diff(
@@ -2269,10 +2283,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
         )
         return 1
 
-    if on_disk != drawn:
-        figure.parent.mkdir(parents=True, exist_ok=True)
-        figure.write_bytes(drawn.encode("utf-8"))
-        print(f"rewrote {figure} from the {source}")
+    for path, drawn in stale.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(drawn.encode("utf-8"))
+        print(f"rewrote {path} from the {source}")
     if rendered == current:
         print(f"{readme} already matches the {source}")
         return 0

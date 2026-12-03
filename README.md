@@ -738,6 +738,176 @@ At a threshold chosen on validation to detect at least as well as the baseline, 
 No further threshold rule will be tried on these records. A rule chosen after two
 failures would be fitted to the evaluation.
 
+### Trigger policy: does any aggregator beat mean5's trade-off frontier?
+
+<!-- sentinel:report policy_framing begin -->
+**Does any aggregator beat mean5's trade-off frontier?** At 0.5, `mean5` already hits 0.8949–0.9055 of test commands, against 0.6021–0.6289 at the shipped 0.85, so lowering the threshold alone recovers most detections, at a false-activation cost. The question is whether max, a vote or shorter smoothing reaches a better (hit rate, false-activation rate) point than any threshold of `mean5`.
+<!-- sentinel:report policy_framing end -->
+
+The rule, the criteria and the bars below were committed in
+`manifests/policy-criteria.json` before any run of the policy grid. Nothing is
+retrained: every point is the baseline checkpoints under another trigger, replayed
+through the same `streaming.py` state machine.
+
+**What this phase can never treat as unseen.** The current policy's test detection,
+at every threshold, word and seed. The test command-only accuracy and confusion.
+Every current-policy MUSAN rate: whole-subset and per seed, and the first seed's
+breakdown and genre tables. The held-out music rates for both models. So the
+current policy's eval-half rates are known before this phase starts; the unseen
+numbers are every other policy's, which is why the bars come from the current one.
+
+**The dev and eval halves.** Music dev is the artist split's train side and eval its
+held-out side. The held-out side was already used to judge the music variant, so it
+is reused as eval and is not fresh. Speech and noise are split by file
+(`manifests/musan-halves-split.json`). Speech is file-disjoint, not
+speaker-disjoint: the corpus has no speaker id, so the same reader, book or hearing
+can sit on both sides.
+
+<!-- sentinel:report policy_halves begin -->
+The noise sides are small, 2.98 scored hours for dev and 2.91 for eval, so their intervals are wide. `mean5` at 0.85 on every half, summed by `sentinel half`:
+
+| Half @ threshold | Tracks | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Seed |
+| --- | --- | --- | --- | --- | --- | --- |
+| speech-dev @ 0.85 | 206 | 30.11 | 752 / 1235 / 1048 | 24.98 / 41.02 / 34.81 | [23.19, 26.76] / [38.73, 43.31] / [32.70, 36.92] | 0 / 1 / 2 |
+| speech-eval @ 0.85 | 219 | 30.08 | 851 / 1228 / 1100 | 28.29 / 40.83 / 36.57 | [26.39, 30.19] / [38.54, 43.11] / [34.41, 38.73] | 0 / 1 / 2 |
+| music-dev @ 0.85 | 473 | 29.13 | 1669 / 1008 / 2385 | 57.29 / 34.60 / 81.87 | [54.54, 60.04] / [32.46, 36.74] / [78.58, 85.15] | 0 / 1 / 2 |
+| music-eval @ 0.85 | 172 | 12.34 | 567 / 446 / 707 | 45.95 / 36.14 / 57.30 | [42.17, 49.73] / [32.79, 39.50] / [53.07, 61.52] | 0 / 1 / 2 |
+| noise-dev @ 0.85 | 372 | 2.98 | 92 / 80 / 184 | 30.90 / 26.87 / 61.79 | [24.58, 37.21] / [20.98, 32.75] / [52.86, 70.72] | 0 / 1 / 2 |
+| noise-eval @ 0.85 | 555 | 2.91 | 96 / 92 / 212 | 32.98 / 31.60 / 72.83 | [26.38, 39.58] / [25.15, 38.06] / [63.02, 82.63] | 0 / 1 / 2 |
+<!-- sentinel:report policy_halves end -->
+
+Selection tests feasibility on point estimates. On that little noise audio it can
+admit a lucky policy; the per-seed eval criteria are the guard against that.
+
+<!-- sentinel:report policy_criteria begin -->
+**The grid.** Mean over 1, 2, 3 or 5 windows; max over 3 or 5; a 2-of-3 or a 3-of-5 vote; each at every threshold of eval.threshold_sweep; cooldown 1.0 s (trigger-policy-grid-v1). mean5@0.85 is the current policy.
+
+**The selection rule.** A policy point is feasible if, for each of speech, music and noise, its 3-seed pooled dev false-activation rate (summed counts over summed scored seconds, compared as exact fractions) is at most that of mean5@0.85 on the same dev half. Choose the feasible point with the highest 3-seed sum of validation hits. Ties go to the highest threshold, then the smallest n, then the family order mean, max, vote. One policy for all seeds. mean5@0.85 is always feasible.
+
+**The criteria,** applied to the selected point, per seed:
+
+1. **Detection.** On test, the selected point's hit rate exceeds the baseline's best seed, 0.6289, on all three seeds.
+2. **False activations.** On the eval half of each of speech, music and noise, the selected point's rate on every seed is at most the baseline's worst-seed rate on that half: 40.83 per scored hour on speech, 57.30 on music and 72.83 on noise.
+3. **Frontier.** The selected point is not a mean5 point. If the rule selects a mean5 point, the verdict is "no aggregator beats mean5; threshold alone is the lever", whatever criteria 1 and 2 say.
+
+**Verdicts.**
+
+- 1, 2 and 3 pass: an aggregator beats mean5's frontier, and the policy is adopted.
+- 1 and 3 pass, 2 fails: detections are recovered at a false-activation cost; not adopted.
+- 3 fails: no aggregator beats mean5; threshold alone is the lever.
+- Anything else: not adopted.
+<!-- sentinel:report policy_criteria end -->
+
+Latency is reported, not a criterion: median and `p10`/`p90` over each point's hits, and
+both the current and the selected point over the clips both hit. It is measured from
+the clip end, not the word end, because Speech Commands does not say where the word
+sits inside its clip. A firing before the clip end is negative. Differences between
+policies are real; the absolute figure is not a delay from the end of the word.
+
+<!-- sentinel:report policy_selection begin -->
+Selected point: PENDING.
+<!-- sentinel:report policy_selection end -->
+
+<!-- sentinel:report policy_verdict begin -->
+#### Verdict: PENDING
+
+- **1. Detection: PENDING.** No record yet; the bar is 0.6289.
+- **2. False activations: PENDING.** No record yet; the bars are 40.83 on speech, 57.30 on music, 72.83 on noise.
+- **3. Frontier: PENDING.** No selection record yet.
+<!-- sentinel:report policy_verdict end -->
+
+The frontier is reported whatever the verdict:
+
+![Eval-half false activations against test hit rate, per policy family](docs/frontier.svg)
+
+<!-- sentinel:report policy_points begin -->
+<details><summary>Every point, per seed (the figure's table view)</summary>
+
+| Point | Test hit rate | Speech eval (per scored h) | Music eval (per scored h) | Noise eval (per scored h) |
+| --- | --- | --- | --- | --- |
+| `mean1@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `mean1@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.99` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.5` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.6` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.7` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.8` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.85` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.9` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.95` | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.99` | PENDING | PENDING | PENDING | PENDING |
+
+</details>
+<!-- sentinel:report policy_points end -->
+
+<!-- sentinel:report policy_latency begin -->
+| Point | Hits | Median (s) | p10 (s) | p90 (s) | Seeds |
+| --- | --- | --- | --- | --- | --- |
+| `mean1@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `mean2@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `mean3@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `mean5@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `max3@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `max5@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `vote2of3@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+| `vote3of5@0.85` | PENDING | PENDING | PENDING | PENDING | PENDING |
+
+Over the clips both the current and the selected point hit: PENDING. Latency is the first right-label firing minus the clip end, over hits; the dataset does not say where the word ends.
+<!-- sentinel:report policy_latency end -->
+
 ## Install
 
 ```bash
@@ -782,6 +952,11 @@ uv run sentinel detection --split val --checkpoint checkpoints/best_seed0.pt --r
                                     # validation-split detection, filed as detection-val
 uv run sentinel select-threshold --config configs/music-unknown.yaml
                                     # apply the committed threshold rule to the six detection-val records
+uv run sentinel detection --policies --split val --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the trigger-policy grid on validation detection
+uv run sentinel false-activation --half dev --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid over MUSAN's dev halves, checked against the published run
+uv run sentinel select-policy       # apply the committed rule to the validation and dev records
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and
