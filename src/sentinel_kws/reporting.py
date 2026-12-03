@@ -1468,6 +1468,18 @@ def tradeoff_table(
 
 TASK_THRESHOLD_SELECTION = "threshold-selection"
 
+TASK_POLICY_SELECTION = "policy-selection"
+POLICY_CRITERIA_NAME = "policy-criteria.json"
+
+
+def policy_false_activation_task(subset: str, half: str) -> str:
+    return f"false-activation-policy-musan-{subset}-{half}"
+
+
+def policy_detection_task(split: str) -> str:
+    return "detection-policy" if split == "test" else f"detection-policy-{split}"
+
+
 
 def _mean_hit_rate(metrics: Mapping[str, Any], key: str, label: str) -> str:
     """A selection record's 3-seed mean hit rate at one threshold, from its counts."""

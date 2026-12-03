@@ -10,6 +10,7 @@ Rendering -- aggregation across seeds, PENDING, the README tables -- is
 
 from __future__ import annotations
 
+import copy
 import json
 import subprocess
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from sentinel_kws import results
+from sentinel_kws import policy, policy_selection, results
 from sentinel_kws.labels import LABELS, TARGET_WORDS
 from sentinel_kws.results import (
     KINDS,
@@ -46,6 +47,30 @@ _FA_METRICS = {
     "count_by_threshold": {"0.5": 5, "0.85": 2},
     "labels_by_threshold": {"0.5": {"on": 4, "go": 1}, "0.85": {"on": 2}},
 }
+
+_GRID = [p.label for p in policy.GRID]
+
+
+def _per_policy(value):
+    return {label: copy.deepcopy(value) for label in _GRID}
+
+
+_GRID_FA = {
+    **{k: v for k, v in _FA_METRICS.items() if not k.endswith(("by_threshold", "seconds"))},
+    "audio_subset": "noise-dev",
+    "audio_seconds": 4000.0,
+    "audio_tracks": ["t1", "t2", "t3"],
+    "split_sha256": "d" * 64,
+    "half": "dev",
+    "grid_version": policy.GRID_VERSION,
+    "parity_source": "false-activation-musan-noise_invented_seed0_20261014.json",
+    "scored_seconds_by_policy": _per_policy(3600.0),
+    "count_by_policy": _per_policy(_FA_METRICS["count_by_threshold"]),
+    "labels_by_policy": _per_policy(_FA_METRICS["labels_by_threshold"]),
+}
+
+_POINTS = [f"{label}@0.85" for label in _GRID]
+
 
 #: Metric payloads that satisfy each kind exactly. Invented, not measured.
 KIND_METRICS: dict[str, dict] = {
@@ -121,6 +146,44 @@ KIND_METRICS: dict[str, dict] = {
         "variant_hits_by_threshold": {"0.5": [2, 2, 2], "0.85": [1, 1, 1]},
         "source_records": ["a.json", "b.json", "c.json", "d.json", "e.json", "f.json"],
     },
+    "false-activation-policy": _GRID_FA,
+    "detection-policy": {
+        "split": "val",
+        "clips": 3,
+        "clips_by_word": {w: (3 if w == "yes" else 0) for w in TARGET_WORDS},
+        "audio_seconds": 12.6,
+        "tolerance_seconds": 2.4,
+        "gap_seconds": 2.4,
+        "threshold": 0.85,
+        "grid_version": policy.GRID_VERSION,
+        "parity_source": "detection-val_invented_seed0_20261025.json",
+        "latency_common": None,
+        "hits_by_policy": _per_policy({"0.85": 2}),
+        "substitutions_by_policy": _per_policy({"0.85": 0}),
+        "misses_by_policy": _per_policy({"0.85": 1}),
+        "fires_in_tolerance_by_policy": _per_policy({"0.85": 2}),
+        "gap_fires_by_policy": _per_policy({"0.85": 0}),
+        "gap_scored_seconds_by_policy": _per_policy(3.0),
+        "latency_by_policy": _per_policy(
+            {"0.85": {"hits": 2, "median": 0.1, "p10": 0.0, "p90": 0.2}}
+        ),
+    },
+    "policy-selection": {
+        "rule": policy_selection.RULE,
+        "grid_version": policy.GRID_VERSION,
+        "seeds": [0, 1, 2],
+        "clips": 3,
+        "reference_point": "mean5@0.85",
+        "selected_policy": "mean1",
+        "selected_threshold": "0.85",
+        "feasible_points": sorted(_POINTS),
+        "val_hits": {n: ([3, 3, 3] if n == "mean1@0.85" else [2, 2, 2]) for n in _POINTS},
+        "dev_counts": {s: dict.fromkeys(_POINTS, 1) for s in policy_selection.SUBSETS},
+        "dev_scored_seconds": {
+            s: dict.fromkeys(_GRID, 3600.0) for s in policy_selection.SUBSETS
+        },
+        "source_records": [f"{i}.json" for i in range(12)],
+    },
     "confusion": {
         "split": "test",
         "condition": "clean",
@@ -149,9 +212,18 @@ KIND_RUNTIME: dict[str, RuntimeVersions] = {
     "detection": _WITH_BACKEND,
     "threshold-selection": _TORCH_ONLY,
     "confusion": _TORCH_ONLY,
+    "false-activation-policy": _WITH_BACKEND,
+    "detection-policy": _WITH_BACKEND,
+    "policy-selection": _TORCH_ONLY,
 }
 
-_TIMED_KINDS = ("latency", "false-activation", "detection")
+_TIMED_KINDS = (
+    "latency",
+    "false-activation",
+    "detection",
+    "false-activation-policy",
+    "detection-policy",
+)
 
 
 def _device(kind: str = "accuracy", **overrides) -> DeviceInfo:
@@ -1055,3 +1127,18 @@ def test_a_confusion_matrix_that_is_not_square_counts_is_refused(matrix):
 def test_an_empty_confusion_matrix_is_refused():
     with pytest.raises(ValueError, match="counts no examples"):
         _confusion(confusion=[[0] * len(LABELS)] * len(LABELS))
+
+
+@pytest.mark.parametrize(
+    ("kind", "change", "match"),
+    [
+        ("false-activation-policy", {"grid_version": "other"}, "grid_version"),
+        ("false-activation-policy", {"count_by_policy": {"mean5": {}}}, "exactly the grid"),
+        ("detection-policy", {"misses_by_policy": _per_policy({"0.85": 0})}, "partition"),
+        ("policy-selection", {"selected_policy": "max3"}, "stored counts select"),
+        ("policy-selection", {"rule": "another"}, "committed rule"),
+    ],
+)
+def test_a_grid_record_that_contradicts_itself_is_refused(kind, change, match):
+    with pytest.raises(ValueError, match=match):
+        _record(kind, metrics={**KIND_METRICS[kind], **change})

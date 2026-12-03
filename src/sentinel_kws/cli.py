@@ -16,11 +16,13 @@ print a paragraph.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import difflib
+import math
 import sys
 import time
-from collections.abc import Sequence
-from pathlib import Path
+from collections.abc import Mapping, Sequence
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from sentinel_kws import __version__, reporting, results
@@ -785,6 +787,47 @@ def _cmd_latency(args: argparse.Namespace) -> int:
 # --- sentinel false-activation ----------------------------------------------------
 
 
+def _streaming_setup(args: argparse.Namespace) -> tuple[Any, ...] | None:
+    """What the streaming measurements run with: config, checkpoint, variant, runtime
+    and backend names, or None after saying why not.
+
+    One copy, so `false-activation`, `detection` and their policy-grid forms cannot
+    come to load a model differently.
+    """
+    from sentinel_kws import export
+    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
+
+    if args.runtime == "onnxruntime" and args.onnx is None:
+        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+        return None
+    config = load_config(args.config)
+    checkpoint = load_checkpoint(args.checkpoint)
+    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
+    if drifted and not args.allow_config_drift:
+        print(
+            f"error: {args.checkpoint} was trained under a different {drifted} section "
+            f"than {config.source}; pass --allow-config-drift if you know why",
+            file=sys.stderr,
+        )
+        return None
+    variant = _variant(checkpoint, config)
+    if variant is None:
+        return None
+
+    if args.runtime == "pytorch":
+        import torch
+
+        torch.set_num_threads(args.threads)
+        runtime: Any = export.PyTorchRuntime(checkpoint.model)
+        backend, backend_package = "pytorch-cpu", "torch"
+    else:
+        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
+        if not _export_of(runtime, args):
+            return None
+        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+    return config, checkpoint, variant, runtime, backend, backend_package
+
+
 def _cmd_false_activation(args: argparse.Namespace) -> int:
     """Replay MUSAN through a runtime at every configured threshold, per subset.
 
@@ -809,7 +852,7 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
     from collections import Counter
     from pathlib import PurePosixPath
 
-    from sentinel_kws import detail, export, streaming
+    from sentinel_kws import detail, streaming
     from sentinel_kws.data import musan
     from sentinel_kws.data.wavio import int16_to_float32
     from sentinel_kws.labels import TARGET_WORDS
@@ -818,39 +861,15 @@ def _cmd_false_activation(args: argparse.Namespace) -> int:
         stream_config_from,
         window_posteriors,
     )
-    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
 
-    if args.runtime == "onnxruntime" and args.onnx is None:
-        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+    if args.half is not None:
+        return _cmd_policy_false_activation(args)
+    setup = _streaming_setup(args)
+    if setup is None:
         return 2
-
-    config = load_config(args.config)
-    checkpoint = load_checkpoint(args.checkpoint)
-    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
-    if drifted and not args.allow_config_drift:
-        print(
-            f"error: {args.checkpoint} was trained under a different {drifted} section "
-            f"than {config.source}; pass --allow-config-drift if you know why",
-            file=sys.stderr,
-        )
-        return 2
-    variant = _variant(checkpoint, config)
-    if variant is None:
-        return 2
+    config, checkpoint, variant, runtime, backend, backend_package = setup
 
     archive = musan.MusanArchive(args.archive)
-
-    if args.runtime == "pytorch":
-        import torch
-
-        torch.set_num_threads(args.threads)
-        runtime: Any = export.PyTorchRuntime(checkpoint.model)
-        backend, backend_package = "pytorch-cpu", "torch"
-    else:
-        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
-        if not _export_of(runtime, args):
-            return 2
-        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
 
     stream = stream_config_from(config)
     thresholds = [float(t) for t in config.eval.threshold_sweep]
@@ -1050,43 +1069,20 @@ def _cmd_detection(args: argparse.Namespace) -> int:
     settings and the sweep are chosen as `false-activation` chooses them, so the two
     halves of a threshold's trade-off are measured by the same machinery.
     """
-    from sentinel_kws import detection, export
+    from sentinel_kws import detection
     from sentinel_kws.data.cache import BackgroundBank, WaveformCache
     from sentinel_kws.replay import (
         activations_by_threshold,
         stream_config_from,
         window_posteriors,
     )
-    from sentinel_kws.train.checkpoint import config_matches, load_checkpoint
 
-    if args.runtime == "onnxruntime" and args.onnx is None:
-        print("error: --onnx is required with --runtime onnxruntime", file=sys.stderr)
+    if args.policies:
+        return _cmd_policy_detection(args)
+    setup = _streaming_setup(args)
+    if setup is None:
         return 2
-    config = load_config(args.config)
-    checkpoint = load_checkpoint(args.checkpoint)
-    drifted = [s for s in config_matches(checkpoint, config) if s in MODEL_SECTIONS]
-    if drifted and not args.allow_config_drift:
-        print(
-            f"error: {args.checkpoint} was trained under a different {drifted} section "
-            f"than {config.source}; pass --allow-config-drift if you know why",
-            file=sys.stderr,
-        )
-        return 2
-    variant = _variant(checkpoint, config)
-    if variant is None:
-        return 2
-
-    if args.runtime == "pytorch":
-        import torch
-
-        torch.set_num_threads(args.threads)
-        runtime: Any = export.PyTorchRuntime(checkpoint.model)
-        backend, backend_package = "pytorch-cpu", "torch"
-    else:
-        runtime = export.OnnxRuntime(args.onnx, threads=args.threads)
-        if not _export_of(runtime, args):
-            return 2
-        backend, backend_package = "onnxruntime-cpu", "onnxruntime"
+    config, checkpoint, variant, runtime, backend, backend_package = setup
 
     splits = _splits_for(config)
     cache = WaveformCache.open(
@@ -1144,6 +1140,484 @@ def _cmd_detection(args: argparse.Namespace) -> int:
     print(
         f"at {configured}: {metrics['hits_by_threshold'][configured]} of "
         f"{metrics['clips']} clips hit, {len(times)} windows in {duration:.1f} s"
+    )
+    return 0
+
+
+# --- the policy grid ------------------------------------------------------------
+
+
+def _policy_setup(args: argparse.Namespace) -> tuple[Any, ...] | None:
+    """`_streaming_setup`, for the baseline only: the phase retrains nothing and the
+    music variant was not adopted."""
+    setup = _streaming_setup(args)
+    if setup is not None and setup[2]:
+        print(
+            f"error: the policy grid runs on baseline checkpoints; {args.checkpoint} is "
+            f"variant {setup[2][1:]}",
+            file=sys.stderr,
+        )
+        return None
+    return setup
+
+
+def _selection_for_eval(args: argparse.Namespace) -> results.ResultRecord | None:
+    """The committed selection record an eval-side run needs, or None after saying why.
+
+    Both gates are about order: the bars were registered before this run, and the
+    point it is judged at was chosen, and committed, before it.
+    """
+    from sentinel_kws import policy_eval
+
+    repo = Path(__file__).resolve().parents[2]
+    found = list(
+        policy_eval.preregistration_problems(
+            repo, repo / "manifests" / reporting.POLICY_CRITERIA_NAME
+        )
+    )
+    chosen = [
+        r
+        for r in results.load_records(args.results_dir)
+        if r.task == reporting.TASK_POLICY_SELECTION
+    ]
+    if not found and (
+        len(chosen) != 1
+        or not policy_eval.is_committed(repo, Path(args.results_dir) / chosen[0].filename)
+    ):
+        found.append(
+            f"an eval-side run needs exactly one committed policy-selection record in "
+            f"{args.results_dir}; run `sentinel select-policy` on the dev runs and "
+            "commit it first"
+        )
+    for problem in found:
+        print(f"error: {problem}", file=sys.stderr)
+    return None if found else chosen[0]
+
+
+def _published(
+    args: argparse.Namespace, kind: str, task: str, seed: int | None
+) -> results.ResultRecord | None:
+    """The one published record of `task` at `seed`, which parity is checked against."""
+    found = [
+        r
+        for r in results.load_records(args.results_dir)
+        if r.kind == kind and r.task == task and r.provenance.seed == seed
+    ]
+    if len(found) != 1:
+        print(
+            f"error: parity needs exactly one {task!r} record at seed {seed} in "
+            f"{args.results_dir}, found {len(found)}",
+            file=sys.stderr,
+        )
+        return None
+    return found[0]
+
+
+def _cmd_policy_false_activation(args: argparse.Namespace) -> int:
+    """Replay one half of MUSAN under every policy of the grid, from one pass.
+
+    Only the half's own recordings are scored. Each is checked, as it is scored,
+    against the published run's detail: `mean5` must give the same firings, word by
+    word at every threshold, or the run stops and writes nothing.
+    """
+    from sentinel_kws import detail, policy, policy_eval, replay, streaming
+    from sentinel_kws.data import half_split, musan, music_split
+    from sentinel_kws.data.wavio import int16_to_float32
+    from sentinel_kws.policy_selection import SUBSETS
+
+    if args.half == "eval" and _selection_for_eval(args) is None:
+        return 2
+    setup = _policy_setup(args)
+    if setup is None:
+        return 2
+    config, checkpoint, _, runtime, backend, backend_package = setup
+
+    for path in (args.halves, args.music_split):
+        if not Path(path).is_file():
+            print(f"error: no split manifest at {path}", file=sys.stderr)
+            return 2
+    halves, music = half_split.load(args.halves), music_split.load(args.music_split)
+    manifests = {"speech": halves, "music": music, "noise": halves}
+    split_paths = {"speech": args.halves, "music": args.music_split, "noise": args.halves}
+    wanted = {
+        "speech": half_split.members(halves, "speech", args.half),
+        "music": half_split.music_members(music, args.half),
+        "noise": half_split.members(halves, "noise", args.half),
+    }
+    found = [*half_split.problems(halves), *music_split.problems(music)]
+    found += [f"the {args.half} half of {s} is empty" for s in SUBSETS if not wanted[s]]
+    sources = {}
+    for subset in SUBSETS:
+        source = _published(
+            args,
+            results.KIND_FALSE_ACTIVATION.name,
+            reporting.false_activation_task(subset),
+            checkpoint.seed,
+        )
+        if source is None:
+            return 2
+        sources[subset] = source
+    if len({r.detail for r in sources.values()}) != 1:
+        found.append("the published subset records do not share one run's detail file")
+    for problem in found:
+        print(f"error: {problem}", file=sys.stderr)
+    if found:
+        return 1
+    first = sources["speech"]
+    payload = _detail_of(first, Path(args.results_dir) / first.filename)
+    if isinstance(payload, int):
+        return payload
+    published_rows = {r["name"]: r for r in detail.decode(payload)[1]}
+
+    archive = musan.MusanArchive(args.archive)
+    stream = replay.stream_config_from(config)
+    thresholds = [float(t) for t in config.eval.threshold_sweep]
+    labels = [results.threshold_label(t) for t in thresholds]
+
+    rows: list[dict[str, Any]] = []
+    seconds = dict.fromkeys(SUBSETS, 0.0)
+    windows = 0
+    for recording in archive.recordings(config.data.sample_rate):
+        subset = recording.subset
+        if recording.name not in wanted.get(subset, ()):
+            continue
+        start = time.perf_counter()
+        times, posteriors = replay.window_posteriors(
+            int16_to_float32(recording.samples),
+            config.data.sample_rate,
+            config.features,
+            stream,
+            runtime,
+        )
+        swept = replay.activations_by_policy(
+            times, posteriors, stream, policy.GRID, thresholds
+        )
+        seconds[subset] += time.perf_counter() - start
+        try:
+            if recording.name not in published_rows:
+                raise policy_eval.ParityError(
+                    f"mean5 does not reproduce the published run: {recording.name} "
+                    "is not in it"
+                )
+            policy_eval.check_recording_parity(
+                published_rows[recording.name],
+                recording.samples.size,
+                streaming.scored_seconds(recording.samples.size, stream),
+                swept[policy.CURRENT.label],
+            )
+        except policy_eval.ParityError as error:
+            print(f"error: {error}. Nothing was written.", file=sys.stderr)
+            return 1
+        windows += len(times)
+        rows.append(
+            detail.policy_row(
+                name=recording.name,
+                subset=subset,
+                samples=recording.samples.size,
+                scored_seconds_by_policy={
+                    p.label: streaming.scored_seconds(recording.samples.size, p.apply(stream))
+                    for p in policy.GRID
+                },
+                detections={
+                    label: {results.threshold_label(t): d for t, d in by_t.items()}
+                    for label, by_t in swept.items()
+                },
+            )
+        )
+        if len(rows) % 50 == 0:
+            print(f"{len(rows)} recordings, {windows} windows", flush=True)
+
+    # Reached only if the MD5 matched; see `_cmd_false_activation`.
+    seen = {r["name"] for r in rows}
+    for subset in SUBSETS:
+        if manifests[subset]["archive_sha256"] != archive.sha256:
+            found.append(f"{split_paths[subset]} was built from another archive")
+        if missing := sorted(wanted[subset] - seen):
+            found.append(f"{args.half} recordings absent from the archive: {missing[:5]}")
+    for problem in found:
+        print(f"error: {problem}", file=sys.stderr)
+    if found:
+        return 1
+
+    device = results.DeviceInfo(
+        description=results.describe_cpu(), backend=backend, threads=args.threads
+    )
+    records = []
+    for subset in SUBSETS:
+        mine = sorted((r for r in rows if r["subset"] == subset), key=lambda r: r["name"])
+        split_sha256 = results.normalised_digest(split_paths[subset])
+        records.append(
+            results.ResultRecord(
+                kind=results.KIND_FALSE_ACTIVATION_POLICY.name,
+                task=reporting.policy_false_activation_task(subset, args.half),
+                provenance=results.build_provenance(
+                    config=to_mapping(config),
+                    input_hash=results.hash_mapping(
+                        {
+                            "archive_sha256": archive.sha256,
+                            "subset": subset,
+                            "half": args.half,
+                            "split_sha256": split_sha256,
+                        }
+                    ),
+                    device=device,
+                    seeds=(checkpoint.seed,),
+                    backend_package=backend_package,
+                    results_dir=args.results_dir,
+                ),
+                duration_seconds=seconds[subset],
+                metrics={
+                    "audio_corpus": musan.CORPUS,
+                    "audio_subset": f"{subset}-{args.half}",
+                    "audio_version": musan.VERSION,
+                    "audio_archive_md5": archive.md5,
+                    "audio_archive_sha256": archive.sha256,
+                    "audio_files": len(mine),
+                    "audio_seconds": sum(r["samples"] for r in mine)
+                    / config.data.sample_rate,
+                    "audio_tracks": [r["name"] for r in mine],
+                    "split_sha256": split_sha256,
+                    "threshold": stream.threshold,
+                    "half": args.half,
+                    "grid_version": policy.GRID_VERSION,
+                    "parity_source": sources[subset].filename,
+                    **_grid_counts(mine, labels),
+                },
+                notes=args.notes or f"checkpoint {args.checkpoint}",
+            )
+        )
+    return _write_run(
+        args,
+        records,
+        detail.encode(detail.policy_header(policy.GRID_VERSION, labels), rows),
+        f"false-activation-policy-musan-{args.half}",
+    )
+
+
+def _grid_counts(
+    rows: Sequence[Mapping[str, Any]], thresholds: Sequence[str]
+) -> dict[str, Any]:
+    """The `*_by_policy` metrics, summed from the run's own detail rows."""
+    from collections import Counter
+
+    from sentinel_kws import policy
+    from sentinel_kws.labels import TARGET_WORDS
+
+    seconds, counts, by_word = {}, {}, {}
+    for p in (p.label for p in policy.GRID):
+        seconds[p] = math.fsum(r["scored_seconds_by_policy"][p] for r in rows)
+        counts[p], by_word[p] = {}, {}
+        for t in thresholds:
+            fired: Counter[str] = Counter()
+            for r in rows:
+                fired.update(r["counts"][p][t])
+            counts[p][t] = sum(fired.values())
+            by_word[p][t] = {w: fired[w] for w in TARGET_WORDS}
+    return {
+        "scored_seconds_by_policy": seconds,
+        "count_by_policy": counts,
+        "labels_by_policy": by_word,
+    }
+
+
+def _write_run(
+    args: argparse.Namespace,
+    records: list[results.ResultRecord],
+    payload: bytes,
+    detail_task: str,
+) -> int:
+    """One run's records and the detail file they bind, all or none."""
+    detail_name = results.detail_filename(detail_task, records[0].provenance)
+    reference = results.DetailFile(
+        path=PurePosixPath(results.DETAIL_DIR, detail_name).as_posix(),
+        sha256=results.normalised_digest_of(payload),
+    )
+    records = [dataclasses.replace(r, detail=reference) for r in records]
+    detail_path = Path(args.results_dir, results.DETAIL_DIR, detail_name)
+    clashes = [
+        r.filename for r in records if (Path(args.results_dir) / r.filename).exists()
+    ] + ([str(detail_path)] if detail_path.exists() else [])
+    if clashes and not args.overwrite:
+        print(
+            f"error: {clashes} already exist in {args.results_dir}; pass --overwrite "
+            "to replace them. Nothing was written.",
+            file=sys.stderr,
+        )
+        return 1
+    for record in records:
+        _write(record, args)
+    # Guarded by itself: the detail carries no provenance of its own, only theirs.
+    results.check_checkout_unmoved(args.git_at_start, records[0])
+    detail_path.parent.mkdir(parents=True, exist_ok=True)
+    detail_path.write_bytes(payload)
+    print(f"wrote {detail_path} ({len(payload)} bytes)")
+    return 0
+
+
+def _cmd_policy_detection(args: argparse.Namespace) -> int:
+    """Score the split's detection stream under every policy of the grid, one pass.
+
+    `mean5` is checked against the published detection record of this split and seed
+    before anything is written. The test split is an eval-side run: it needs the
+    registered bars and the committed selection, whose point it also compares with
+    `mean5` for latency over the clips both hit.
+    """
+    from sentinel_kws import detection, policy, policy_eval, policy_selection, replay
+    from sentinel_kws.data.cache import BackgroundBank, WaveformCache
+
+    selected = None
+    if args.split == "test":
+        selected = _selection_for_eval(args)
+        if selected is None:
+            return 2
+    setup = _policy_setup(args)
+    if setup is None:
+        return 2
+    config, checkpoint, _, runtime, backend, backend_package = setup
+    source = _published(
+        args,
+        results.KIND_DETECTION.name,
+        reporting.detection_task(args.split),
+        checkpoint.seed,
+    )
+    if source is None:
+        return 2
+
+    splits = _splits_for(config)
+    cache = WaveformCache.open(
+        args.cache_dir, splits, config.data.sample_rate, config.data.clip_samples
+    )
+    backgrounds = BackgroundBank.open(cache.directory, splits, args.split)
+    stream = replay.stream_config_from(config)
+    thresholds = [float(t) for t in config.eval.threshold_sweep]
+
+    clock = time.perf_counter()
+    plan = detection.build_plan(
+        splits,
+        backgrounds,
+        stream,
+        config.data.clip_samples,
+        split=args.split,
+        eval_seed=config.data.seed,
+    )
+    waveform = detection.render(plan, cache, backgrounds)
+    print(f"{len(plan.clip_keys)} clips", flush=True)
+    times, posteriors = replay.window_posteriors(
+        waveform, config.data.sample_rate, config.features, stream, runtime
+    )
+    swept = replay.activations_by_policy(times, posteriors, stream, policy.GRID, thresholds)
+    current = detection.score(plan, times, swept[policy.CURRENT.label], stream)
+    input_hash = results.hash_mapping(
+        {"manifest_hash": manifest_hash(splits), "plan": plan.to_dict()}
+    )
+    try:
+        if input_hash != source.provenance.input_hash:
+            raise policy_eval.ParityError(
+                f"mean5 does not reproduce {source.filename}: this stream is not the "
+                "one it scored"
+            )
+        policy_eval.check_detection_parity(current, source)
+    except policy_eval.ParityError as error:
+        print(f"error: {error}. Nothing was written.", file=sys.stderr)
+        return 1
+
+    common = None
+    if selected is not None:
+        common = policy_eval.latency_common(
+            plan,
+            stream,
+            swept,
+            policy_selection.point(
+                policy.CURRENT.label, results.threshold_label(stream.threshold)
+            ),
+            policy_selection.point(
+                selected.metrics["selected_policy"], selected.metrics["selected_threshold"]
+            ),
+        )
+    shared = (
+        "split",
+        "clips",
+        "clips_by_word",
+        "audio_seconds",
+        "tolerance_seconds",
+        "gap_seconds",
+        "threshold",
+    )
+    record = results.ResultRecord(
+        kind=results.KIND_DETECTION_POLICY.name,
+        task=reporting.policy_detection_task(args.split),
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=input_hash,
+            device=results.DeviceInfo(
+                description=results.describe_cpu(), backend=backend, threads=args.threads
+            ),
+            seeds=(checkpoint.seed,),
+            backend_package=backend_package,
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=time.perf_counter() - clock,
+        metrics={
+            **{key: current[key] for key in shared},
+            "grid_version": policy.GRID_VERSION,
+            "parity_source": source.filename,
+            "latency_common": common,
+            **policy_eval.score_detection(plan, times, swept, stream),
+        },
+        notes=args.notes or f"checkpoint {args.checkpoint}",
+    )
+    _write(record, args)
+    return 0
+
+
+def _cmd_select_policy(args: argparse.Namespace) -> int:
+    """Apply `policy_selection.RULE` to the validation and dev-half grid records.
+
+    Arithmetic on committed bytes, like `select-threshold`; the record keeps every
+    count it compared, and its kind re-applies the rule to them on load.
+    """
+    from sentinel_kws import policy, policy_selection, replay
+
+    config = load_config(args.config)
+    clock = time.perf_counter()
+    try:
+        metrics = policy_selection.gather(
+            results.load_records(args.results_dir),
+            reporting.policy_detection_task("val"),
+            {
+                s: reporting.policy_false_activation_task(s, "dev")
+                for s in policy_selection.SUBSETS
+            },
+            policy_selection.point(
+                policy.CURRENT.label,
+                results.threshold_label(replay.stream_config_from(config).threshold),
+            ),
+        )
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    record = results.ResultRecord(
+        kind=results.KIND_POLICY_SELECTION.name,
+        task=reporting.TASK_POLICY_SELECTION,
+        provenance=results.build_provenance(
+            config=to_mapping(config),
+            input_hash=results.hash_mapping(
+                {
+                    name: results.normalised_digest(Path(args.results_dir) / name)
+                    for name in metrics["source_records"]
+                }
+            ),
+            device=results.DeviceInfo(description=results.describe_cpu(), backend="python"),
+            results_dir=args.results_dir,
+        ),
+        duration_seconds=time.perf_counter() - clock,
+        metrics=metrics,
+        notes=args.notes,
+    )
+    _write(record, args)
+    print(
+        f"selected {metrics['selected_policy']}@{metrics['selected_threshold']} of "
+        f"{len(metrics['feasible_points'])} feasible points"
     )
     return 0
 
@@ -2091,6 +2565,19 @@ def build_parser() -> argparse.ArgumentParser:
     false_activation.add_argument(
         "--notes", default="", help="free text stored in every record"
     )
+    false_activation.add_argument(
+        "--half",
+        choices=("dev", "eval"),
+        default=None,
+        help="replay only this half of MUSAN under the whole policy grid; eval needs "
+        "the registered bars and the committed selection record",
+    )
+    false_activation.add_argument(
+        "--halves", type=Path, default=DEFAULT_HALVES_SPLIT, help="the speech/noise split"
+    )
+    false_activation.add_argument(
+        "--music-split", type=Path, default=DEFAULT_MUSIC_SPLIT, help="the music split"
+    )
     false_activation.set_defaults(handler=_cmd_false_activation)
 
     detection_cmd = subparsers.add_parser(
@@ -2132,6 +2619,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--overwrite", action="store_true", help="replace a same-day record"
     )
     detection_cmd.add_argument("--notes", default="", help="free text stored in the record")
+    detection_cmd.add_argument(
+        "--policies",
+        action="store_true",
+        help="score the whole policy grid; --split test needs the registered bars and "
+        "the committed selection record",
+    )
     detection_cmd.set_defaults(handler=_cmd_detection)
 
     reproduce = subparsers.add_parser(
@@ -2225,6 +2718,23 @@ def build_parser() -> argparse.ArgumentParser:
     select.add_argument("--overwrite", action="store_true", help="replace a same-day record")
     select.add_argument("--notes", default="", help="free text stored in the record")
     select.set_defaults(handler=_cmd_select_threshold)
+
+    select_policy = subparsers.add_parser(
+        "select-policy",
+        help="choose one trigger policy point from the validation and dev-half grid "
+        "records, by the rule committed before they ran, and record it",
+    )
+    select_policy.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    select_policy.add_argument(
+        "--results-dir", type=Path, default=DEFAULT_RESULTS_DIR, help="where the record goes"
+    )
+    select_policy.add_argument(
+        "--overwrite", action="store_true", help="replace a same-day record"
+    )
+    select_policy.add_argument("--notes", default="", help="free text stored in the record")
+    select_policy.set_defaults(handler=_cmd_select_policy)
 
     checksum = subparsers.add_parser(
         "checksum", help="regenerate or verify the results checksum manifest"
