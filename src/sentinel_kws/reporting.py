@@ -1887,8 +1887,7 @@ def check_criteria(records: Iterable[ResultRecord], criteria: Mapping[str, Any])
             )
     if problems:
         raise CriteriaDrift(
-            f"{criteria.get('name', CRITERIA_NAME)} is authoritative and the records "
-            "have moved: "
+            f"{CRITERIA_NAME} is authoritative and the records have moved: "
             + "; ".join(problems)
             + ". The bars were committed before the runs they judge and are not updated "
             "to follow a rerun. Find out why the baseline records changed."

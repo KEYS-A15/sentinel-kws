@@ -744,7 +744,7 @@ failures would be fitted to the evaluation.
 **Does any aggregator beat mean5's trade-off frontier?** At 0.5, `mean5` already hits 0.8949–0.9055 of test commands, against 0.6021–0.6289 at the shipped 0.85, so lowering the threshold alone recovers most detections, at a false-activation cost. The question is whether max, a vote or shorter smoothing reaches a better (hit rate, false-activation rate) point than any threshold of `mean5`.
 <!-- sentinel:report policy_framing end -->
 
-The rule, the criteria and the bars below were committed in
+The rule and the criteria below were committed in
 `manifests/policy-criteria.json` before any run of the policy grid. Nothing is
 retrained: every point is the baseline checkpoints under another trigger, replayed
 through the same `streaming.py` state machine.
@@ -754,7 +754,20 @@ at every threshold, word and seed. The test command-only accuracy and confusion.
 Every current-policy MUSAN rate: whole-subset and per seed, and the first seed's
 breakdown and genre tables. The held-out music rates for both models. So the
 current policy's eval-half rates are known before this phase starts; the unseen
-numbers are every other policy's, which is why the bars come from the current one.
+numbers are every other policy's.
+
+**The criteria were changed before any grid run.** The first registration (commit
+`1625e2a`) judged every seed against one bar taken across the baseline's seeds:
+the best seed's test hit rate, and the worst seed's false-activation rate on each
+eval half. Both were replaced by a comparison of each seed with its own `mean5` at
+the configured threshold. Every policy is replayed on the same posteriors and audio
+as that baseline, so the paired comparison is exact, and the spread between seeds
+need not be allowed as slack: a worst-seed bar would have let the selected point
+raise false activations on the quieter seeds and still pass. The change moves the
+two criteria in opposite directions. The false-activation criterion is tighter or
+equal on every seed. The detection criterion is easier or equal on every seed,
+because its old bar was the best seed's. No run of the grid existed when this was
+changed, so nothing here was chosen after seeing a result.
 
 **The dev and eval halves.** Music dev is the artist split's train side and eval its
 held-out side. The held-out side was already used to judge the music variant, so it
@@ -786,8 +799,8 @@ admit a lucky policy; the per-seed eval criteria are the guard against that.
 
 **The criteria,** applied to the selected point, per seed:
 
-1. **Detection.** On test, the selected point's hit rate exceeds the baseline's best seed, 0.6289, on all three seeds.
-2. **False activations.** On the eval half of each of speech, music and noise, the selected point's rate on every seed is at most the baseline's worst-seed rate on that half: 40.83 per scored hour on speech, 57.30 on music and 72.83 on noise.
+1. **Detection.** On test, on every seed, the selected point's hit rate is strictly above that same seed's mean5@0.85 hit rate, with no margin.
+2. **False activations.** On the eval half of each of speech, music and noise, on every seed, the selected point's false-activation rate per scored hour is at most that same seed's mean5@0.85 rate on that half, compared as exact fractions of count over scored seconds.
 3. **Frontier.** The selected point is not a mean5 point. If the rule selects a mean5 point, the verdict is "no aggregator beats mean5; threshold alone is the lever", whatever criteria 1 and 2 say.
 
 **Verdicts.**
@@ -811,8 +824,8 @@ Selected point: PENDING.
 <!-- sentinel:report policy_verdict begin -->
 #### Verdict: PENDING
 
-- **1. Detection: PENDING.** No record yet; the bar is 0.6289.
-- **2. False activations: PENDING.** No record yet; the bars are 40.83 on speech, 57.30 on music, 72.83 on noise.
+- **1. Detection: PENDING.** No record yet.
+- **2. False activations: PENDING.** No record yet.
 - **3. Frontier: PENDING.** No selection record yet.
 <!-- sentinel:report policy_verdict end -->
 

@@ -412,7 +412,7 @@ def test_report_refuses_to_render_over_a_moved_baseline(workspace, monkeypatch, 
     readme, records = workspace
     criteria = reporting.load_criteria()
     criteria["bars"]["noise_worst"] = {**criteria["bars"]["noise_worst"], "value": "1.00"}
-    monkeypatch.setattr(reporting, "load_criteria", lambda *_: criteria)
+    monkeypatch.setattr(reporting, "load_criteria", lambda: criteria)
     root = Path(results.__file__).resolve().parents[2]
     for flag in ((), ("--check",)):
         assert _report(readme, root / "results", *flag) == 1

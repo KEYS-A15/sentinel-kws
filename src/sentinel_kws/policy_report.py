@@ -7,7 +7,8 @@ it renders through the same helpers.
 Decisions, and what each guards against:
 
 - **The criteria render from the manifest, never from records,** as the music
-  criteria do: a bar recomputed from a rerun would be a bar chosen after the fact.
+  criteria do. They fix no number: each seed is judged against its own `mean5`, read
+  from the same record as the point it judges.
 - **The whole frontier is drawn, whatever the verdict,** so a reader sees every
   point rather than the one the rule chose.
 - **The verdict is read off records at the selected point only.** A point that looks
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
 from sentinel_kws import policy as policies
@@ -131,8 +133,8 @@ def _half_task(subset: str, half: str) -> str:
 
 
 def _halves(records: Sequence[ResultRecord], criteria: Mapping[str, Any]) -> str:
-    """`mean5` on every half at the configured threshold: where the eval bars come
-    from, and how little audio some of them rest on."""
+    """`mean5` on every half at the configured threshold: the rates a point is held
+    to, and how little audio some of them rest on."""
     threshold = criteria["threshold"]
     grouped = reporting._by_task(records)
     noise = []
@@ -163,57 +165,72 @@ def _halves(records: Sequence[ResultRecord], criteria: Mapping[str, Any]) -> str
 # --- the verdict --------------------------------------------------------------
 
 
-def _judge_detection(runs: _Runs, bar: str) -> tuple[bool | None, str]:
+def _judge_detection(runs: _Runs, threshold: str) -> tuple[bool | None, str]:
     chosen = runs.chosen
     if chosen is None or len(runs.test) < 3:
-        return None, f"No record yet; the bar is {bar}."
+        return None, "No record yet."
+    reference = point(_CURRENT, threshold)
     values = {s: _hit_rate(r, chosen) for s, r in runs.test.items()}
-    m = next(iter(runs.test.values())).metrics
-    reference = point(_CURRENT, threshold_label(m["threshold"]))
-    change = " / ".join(
-        f"{values[s] - _hit_rate(runs.test[s], reference):+.4f}" for s in sorted(values)
-    )
-    failing = [s for s in sorted(values) if not values[s] > float(bar)]
+    own = {s: _hit_rate(r, reference) for s, r in runs.test.items()}
+    failing = [s for s in sorted(values) if not values[s] > own[s]]
     detail = (
-        f"Test hit rate {_seeds(values, 4)}, against a bar of strictly above {bar}; "
-        f"change from `{reference}` per seed {change}."
+        f"Test hit rate {_seeds(values, 4)} against each seed's own `{reference}` at "
+        f"{_seeds(own, 4)}."
     )
     if failing:
-        detail += f" {reporting._seed_list(failing).capitalize()} not above it."
+        theirs = ", ".join(
+            f"seed {s} at {format_cell(values[s], 4)} against its own "
+            f"{format_cell(own[s], 4)}"
+            for s in failing
+        )
+        detail += f" Not strictly above: {theirs}."
     return not failing, detail
 
 
-def _judge_false_activations(
-    runs: _Runs, bars: Mapping[str, str]
-) -> tuple[bool | None, str]:
+def _exact_rate(record: ResultRecord, name: str) -> Fraction:
+    """Count over scored seconds, exactly: shorter smoothing scores more seconds of
+    the same files, so counts alone do not compare and a float tie could fall either
+    way."""
+    policy, t = parse(name)
+    return Fraction(record.metrics["count_by_policy"][policy.label][t]) / Fraction(
+        record.metrics["scored_seconds_by_policy"][policy.label]
+    )
+
+
+def _judge_false_activations(runs: _Runs, threshold: str) -> tuple[bool | None, str]:
     chosen = runs.chosen
     if chosen is None or any(len(runs.eval[s]) < 3 for s in SUBSETS):
-        return None, "No record yet; the bars are " + ", ".join(
-            f"{bars[s]} on {s}" for s in SUBSETS
-        ) + "."
+        return None, "No record yet."
+    reference = point(_CURRENT, threshold)
     passed, parts = True, []
     for subset in SUBSETS:
-        values = {s: _rate(r, chosen) for s, r in runs.eval[subset].items()}
-        failing = [s for s in sorted(values) if values[s] > float(bars[subset])]
+        records = runs.eval[subset]
+        values = {s: _rate(r, chosen) for s, r in records.items()}
+        own = {s: _rate(r, reference) for s, r in records.items()}
+        failing = [
+            s
+            for s in sorted(records)
+            if _exact_rate(records[s], chosen) > _exact_rate(records[s], reference)
+        ]
         if failing:
             passed = False
-            theirs = ", ".join(f"seed {s} at {format_cell(values[s], 2)}" for s in failing)
-            parts.append(
-                f"{subset}: {theirs} per scored hour, above {bars[subset]} (all seeds "
-                f"{_seeds(values, 2)})"
+            theirs = ", ".join(
+                f"seed {s} at {format_cell(values[s], 2)} against its own "
+                f"{format_cell(own[s], 2)}"
+                for s in failing
             )
+            parts.append(f"{subset}: {theirs} per scored hour")
         else:
             parts.append(
-                f"{subset}: {_seeds(values, 2)} per scored hour, at or below "
-                f"{bars[subset]}"
+                f"{subset}: {_seeds(values, 2)} per scored hour, each at most its own "
+                f"{_seeds(own, 2)}"
             )
     return passed, "; ".join(parts) + "."
 
 
 def _verdict(runs: _Runs, criteria: Mapping[str, Any]) -> str:
-    bars = {name: bar["value"] for name, bar in criteria["bars"].items()}
-    detection = _judge_detection(runs, bars["hit_best"])
-    false = _judge_false_activations(runs, {s: bars[f"{s}_eval_worst"] for s in SUBSETS})
+    detection = _judge_detection(runs, criteria["threshold"])
+    false = _judge_false_activations(runs, criteria["threshold"])
     chosen = runs.chosen
     if chosen is None:
         frontier = (None, "No selection record yet.")

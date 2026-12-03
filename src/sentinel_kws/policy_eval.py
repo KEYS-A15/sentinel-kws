@@ -8,14 +8,14 @@ Decisions, and what each guards against:
 
 - **Parity is a refusal, not a report.** The grid's `mean5` point must reproduce the
   published counts exactly, recording by recording. If it does not, the posteriors
-  or the trigger differ from the ones the bars came from, and every other policy's
+  or the trigger differ from the published baseline's, and every other policy's
   number would be compared against a baseline that was not rerun.
 - **Detection is scored on one instrument.** Every policy reads the stream laid out
   for five-window smoothing (`policy.within`); only its own warm-up changes how much
   gap audio it scored.
-- **Eval and test refuse to run unregistered.** The bars must be committed, unedited
-  since, in the history of `HEAD`; the file's text is compared with what that commit
-  holds, so a bar moved after a dev run cannot reach an eval run.
+- **Eval and test refuse to run unregistered.** The criteria must be committed,
+  unedited since, in the history of `HEAD`; the file is compared with what that commit
+  holds, so a criterion moved after a dev run cannot reach an eval run.
 """
 
 from __future__ import annotations
@@ -179,7 +179,7 @@ def _run(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def preregistration_problems(repo: Path, criteria: Path) -> tuple[str, ...]:
-    """Why an eval-side run may not start; empty when the bars are registered."""
+    """Why an eval-side run may not start; empty when the criteria are registered."""
     if not criteria.is_file():
         return (f"no criteria file at {criteria}",)
     now = json.loads(criteria.read_text(encoding="utf-8"))
@@ -200,9 +200,9 @@ def preregistration_problems(repo: Path, criteria: Path) -> tuple[str, ...]:
         return (f"{criteria.name} differs from what {commit[:12]} registered",)
     text = readme.stdout.decode("utf-8")
     return tuple(
-        f"bar {name} = {bar['value']} is not in README.md at {commit[:12]}"
-        for name, bar in now["bars"].items()
-        if bar["value"] not in text
+        f"criterion {number} is not in README.md at {commit[:12]}"
+        for number, criterion in enumerate(now["criteria"], 1)
+        if criterion not in text
     )
 
 

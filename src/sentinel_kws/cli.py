@@ -1164,7 +1164,7 @@ def _policy_setup(args: argparse.Namespace) -> tuple[Any, ...] | None:
 def _selection_for_eval(args: argparse.Namespace) -> results.ResultRecord | None:
     """The committed selection record an eval-side run needs, or None after saying why.
 
-    Both gates are about order: the bars were registered before this run, and the
+    Both gates are about order: the criteria were registered before this run, and the
     point it is judged at was chosen, and committed, before it.
     """
     from sentinel_kws import policy_eval
@@ -1459,7 +1459,7 @@ def _cmd_policy_detection(args: argparse.Namespace) -> int:
 
     `mean5` is checked against the published detection record of this split and seed
     before anything is written. The test split is an eval-side run: it needs the
-    registered bars and the committed selection, whose point it also compares with
+    registered criteria and the committed selection, whose point it also compares with
     `mean5` for latency over the clips both hit.
     """
     from sentinel_kws import detection, policy, policy_eval, policy_selection, replay
@@ -2228,10 +2228,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     records = results.load_records(results_dir)
     try:
-        for name in (reporting.CRITERIA_NAME, reporting.POLICY_CRITERIA_NAME):
-            reporting.check_criteria(
-                records, reporting.load_criteria(reporting.criteria_path(name))
-            )
+        reporting.check_criteria(records, reporting.load_criteria())
     except reporting.CriteriaDrift as drift:
         print(f"error: {drift}", file=sys.stderr)
         return 1
@@ -2584,7 +2581,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("dev", "eval"),
         default=None,
         help="replay only this half of MUSAN under the whole policy grid; eval needs "
-        "the registered bars and the committed selection record",
+        "the registered criteria and the committed selection record",
     )
     false_activation.add_argument(
         "--halves", type=Path, default=DEFAULT_HALVES_SPLIT, help="the speech/noise split"
@@ -2636,7 +2633,7 @@ def build_parser() -> argparse.ArgumentParser:
     detection_cmd.add_argument(
         "--policies",
         action="store_true",
-        help="score the whole policy grid; --split test needs the registered bars and "
+        help="score the whole policy grid; --split test needs the registered criteria and "
         "the committed selection record",
     )
     detection_cmd.set_defaults(handler=_cmd_detection)

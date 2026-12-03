@@ -123,11 +123,11 @@ def registered(tmp_path):
     _git(tmp_path, "init", "-q")
     criteria = tmp_path / "manifests" / "policy-criteria.json"
     criteria.parent.mkdir()
-    body = {"bars": {"noise": {"value": "12.34"}}, "preregistrations": {"policy": {}}}
+    body = {"criteria": ["no worse than its own"], "preregistrations": {"policy": {}}}
     criteria.write_text(json.dumps(body))
-    (tmp_path / "README.md").write_text("bar: 12.34\n")
+    (tmp_path / "README.md").write_text("1. no worse than its own\n")
     _git(tmp_path, "add", "-A")
-    _git(tmp_path, "commit", "-qm", "bars")
+    _git(tmp_path, "commit", "-qm", "criteria")
     body["preregistrations"]["policy"] = {"commit": _git(tmp_path, "rev-parse", "HEAD")}
     criteria.write_text(json.dumps(body))
     _git(tmp_path, "commit", "-qam", "name the commit")
@@ -139,12 +139,24 @@ def test_a_registered_criteria_file_has_no_problems(registered):
     assert policy_eval.preregistration_problems(repo, criteria) == ()
 
 
-def test_a_bar_edited_after_registration_is_refused(registered):
+def test_a_criterion_edited_after_registration_is_refused(registered):
     repo, criteria, body = registered
-    body["bars"]["noise"]["value"] = "99.99"
+    body["criteria"] = ["anything"]
     criteria.write_text(json.dumps(body))
     (problem,) = policy_eval.preregistration_problems(repo, criteria)
     assert "differs from what" in problem
+
+
+def test_a_criterion_the_readme_did_not_state_is_refused(registered):
+    repo, criteria, body = registered
+    body["criteria"] = ["never written down"]
+    criteria.write_text(json.dumps(body))
+    body["preregistrations"]["policy"] = {}
+    _git(repo, "commit", "-qam", "unstated")
+    body["preregistrations"]["policy"] = {"commit": _git(repo, "rev-parse", "HEAD")}
+    criteria.write_text(json.dumps(body))
+    (problem,) = policy_eval.preregistration_problems(repo, criteria)
+    assert "criterion 1 is not in README.md" in problem
 
 
 @pytest.mark.parametrize("commit", [None, "0" * 40])

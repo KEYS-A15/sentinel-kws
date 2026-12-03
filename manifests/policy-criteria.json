@@ -1,13 +1,12 @@
 {
-  "about": "The trigger-policy phase's selection rule, pass/fail criteria and bars, fixed before any run of the policy grid. Authoritative: sentinel report renders them from this file, never from records, and refuses to render if the baseline records no longer give these values. The records moved, not the bars. Never edit a value to match them.",
-  "name": "policy-criteria.json",
+  "about": "The trigger-policy phase's selection rule and pass/fail criteria, fixed before any run of the policy grid. Authoritative: sentinel report renders them from this file. Each seed is judged against its own mean5@0.85 on the same audio, so no number is fixed here. Never edit a criterion once a grid run exists.",
   "threshold": "0.85",
   "question": "Does any aggregator beat mean5's trade-off frontier?",
   "grid": "Mean over 1, 2, 3 or 5 windows; max over 3 or 5; a 2-of-3 or a 3-of-5 vote; each at every threshold of eval.threshold_sweep; cooldown 1.0 s (trigger-policy-grid-v1). mean5@0.85 is the current policy.",
   "rule": "A policy point is feasible if, for each of speech, music and noise, its 3-seed pooled dev false-activation rate (summed counts over summed scored seconds, compared as exact fractions) is at most that of mean5@0.85 on the same dev half. Choose the feasible point with the highest 3-seed sum of validation hits. Ties go to the highest threshold, then the smallest n, then the family order mean, max, vote. One policy for all seeds. mean5@0.85 is always feasible.",
   "criteria": [
-    "**Detection.** On test, the selected point's hit rate exceeds the baseline's best seed, 0.6289, on all three seeds.",
-    "**False activations.** On the eval half of each of speech, music and noise, the selected point's rate on every seed is at most the baseline's worst-seed rate on that half: 40.83 per scored hour on speech, 57.30 on music and 72.83 on noise.",
+    "**Detection.** On test, on every seed, the selected point's hit rate is strictly above that same seed's mean5@0.85 hit rate, with no margin.",
+    "**False activations.** On the eval half of each of speech, music and noise, on every seed, the selected point's false-activation rate per scored hour is at most that same seed's mean5@0.85 rate on that half, compared as exact fractions of count over scored seconds.",
     "**Frontier.** The selected point is not a mean5 point. If the rule selects a mean5 point, the verdict is \"no aggregator beats mean5; threshold alone is the lever\", whatever criteria 1 and 2 say."
   ],
   "verdicts": {
@@ -16,46 +15,5 @@
     "mean5": "no aggregator beats mean5; threshold alone is the lever",
     "other": "not adopted"
   },
-  "bars": {
-    "hit_best": {
-      "value": "0.6289",
-      "task": "detection",
-      "metric": "#hit_rate",
-      "pick": "max",
-      "precision": 4
-    },
-    "speech_eval_worst": {
-      "value": "40.83",
-      "task": "false-activation-musan-speech-eval",
-      "metric": "#rate_per_scored_hour",
-      "pick": "max",
-      "precision": 2
-    },
-    "music_eval_worst": {
-      "value": "57.30",
-      "task": "false-activation-musan-music-eval",
-      "metric": "#rate_per_scored_hour",
-      "pick": "max",
-      "precision": 2
-    },
-    "noise_eval_worst": {
-      "value": "72.83",
-      "task": "false-activation-musan-noise-eval",
-      "metric": "#rate_per_scored_hour",
-      "pick": "max",
-      "precision": 2
-    }
-  },
-  "preregistrations": {
-    "policy": {
-      "commit": "1625e2a534b0f4b41dc17c25b36f55d99ee387da",
-      "bars": ["hit_best", "speech_eval_worst", "music_eval_worst", "noise_eval_worst"],
-      "precedes": [
-        "false-activation-policy-musan-speech-eval",
-        "false-activation-policy-musan-music-eval",
-        "false-activation-policy-musan-noise-eval",
-        "detection-policy"
-      ]
-    }
-  }
+  "preregistrations": {}
 }
