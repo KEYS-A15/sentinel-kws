@@ -15,5 +15,16 @@
     "mean5": "no aggregator beats mean5; threshold alone is the lever",
     "other": "not adopted"
   },
-  "preregistrations": {}
+  "preregistrations": {
+    "policy": {
+      "commit": "71a890316d828403ecd1494e63aec91769efca7e",
+      "supersedes": "1625e2a534b0f4b41dc17c25b36f55d99ee387da",
+      "precedes": [
+        "false-activation-policy-musan-speech-eval",
+        "false-activation-policy-musan-music-eval",
+        "false-activation-policy-musan-noise-eval",
+        "detection-policy"
+      ]
+    }
+  }
 }

@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from sentinel_kws import (
     policy,
+    policy_eval,
     policy_report,
     policy_selection,
     reporting,
+    results,
 )
 from test_results import KIND_METRICS, _per_policy, _provenance, _record
 
@@ -150,6 +155,30 @@ def test_the_committed_criteria_are_paired_and_fix_no_bar():
     detection, false_activations, _ = criteria["criteria"]
     assert "that same seed's mean5@0.85 hit rate" in detection
     assert "that same seed's mean5@0.85 rate on that half" in false_activations
+
+
+def test_the_criteria_are_registered_and_precede_every_record_they_judge():
+    """The same check an eval-side run makes before starting; that the registration in
+    force replaced the first one rather than restating it; and, once the records it
+    judges exist, that each was written from a commit descending from it."""
+    root = Path(__file__).parents[1]
+    path = reporting.criteria_path(reporting.POLICY_CRITERIA_NAME)
+    assert policy_eval.preregistration_problems(root, path) == ()
+    entry = _committed()["preregistrations"][policy_eval.BLOCK]
+    assert sorted(entry["precedes"]) == sorted(
+        [reporting.policy_detection_task("test")]
+        + [reporting.policy_false_activation_task(s, "eval") for s in SUBSETS]
+    )
+
+    def descends(ancestor, commit):
+        command = ["git", "merge-base", "--is-ancestor", ancestor, commit]
+        return subprocess.run(command, cwd=root).returncode == 0
+
+    assert entry["commit"] != entry["supersedes"]
+    assert descends(entry["supersedes"], entry["commit"])
+    for record in results.load_records(root / "results"):
+        if record.task in entry["precedes"]:
+            assert descends(entry["commit"], record.provenance.git_commit), record.filename
 
 
 def test_before_any_run_everything_measured_is_pending():
