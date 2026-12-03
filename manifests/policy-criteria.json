@@ -46,5 +46,16 @@
       "precision": 2
     }
   },
-  "preregistrations": {}
+  "preregistrations": {
+    "policy": {
+      "commit": "1625e2a534b0f4b41dc17c25b36f55d99ee387da",
+      "bars": ["hit_best", "speech_eval_worst", "music_eval_worst", "noise_eval_worst"],
+      "precedes": [
+        "false-activation-policy-musan-speech-eval",
+        "false-activation-policy-musan-music-eval",
+        "false-activation-policy-musan-noise-eval",
+        "detection-policy"
+      ]
+    }
+  }
 }

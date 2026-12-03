@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from sentinel_kws import policy, policy_report, policy_selection, reporting, results
+from sentinel_kws import (
+    policy,
+    policy_eval,
+    policy_report,
+    policy_selection,
+    reporting,
+    results,
+)
 from test_results import KIND_METRICS, _per_policy, _provenance, _record
 
 THRESHOLDS = (0.5, 0.85)
@@ -131,6 +139,28 @@ def test_every_committed_bar_matches_the_baseline_records_and_is_stated():
         now = reporting._bar_now(grouped, bar, criteria["threshold"])
         assert now == bar["value"], name
         assert bar["value"] in stated, name
+
+
+def test_the_bars_are_registered_and_precede_every_record_they_judge():
+    """The same check an eval-side run makes before starting, and, once those records
+    exist, that each was written from a commit descending from the registration."""
+    root = Path(__file__).parents[1]
+    path = reporting.criteria_path(reporting.POLICY_CRITERIA_NAME)
+    assert policy_eval.preregistration_problems(root, path) == ()
+    entry = _committed()["preregistrations"][policy_eval.BLOCK]
+    assert sorted(entry["bars"]) == sorted(_committed()["bars"])
+    assert sorted(entry["precedes"]) == sorted(
+        [reporting.policy_detection_task("test")]
+        + [reporting.policy_false_activation_task(s, "eval") for s in SUBSETS]
+    )
+    for record in results.load_records(root / "results"):
+        if record.task in entry["precedes"]:
+            ancestry = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", entry["commit"],
+                 record.provenance.git_commit],
+                cwd=root,
+            )
+            assert ancestry.returncode == 0, record.filename
 
 
 def test_before_any_run_everything_measured_is_pending():

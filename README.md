@@ -957,6 +957,10 @@ uv run sentinel detection --policies --split val --checkpoint checkpoints/best_s
 uv run sentinel false-activation --half dev --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
                                     # the grid over MUSAN's dev halves, checked against the published run
 uv run sentinel select-policy       # apply the committed rule to the validation and dev records
+uv run sentinel false-activation --half eval --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid over MUSAN's eval halves, once the selection is committed
+uv run sentinel detection --policies --split test --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid on test detection, once the selection is committed
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and

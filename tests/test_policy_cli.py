@@ -14,11 +14,13 @@ from sentinel_kws import (
     detail,
     policy,
     policy_eval,
+    policy_report,
     replay,
     reporting,
     results,
     streaming,
 )
+from sentinel_kws.config import load_config
 from sentinel_kws.data import half_split, musan
 from sentinel_kws.labels import LABELS
 from test_cli import _SPLIT_ANNOTATIONS, _SPLIT_MEMBERS, trained  # noqa: F401
@@ -137,6 +139,13 @@ def test_the_phase_runs_end_to_end(published, monkeypatch, smoke_config_path):
     )
     assert _of(out, reporting.policy_false_activation_task("noise", "eval"))
     assert detail.problems(out) == ()
+    # `sentinel report` runs after the measurements, so it must render these records.
+    records = results.load_records(out)
+    sweep = load_config(smoke_config_path).eval.threshold_sweep
+    criteria = reporting.load_criteria(reporting.criteria_path(reporting.POLICY_CRITERIA_NAME))
+    sections = policy_report.sections(records, criteria, sweep)
+    assert reporting.PENDING not in sections["policy_selection"]
+    assert policy_report.frontier_svg(records, sweep).count('class="ring') > 0
 
 
 def test_a_grid_pass_that_cannot_reproduce_the_published_run_writes_nothing(
