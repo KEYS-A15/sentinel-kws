@@ -1,0 +1,710 @@
+{
+  "duration_seconds": 0.59302940001362,
+  "kind": "policy-selection",
+  "metrics": {
+    "clips": 3703,
+    "dev_counts": {
+      "music": {
+        "max3@0.5": 112330,
+        "max3@0.6": 72992,
+        "max3@0.7": 43266,
+        "max3@0.8": 21842,
+        "max3@0.85": 13748,
+        "max3@0.9": 7446,
+        "max3@0.95": 2682,
+        "max3@0.99": 316,
+        "max5@0.5": 122028,
+        "max5@0.6": 79809,
+        "max5@0.7": 47267,
+        "max5@0.8": 23841,
+        "max5@0.85": 14951,
+        "max5@0.9": 8026,
+        "max5@0.95": 2864,
+        "max5@0.99": 335,
+        "mean1@0.5": 103330,
+        "mean1@0.6": 67438,
+        "mean1@0.7": 40353,
+        "mean1@0.8": 20622,
+        "mean1@0.85": 13041,
+        "mean1@0.9": 7109,
+        "mean1@0.95": 2580,
+        "mean1@0.99": 300,
+        "mean2@0.5": 86223,
+        "mean2@0.6": 53466,
+        "mean2@0.7": 30653,
+        "mean2@0.8": 14896,
+        "mean2@0.85": 9202,
+        "mean2@0.9": 4857,
+        "mean2@0.95": 1679,
+        "mean2@0.99": 205,
+        "mean3@0.5": 76468,
+        "mean3@0.6": 45923,
+        "mean3@0.7": 25558,
+        "mean3@0.8": 12018,
+        "mean3@0.85": 7277,
+        "mean3@0.9": 3826,
+        "mean3@0.95": 1274,
+        "mean3@0.99": 153,
+        "mean5@0.5": 63807,
+        "mean5@0.6": 36688,
+        "mean5@0.7": 19509,
+        "mean5@0.8": 8622,
+        "mean5@0.85": 5062,
+        "mean5@0.9": 2524,
+        "mean5@0.95": 812,
+        "mean5@0.99": 91,
+        "vote2of3@0.5": 77368,
+        "vote2of3@0.6": 47316,
+        "vote2of3@0.7": 26857,
+        "vote2of3@0.8": 12919,
+        "vote2of3@0.85": 7900,
+        "vote2of3@0.9": 4203,
+        "vote2of3@0.95": 1429,
+        "vote2of3@0.99": 168,
+        "vote3of5@0.5": 64823,
+        "vote3of5@0.6": 38295,
+        "vote3of5@0.7": 21087,
+        "vote3of5@0.8": 9726,
+        "vote3of5@0.85": 5845,
+        "vote3of5@0.9": 3065,
+        "vote3of5@0.95": 988,
+        "vote3of5@0.99": 120
+      },
+      "noise": {
+        "max3@0.5": 3716,
+        "max3@0.6": 2476,
+        "max3@0.7": 1601,
+        "max3@0.8": 850,
+        "max3@0.85": 597,
+        "max3@0.9": 367,
+        "max3@0.95": 186,
+        "max3@0.99": 42,
+        "max5@0.5": 3954,
+        "max5@0.6": 2658,
+        "max5@0.7": 1711,
+        "max5@0.8": 912,
+        "max5@0.85": 653,
+        "max5@0.9": 400,
+        "max5@0.95": 200,
+        "max5@0.99": 45,
+        "mean1@0.5": 3479,
+        "mean1@0.6": 2313,
+        "mean1@0.7": 1486,
+        "mean1@0.8": 798,
+        "mean1@0.85": 555,
+        "mean1@0.9": 342,
+        "mean1@0.95": 182,
+        "mean1@0.99": 40,
+        "mean2@0.5": 3073,
+        "mean2@0.6": 2033,
+        "mean2@0.7": 1268,
+        "mean2@0.8": 680,
+        "mean2@0.85": 458,
+        "mean2@0.9": 276,
+        "mean2@0.95": 145,
+        "mean2@0.99": 32,
+        "mean3@0.5": 2864,
+        "mean3@0.6": 1888,
+        "mean3@0.7": 1158,
+        "mean3@0.8": 609,
+        "mean3@0.85": 401,
+        "mean3@0.9": 249,
+        "mean3@0.95": 131,
+        "mean3@0.99": 31,
+        "mean5@0.5": 2586,
+        "mean5@0.6": 1673,
+        "mean5@0.7": 1015,
+        "mean5@0.8": 508,
+        "mean5@0.85": 356,
+        "mean5@0.9": 208,
+        "mean5@0.95": 113,
+        "mean5@0.99": 24,
+        "vote2of3@0.5": 2882,
+        "vote2of3@0.6": 1905,
+        "vote2of3@0.7": 1190,
+        "vote2of3@0.8": 626,
+        "vote2of3@0.85": 426,
+        "vote2of3@0.9": 264,
+        "vote2of3@0.95": 134,
+        "vote2of3@0.99": 30,
+        "vote3of5@0.5": 2612,
+        "vote3of5@0.6": 1724,
+        "vote3of5@0.7": 1052,
+        "vote3of5@0.8": 536,
+        "vote3of5@0.85": 379,
+        "vote3of5@0.9": 232,
+        "vote3of5@0.95": 122,
+        "vote3of5@0.99": 27
+      },
+      "speech": {
+        "max3@0.5": 65498,
+        "max3@0.6": 46637,
+        "max3@0.7": 31292,
+        "max3@0.8": 18543,
+        "max3@0.85": 13054,
+        "max3@0.9": 8125,
+        "max3@0.95": 3690,
+        "max3@0.99": 632,
+        "max5@0.5": 71188,
+        "max5@0.6": 50460,
+        "max5@0.7": 33676,
+        "max5@0.8": 19830,
+        "max5@0.85": 13849,
+        "max5@0.9": 8578,
+        "max5@0.95": 3859,
+        "max5@0.99": 643,
+        "mean1@0.5": 61482,
+        "mean1@0.6": 44190,
+        "mean1@0.7": 29933,
+        "mean1@0.8": 17929,
+        "mean1@0.85": 12727,
+        "mean1@0.9": 7958,
+        "mean1@0.95": 3638,
+        "mean1@0.99": 624,
+        "mean2@0.5": 45988,
+        "mean2@0.6": 31372,
+        "mean2@0.7": 20147,
+        "mean2@0.8": 11580,
+        "mean2@0.85": 7966,
+        "mean2@0.9": 4827,
+        "mean2@0.95": 2135,
+        "mean2@0.99": 336,
+        "mean3@0.5": 36713,
+        "mean3@0.6": 24127,
+        "mean3@0.7": 14882,
+        "mean3@0.8": 8259,
+        "mean3@0.85": 5526,
+        "mean3@0.9": 3242,
+        "mean3@0.95": 1391,
+        "mean3@0.99": 201,
+        "mean5@0.5": 24912,
+        "mean5@0.6": 15485,
+        "mean5@0.7": 9079,
+        "mean5@0.8": 4653,
+        "mean5@0.85": 3035,
+        "mean5@0.9": 1708,
+        "mean5@0.95": 679,
+        "mean5@0.99": 78,
+        "vote2of3@0.5": 38063,
+        "vote2of3@0.6": 25966,
+        "vote2of3@0.7": 16769,
+        "vote2of3@0.8": 9567,
+        "vote2of3@0.85": 6616,
+        "vote2of3@0.9": 3998,
+        "vote2of3@0.95": 1765,
+        "vote2of3@0.99": 267,
+        "vote3of5@0.5": 26105,
+        "vote3of5@0.6": 17335,
+        "vote3of5@0.7": 10820,
+        "vote3of5@0.8": 5968,
+        "vote3of5@0.85": 4087,
+        "vote3of5@0.9": 2395,
+        "vote3of5@0.95": 1019,
+        "vote3of5@0.99": 141
+      }
+    },
+    "dev_scored_seconds": {
+      "music": {
+        "max3": 314911.80000000005,
+        "max5": 314628.0,
+        "mean1": 315195.60000000003,
+        "mean2": 315053.7,
+        "mean3": 314911.80000000005,
+        "mean5": 314628.0,
+        "vote2of3": 314911.80000000005,
+        "vote3of5": 314628.0
+      },
+      "noise": {
+        "max3": 32365.800000000003,
+        "max5": 32159.4,
+        "mean1": 32574.300000000003,
+        "mean2": 32469.600000000002,
+        "mean3": 32365.800000000003,
+        "mean5": 32159.4,
+        "vote2of3": 32365.800000000003,
+        "vote3of5": 32159.4
+      },
+      "speech": {
+        "max3": 325269.30000000005,
+        "max5": 325145.7,
+        "mean1": 325392.9,
+        "mean2": 325331.1,
+        "mean3": 325269.30000000005,
+        "mean5": 325145.7,
+        "vote2of3": 325269.30000000005,
+        "vote3of5": 325145.7
+      }
+    },
+    "feasible_points": [
+      "max3@0.99",
+      "max5@0.99",
+      "mean1@0.99",
+      "mean2@0.95",
+      "mean2@0.99",
+      "mean3@0.95",
+      "mean3@0.99",
+      "mean5@0.85",
+      "mean5@0.9",
+      "mean5@0.95",
+      "mean5@0.99",
+      "vote2of3@0.95",
+      "vote2of3@0.99",
+      "vote3of5@0.9",
+      "vote3of5@0.95",
+      "vote3of5@0.99"
+    ],
+    "grid_version": "trigger-policy-grid-v1",
+    "reference_point": "mean5@0.85",
+    "rule": "A policy point is feasible if, for each of speech, music and noise, its 3-seed pooled dev false-activation rate (summed counts over summed scored seconds, compared as exact fractions) is at most that of mean5@0.85 on the same dev half. Choose the feasible point with the highest 3-seed sum of validation hits. Ties go to the highest threshold, then the smallest n, then the family order mean, max, vote. One policy for all seeds. mean5@0.85 is always feasible.",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "selected_policy": "mean5",
+    "selected_threshold": "0.85",
+    "source_records": [
+      "detection-policy-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261204.json",
+      "detection-policy-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261204.json",
+      "detection-policy-val_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261204.json",
+      "false-activation-policy-musan-speech-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261204.json",
+      "false-activation-policy-musan-speech-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261204.json",
+      "false-activation-policy-musan-speech-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261204.json",
+      "false-activation-policy-musan-music-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261204.json",
+      "false-activation-policy-musan-music-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261204.json",
+      "false-activation-policy-musan-music-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261204.json",
+      "false-activation-policy-musan-noise-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261204.json",
+      "false-activation-policy-musan-noise-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261204.json",
+      "false-activation-policy-musan-noise-dev_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261204.json"
+    ],
+    "val_hits": {
+      "max3@0.5": [
+        3383,
+        3388,
+        3380
+      ],
+      "max3@0.6": [
+        3260,
+        3281,
+        3248
+      ],
+      "max3@0.7": [
+        3059,
+        3109,
+        3032
+      ],
+      "max3@0.8": [
+        2756,
+        2754,
+        2676
+      ],
+      "max3@0.85": [
+        2505,
+        2513,
+        2417
+      ],
+      "max3@0.9": [
+        2115,
+        2082,
+        1987
+      ],
+      "max3@0.95": [
+        1369,
+        1260,
+        1171
+      ],
+      "max3@0.99": [
+        172,
+        131,
+        100
+      ],
+      "max5@0.5": [
+        3387,
+        3394,
+        3386
+      ],
+      "max5@0.6": [
+        3264,
+        3290,
+        3252
+      ],
+      "max5@0.7": [
+        3062,
+        3112,
+        3034
+      ],
+      "max5@0.8": [
+        2756,
+        2754,
+        2676
+      ],
+      "max5@0.85": [
+        2505,
+        2513,
+        2417
+      ],
+      "max5@0.9": [
+        2115,
+        2082,
+        1987
+      ],
+      "max5@0.95": [
+        1369,
+        1260,
+        1171
+      ],
+      "max5@0.99": [
+        172,
+        131,
+        100
+      ],
+      "mean1@0.5": [
+        3252,
+        3275,
+        3275
+      ],
+      "mean1@0.6": [
+        3198,
+        3227,
+        3203
+      ],
+      "mean1@0.7": [
+        3036,
+        3089,
+        3019
+      ],
+      "mean1@0.8": [
+        2752,
+        2750,
+        2675
+      ],
+      "mean1@0.85": [
+        2505,
+        2511,
+        2417
+      ],
+      "mean1@0.9": [
+        2115,
+        2082,
+        1987
+      ],
+      "mean1@0.95": [
+        1369,
+        1260,
+        1171
+      ],
+      "mean1@0.99": [
+        172,
+        131,
+        100
+      ],
+      "mean2@0.5": [
+        3308,
+        3330,
+        3323
+      ],
+      "mean2@0.6": [
+        3206,
+        3234,
+        3212
+      ],
+      "mean2@0.7": [
+        3012,
+        3054,
+        2996
+      ],
+      "mean2@0.8": [
+        2713,
+        2710,
+        2623
+      ],
+      "mean2@0.85": [
+        2432,
+        2458,
+        2370
+      ],
+      "mean2@0.9": [
+        2044,
+        2001,
+        1919
+      ],
+      "mean2@0.95": [
+        1279,
+        1181,
+        1113
+      ],
+      "mean2@0.99": [
+        146,
+        118,
+        94
+      ],
+      "mean3@0.5": [
+        3328,
+        3335,
+        3337
+      ],
+      "mean3@0.6": [
+        3196,
+        3230,
+        3206
+      ],
+      "mean3@0.7": [
+        2997,
+        3029,
+        2969
+      ],
+      "mean3@0.8": [
+        2679,
+        2680,
+        2590
+      ],
+      "mean3@0.85": [
+        2391,
+        2426,
+        2325
+      ],
+      "mean3@0.9": [
+        2005,
+        1957,
+        1884
+      ],
+      "mean3@0.95": [
+        1244,
+        1158,
+        1081
+      ],
+      "mean3@0.99": [
+        134,
+        110,
+        86
+      ],
+      "mean5@0.5": [
+        3319,
+        3322,
+        3322
+      ],
+      "mean5@0.6": [
+        3161,
+        3203,
+        3169
+      ],
+      "mean5@0.7": [
+        2959,
+        2990,
+        2931
+      ],
+      "mean5@0.8": [
+        2613,
+        2633,
+        2542
+      ],
+      "mean5@0.85": [
+        2337,
+        2364,
+        2267
+      ],
+      "mean5@0.9": [
+        1942,
+        1905,
+        1826
+      ],
+      "mean5@0.95": [
+        1184,
+        1093,
+        1015
+      ],
+      "mean5@0.99": [
+        121,
+        96,
+        75
+      ],
+      "vote2of3@0.5": [
+        3322,
+        3332,
+        3336
+      ],
+      "vote2of3@0.6": [
+        3187,
+        3217,
+        3194
+      ],
+      "vote2of3@0.7": [
+        2992,
+        3022,
+        2966
+      ],
+      "vote2of3@0.8": [
+        2680,
+        2679,
+        2585
+      ],
+      "vote2of3@0.85": [
+        2384,
+        2422,
+        2322
+      ],
+      "vote2of3@0.9": [
+        2006,
+        1953,
+        1884
+      ],
+      "vote2of3@0.95": [
+        1237,
+        1150,
+        1080
+      ],
+      "vote2of3@0.99": [
+        135,
+        112,
+        86
+      ],
+      "vote3of5@0.5": [
+        3309,
+        3318,
+        3318
+      ],
+      "vote3of5@0.6": [
+        3155,
+        3191,
+        3169
+      ],
+      "vote3of5@0.7": [
+        2961,
+        2981,
+        2932
+      ],
+      "vote3of5@0.8": [
+        2616,
+        2627,
+        2546
+      ],
+      "vote3of5@0.85": [
+        2327,
+        2369,
+        2266
+      ],
+      "vote3of5@0.9": [
+        1947,
+        1897,
+        1821
+      ],
+      "vote3of5@0.95": [
+        1192,
+        1101,
+        1022
+      ],
+      "vote3of5@0.99": [
+        122,
+        101,
+        77
+      ]
+    }
+  },
+  "notes": "",
+  "provenance": {
+    "config": {
+      "augment": {
+        "noise_prob": 0.8,
+        "snr_db_range": [
+          0,
+          20
+        ],
+        "time_shift_ms": 100
+      },
+      "data": {
+        "clip_seconds": 1.0,
+        "root": "data/speech_commands_v0.02",
+        "sample_rate": 16000,
+        "seed": 0,
+        "silence_ratio": 0.1,
+        "unknown_ratio": 0.1
+      },
+      "eval": {
+        "snr_db_sweep": [
+          null,
+          20,
+          15,
+          10,
+          5,
+          0,
+          -5
+        ],
+        "threshold_sweep": [
+          0.5,
+          0.6,
+          0.7,
+          0.8,
+          0.85,
+          0.9,
+          0.95,
+          0.99
+        ]
+      },
+      "features": {
+        "f_max": 7600,
+        "f_min": 20,
+        "hop_length": 160,
+        "n_fft": 512,
+        "n_mels": 40,
+        "win_length": 400
+      },
+      "model": {
+        "block_kernel": [
+          3,
+          3
+        ],
+        "blocks": 4,
+        "dropout": 0.2,
+        "name": "dscnn",
+        "stem_kernel": [
+          10,
+          4
+        ],
+        "stem_stride": [
+          2,
+          2
+        ],
+        "width": 64
+      },
+      "stream": {
+        "cooldown_seconds": 1.0,
+        "hop_seconds": 0.1,
+        "smoothing_windows": 5,
+        "threshold": 0.85,
+        "window_seconds": 1.0
+      },
+      "train": {
+        "batch_size": 128,
+        "epochs": 30,
+        "label_smoothing": 0.1,
+        "lr": 0.001,
+        "scheduler": "cosine",
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "warmup_epochs": 2
+      }
+    },
+    "config_hash": "434b8c69511871bbd1a44a895a1468425b55f95641c8af7a6597e60977505aa8",
+    "device": {
+      "backend": "python",
+      "description": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+      "threads": null
+    },
+    "git_commit": "1c688915efc9b3d0019f46aabc7d93c15eab0a1c",
+    "git_dirty": false,
+    "input_hash": "92cf33754d55753142cda98fbd2bd881aea8088ceec4ad9ceed4cfed9927b683",
+    "runtime": {
+      "backend_version": null,
+      "numpy": "2.4.6",
+      "python": "3.11.9",
+      "torch": "2.14.0+cpu"
+    },
+    "seeds": [],
+    "timestamp": "2026-12-04T09:49:09+00:00"
+  },
+  "schema_version": 4,
+  "task": "policy-selection"
+}
