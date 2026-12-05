@@ -13,6 +13,8 @@ Decisions, and what each guards against:
   point rather than the one the rule chose.
 - **The verdict is read off records at the selected point only.** A point that looks
   better on the eval rows was not selected, and nothing here promotes it.
+- **A selected current policy is compared with nothing.** Criteria 1 and 2 would read
+  `mean5@0.85` against itself, and a "passes" or "fails" there would say nothing.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from sentinel_kws.results import ResultRecord, threshold_label
 
 _HOUR = 3600.0
 _CURRENT = policies.CURRENT.label
+_NOT_APPLICABLE = "not applicable: the selected point is the current policy"
 
 
 def _hit_rate(record: ResultRecord, name: str) -> float:
@@ -66,6 +69,9 @@ class _Runs:
         m = self.selection.metrics
         return point(m["selected_policy"], m["selected_threshold"])
 
+    def chose_current(self, threshold: str) -> bool:
+        return self.chosen == point(_CURRENT, threshold)
+
 
 def _seeds(values: Mapping[int, float], precision: int) -> str:
     if not values:
@@ -92,18 +98,21 @@ def _criteria(criteria: Mapping[str, Any]) -> str:
     )
 
 
-def _selection(runs: _Runs) -> str:
+def _selection(runs: _Runs, threshold: str) -> str:
     if runs.selection is None:
         return f"Selected point: {PENDING}."
     m = runs.selection.metrics
     chosen, reference = runs.chosen, m["reference_point"]
     total = len(m["val_hits"])
     clips = m["clips"] * len(m["seeds"])
+    against = ""
+    if not runs.chose_current(threshold):
+        against = f", against {sum(m['val_hits'][reference])} for `{reference}`"
     return (
         f"The rule selected **`{chosen}`**: {sum(m['val_hits'][chosen])} validation hits "
-        f"summed over the seeds, of {clips}, against {sum(m['val_hits'][reference])} for "
-        f"`{reference}`. {len(m['feasible_points'])} of the {total} points were feasible "
-        f"on the dev halves. Source: `{runs.selection.filename}`."
+        f"summed over the seeds, of {clips}{against}. {len(m['feasible_points'])} of the "
+        f"{total} points were feasible on the dev halves. Source: "
+        f"`{runs.selection.filename}`."
     )
 
 
@@ -254,6 +263,9 @@ def _verdict(runs: _Runs, criteria: Mapping[str, Any]) -> str:
         (("Detection", detection), ("False activations", false), ("Frontier", frontier)), 1
     ):
         state = PENDING if passed is None else ("passes" if passed else "fails")
+        if number < 3 and runs.chose_current(criteria["threshold"]):
+            lines.append(f"- **{number}. {name}: {_NOT_APPLICABLE}.**")
+            continue
         lines.append(f"- **{number}. {name}: {state}.** {text}")
     return f"#### Verdict: {heading}\n\n" + "\n".join(lines)
 
@@ -267,7 +279,7 @@ def _table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
     return "\n".join(lines)
 
 
-def _latency(runs: _Runs, reference: str) -> str:
+def _latency(runs: _Runs, reference: str, thresholds: Sequence[float]) -> str:
     names = [point(p.label, reference) for p in policies.GRID]
     if runs.chosen is not None and runs.chosen not in names:
         names.append(runs.chosen)
@@ -290,29 +302,116 @@ def _latency(runs: _Runs, reference: str) -> str:
             )
         return [f"`{name}`", *columns, " / ".join(map(str, sorted(found)))]
 
-    table = _table(header, [cells(n) for n in names])
+    parts = [_table(header, [cells(n) for n in names])]
+    definition = (
+        "Latency is the first right-label firing minus the clip end, over hits; the "
+        "dataset does not say where the word ends."
+    )
+    if runs.chose_current(reference):
+        parts.append(definition)
+    else:
+        parts.append(f"{_common_note(runs)} {definition}")
+    parts.append(_smoothing(runs, reference))
+    parts.append(_max_against_mean1(runs, reference, thresholds))
+    return "\n\n".join(parts)
+
+
+def _common_note(runs: _Runs) -> str:
     common = {s: r.metrics["latency_common"] for s, r in sorted(runs.test.items())}
     if not common:
-        note = f"Over the clips both the current and the selected point hit: {PENDING}."
-    else:
-        first = next(iter(common.values()))
+        return f"Over the clips both the current and the selected point hit: {PENDING}."
+    first = next(iter(common.values()))
 
-        def over(key: str, stat: str) -> str:
-            return " / ".join(
-                "none" if c[key][stat] is None else format_cell(c[key][stat], 2)
-                for c in common.values()
-            )
-
-        shared = " / ".join(str(c["clips"]) for c in common.values())
-        note = (
-            f"Over the clips both `{first['reference_point']}` and "
-            f"`{first['chosen_point']}` hit ({shared} "
-            f"clips per seed), the median is {over('reference_latency', 'median')} s for the "
-            f"first and {over('chosen_latency', 'median')} s for the second."
+    def over(key: str, stat: str) -> str:
+        return " / ".join(
+            "none" if c[key][stat] is None else format_cell(c[key][stat], 2)
+            for c in common.values()
         )
+
+    shared = " / ".join(str(c["clips"]) for c in common.values())
     return (
-        f"{table}\n\n{note} Latency is the first right-label firing minus the clip end, "
-        "over hits; the dataset does not say where the word ends."
+        f"Over the clips both `{first['reference_point']}` and "
+        f"`{first['chosen_point']}` hit ({shared} "
+        f"clips per seed), the median is {over('reference_latency', 'median')} s for the "
+        f"first and {over('chosen_latency', 'median')} s for the second."
+    )
+
+
+def _smoothing(runs: _Runs, threshold: str) -> str:
+    """What shorter smoothing buys and costs. The direction is claimed only if every
+    seed shows it, so a rerun cannot leave the words contradicting the numbers."""
+    speech = runs.eval["speech"]
+    if not runs.test or not speech:
+        return f"Shorter smoothing, latency against false activations: {PENDING}."
+    short, long = point("mean1", threshold), point(_CURRENT, threshold)
+
+    def median(record: ResultRecord, name: str) -> float | None:
+        policy, t = parse(name)
+        return record.metrics["latency_by_policy"][policy.label][t]["median"]
+
+    def medians(name: str) -> str:
+        found = (median(runs.test[s], name) for s in sorted(runs.test))
+        return " / ".join("none" if v is None else format_cell(v, 2) for v in found)
+
+    earlier = all(
+        None not in (median(r, short), median(r, long)) and median(r, short) < median(r, long)
+        for r in runs.test.values()
+    )
+    costlier = all(_exact_rate(r, short) > _exact_rate(r, long) for r in speech.values())
+    claim = "Shorter smoothing fires earlier and costs false activations: at"
+    if not (earlier and costlier):
+        claim = "Shorter smoothing against the current policy: at"
+
+    def rates(name: str) -> str:
+        return _seeds({s: _rate(r, name) for s, r in speech.items()}, 2)
+
+    return (
+        f"{claim} {threshold} the median latency is {medians(short)} s for `mean1` against "
+        f"{medians(long)} s for `{_CURRENT}`, and the speech eval rate is {rates(short)} "
+        f"against {rates(long)} per scored hour (per seed)."
+    )
+
+
+def _max_against_mean1(runs: _Runs, threshold: str, thresholds: Sequence[float]) -> str:
+    """Why the `max` rows repeat `mean1`'s hits, and where they stop doing so.
+
+    Both halves are read off the records: equal hits at one threshold say nothing about
+    another, or about the false-activation counts.
+    """
+    if not runs.test or not all(runs.eval.values()):
+        return f"`max3` and `max5` against `mean1`: {PENDING}."
+    maxima = ("max3", "max5")
+    same, differ, worst = [], [], 0
+    for label in map(threshold_label, thresholds):
+        found = [r.metrics["hits_by_policy"] for r in runs.test.values()]
+        gap = max(abs(h[p][label] - h["mean1"][label]) for h in found for p in maxima)
+        (differ if gap else same).append(label)
+        worst = max(worst, gap)
+    if not differ:
+        hits = "at every threshold on every seed"
+    else:
+        others = f"differ at {', '.join(differ)} (by at most {worst} clips)"
+        hits = f"at {', '.join(same)} on every seed and {others}" if same else None
+    opening = (
+        f"On test, `max3` and `max5` match `mean1` on hits {hits}"
+        if hits
+        else f"On test, `max3` and `max5` {others} from `mean1` on hits"
+    )
+    counted = [
+        r.metrics["count_by_policy"] for subset in SUBSETS for r in runs.eval[subset].values()
+    ]
+    gaps = [c[p][threshold] - c["mean1"][threshold] for c in counted for p in maxima]
+    low, high = min(gaps), max(gaps)
+    if low == high == 0:
+        counts = "are identical"
+    else:
+        counts = f"differ by {low}" if low == high else f"differ by {low} to {high}"
+        counts += " (max minus `mean1`, over both policies, the three subsets and the seeds)"
+    return (
+        f"{opening}: a max over the last n windows first crosses a threshold on the same "
+        "window `mean1` does, so the first firing agrees, but when the cooldown ends it "
+        "still holds windows from inside it and can fire where `mean1` does not. Their "
+        f"eval-half false-activation counts at {threshold} {counts}."
     )
 
 
@@ -350,9 +449,9 @@ def sections(
         "policy_framing": _framing(records, criteria),
         "policy_halves": _halves(records, criteria),
         "policy_criteria": _criteria(criteria),
-        "policy_selection": _selection(runs),
+        "policy_selection": _selection(runs, criteria["threshold"]),
         "policy_verdict": _verdict(runs, criteria),
-        "policy_latency": _latency(runs, criteria["threshold"]),
+        "policy_latency": _latency(runs, criteria["threshold"], thresholds),
         "policy_points": _points(runs, thresholds),
     }
 

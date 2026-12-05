@@ -818,14 +818,14 @@ sits inside its clip. A firing before the clip end is negative. Differences betw
 policies are real; the absolute figure is not a delay from the end of the word.
 
 <!-- sentinel:report policy_selection begin -->
-The rule selected **`mean5@0.85`**: 6968 validation hits summed over the seeds, of 11109, against 6968 for `mean5@0.85`. 16 of the 64 points were feasible on the dev halves. Source: `policy-selection_python_amd64-family-26-model-68-stepping-0-authenticamd_20261204.json`.
+The rule selected **`mean5@0.85`**: 6968 validation hits summed over the seeds, of 11109. 16 of the 64 points were feasible on the dev halves. Source: `policy-selection_python_amd64-family-26-model-68-stepping-0-authenticamd_20261204.json`.
 <!-- sentinel:report policy_selection end -->
 
 <!-- sentinel:report policy_verdict begin -->
 #### Verdict: no aggregator beats mean5; threshold alone is the lever
 
-- **1. Detection: fails.** Test hit rate 0.6210 / 0.6289 / 0.6021 against each seed's own `mean5@0.85` at 0.6210 / 0.6289 / 0.6021. Not strictly above: seed 0 at 0.6210 against its own 0.6210, seed 1 at 0.6289 against its own 0.6289, seed 2 at 0.6021 against its own 0.6021.
-- **2. False activations: passes.** speech: 28.29 / 40.83 / 36.57 per scored hour, each at most its own 28.29 / 40.83 / 36.57; music: 45.95 / 36.14 / 57.30 per scored hour, each at most its own 45.95 / 36.14 / 57.30; noise: 32.98 / 31.60 / 72.83 per scored hour, each at most its own 32.98 / 31.60 / 72.83.
+- **1. Detection: not applicable: the selected point is the current policy.**
+- **2. False activations: not applicable: the selected point is the current policy.**
 - **3. Frontier: fails.** The rule selected `mean5@0.85`, a mean5 point.
 <!-- sentinel:report policy_verdict end -->
 
@@ -918,7 +918,11 @@ The frontier is reported whatever the verdict:
 | `vote2of3@0.85` | 2564 / 2596 / 2497 | -0.30 / -0.30 / -0.20 | -0.50 / -0.50 / -0.50 | 0.00 / 0.00 / 0.00 | 0 / 1 / 2 |
 | `vote3of5@0.85` | 2520 / 2553 / 2453 | -0.20 / -0.20 / -0.10 | -0.40 / -0.40 / -0.40 | 0.10 / 0.10 / 0.10 | 0 / 1 / 2 |
 
-Over the clips both `mean5@0.85` and `mean5@0.85` hit (2530 / 2562 / 2453 clips per seed), the median is 0.00 / 0.00 / 0.00 s for the first and 0.00 / 0.00 / 0.00 s for the second. Latency is the first right-label firing minus the clip end, over hits; the dataset does not say where the word ends.
+Latency is the first right-label firing minus the clip end, over hits; the dataset does not say where the word ends.
+
+Shorter smoothing fires earlier and costs false activations: at 0.85 the median latency is -0.40 / -0.30 / -0.30 s for `mean1` against 0.00 / 0.00 / 0.00 s for `mean5`, and the speech eval rate is 130.22 / 170.88 / 141.98 against 28.29 / 40.83 / 36.57 per scored hour (per seed).
+
+On test, `max3` and `max5` match `mean1` on hits at 0.85, 0.9, 0.95, 0.99 on every seed and differ at 0.5, 0.6, 0.7, 0.8 (by at most 129 clips): a max over the last n windows first crosses a threshold on the same window `mean1` does, so the first firing agrees, but when the cooldown ends it still holds windows from inside it and can fire where `mean1` does not. Their eval-half false-activation counts at 0.85 differ by 8 to 499 (max minus `mean1`, over both policies, the three subsets and the seeds).
 <!-- sentinel:report policy_latency end -->
 
 ## Install
