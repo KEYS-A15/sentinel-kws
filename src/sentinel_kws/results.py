@@ -68,7 +68,8 @@ from typing import Any
 
 import numpy as np
 
-from sentinel_kws import selection
+from sentinel_kws import policy as policies
+from sentinel_kws import policy_selection, selection
 from sentinel_kws.labels import LABELS, NON_COMMAND_INDICES, TARGET_WORDS
 
 #: Bumped when the on-disk shape changes incompatibly, so a loader can tell a record
@@ -878,6 +879,176 @@ KIND_THRESHOLD_SELECTION = RecordKind(
     check=_check_threshold_selection,
 )
 
+_GRID_LABELS = tuple(p.label for p in policies.GRID)
+
+
+def _grid_label(label: str) -> bool:
+    return label in _GRID_LABELS
+
+
+def _check_grid(metrics: Mapping[str, Any], keys: Iterable[str]) -> None:
+    """A grid record carries the whole pre-registered grid: a policy left out is a
+    point the frontier silently does not have."""
+    if metrics["grid_version"] != policies.GRID_VERSION:
+        raise ValueError(
+            f"grid_version {metrics['grid_version']!r} is not {policies.GRID_VERSION!r}"
+        )
+    for key in keys:
+        if set(metrics[key]) != set(_GRID_LABELS):
+            raise ValueError(f"{key} must cover exactly the grid {list(_GRID_LABELS)}")
+
+
+_FALSE_ACTIVATION_BY_POLICY = (
+    "scored_seconds_by_policy",
+    "count_by_policy",
+    "labels_by_policy",
+)
+
+
+def _check_false_activation_policy(metrics: Mapping[str, Any]) -> None:
+    _check_grid(metrics, _FALSE_ACTIVATION_BY_POLICY)
+    for label in _GRID_LABELS:
+        _check_false_activation_derived(
+            {
+                **metrics,
+                "scored_seconds": metrics["scored_seconds_by_policy"][label],
+                "count_by_threshold": metrics["count_by_policy"][label],
+                "labels_by_threshold": metrics["labels_by_policy"][label],
+            }
+        )
+    if metrics["half"] not in ("dev", "eval"):
+        raise ValueError(f"half must be dev or eval, got {metrics['half']!r}")
+
+
+KIND_FALSE_ACTIVATION_POLICY = RecordKind(
+    name="false-activation-policy",
+    # One inference pass over one half of one MUSAN subset, every policy of the grid
+    # replayed over it. Each policy has its own scored seconds: a shorter buffer is
+    # warm sooner in every file. `parity_source` is the published record whose
+    # per-recording counts the pass reproduced at `mean5` before writing anything.
+    metrics=frozenset(
+        {
+            "audio_corpus",
+            "audio_subset",
+            "audio_version",
+            "audio_archive_md5",
+            "audio_archive_sha256",
+            "audio_files",
+            "audio_seconds",
+            "audio_tracks",
+            "split_sha256",
+            "threshold",
+            "half",
+            "grid_version",
+            "parity_source",
+        }
+    ),
+    variable_metrics=frozenset(_FALSE_ACTIVATION_BY_POLICY),
+    required_provenance=("device.threads", "runtime.backend_version"),
+    variable_key_check=_grid_label,
+    check=_check_false_activation_policy,
+)
+
+
+_DETECTION_BY_POLICY = (
+    "hits_by_policy",
+    "substitutions_by_policy",
+    "misses_by_policy",
+    "fires_in_tolerance_by_policy",
+    "gap_fires_by_policy",
+    "gap_scored_seconds_by_policy",
+    "latency_by_policy",
+)
+
+
+def _check_detection_policy(metrics: Mapping[str, Any]) -> None:
+    _check_grid(metrics, _DETECTION_BY_POLICY)
+    clips = metrics["clips"]
+    if not _is_count(clips) or clips < 1:
+        raise ValueError(f"clips must be a positive count, got {clips!r}")
+    for label in _GRID_LABELS:
+        if not float(metrics["gap_scored_seconds_by_policy"][label]) > 0.0:
+            raise ValueError(f"{label}: gap_scored_seconds must be positive")
+        for t, hits in metrics["hits_by_policy"][label].items():
+            parts = (
+                hits,
+                metrics["substitutions_by_policy"][label][t],
+                metrics["misses_by_policy"][label][t],
+            )
+            if min(parts) < 0 or sum(parts) != clips:
+                raise ValueError(f"{label} at {t}: {parts} do not partition {clips} clips")
+            if metrics["latency_by_policy"][label][t]["hits"] != hits:
+                raise ValueError(f"{label} at {t}: latency is not over the {hits} hits")
+
+
+KIND_DETECTION_POLICY = RecordKind(
+    name="detection-policy",
+    # The detection stream of the shipped instrument, every policy of the grid
+    # replayed over one pass. `latency_common` compares the selected point with the
+    # current one over clips both hit; null on validation, which precedes selection.
+    metrics=frozenset(
+        {
+            "split",
+            "clips",
+            "clips_by_word",
+            "audio_seconds",
+            "tolerance_seconds",
+            "gap_seconds",
+            "threshold",
+            "grid_version",
+            "parity_source",
+            "latency_common",
+        }
+    ),
+    variable_metrics=frozenset(_DETECTION_BY_POLICY),
+    required_provenance=("device.threads", "runtime.backend_version"),
+    variable_key_check=_grid_label,
+    check=_check_detection_policy,
+)
+
+
+def _check_policy_selection(metrics: Mapping[str, Any]) -> None:
+    """Refuse a selection that its own stored counts do not produce."""
+    if metrics["rule"] != policy_selection.RULE:
+        raise ValueError("the record's rule is not the committed rule")
+    per_seed = 1 + len(policy_selection.SUBSETS)
+    if len(metrics["source_records"]) != len(metrics["seeds"]) * per_seed:
+        raise ValueError("source_records must name the validation and dev records per seed")
+    feasible, chosen = policy_selection.select(
+        metrics["val_hits"],
+        metrics["dev_counts"],
+        metrics["dev_scored_seconds"],
+        metrics["reference_point"],
+    )
+    stored = policy_selection.point(metrics["selected_policy"], metrics["selected_threshold"])
+    if chosen != stored or feasible != metrics["feasible_points"]:
+        raise ValueError(f"the stored counts select {chosen}, the record says {stored}")
+
+
+KIND_POLICY_SELECTION = RecordKind(
+    name="policy-selection",
+    # Derived, not measured: `sentinel select-policy` applies `policy_selection.RULE`
+    # to the validation and dev-half grid records and stores what it compared.
+    metrics=frozenset(
+        {
+            "rule",
+            "grid_version",
+            "seeds",
+            "clips",
+            "reference_point",
+            "selected_policy",
+            "selected_threshold",
+            "feasible_points",
+            "val_hits",
+            "dev_counts",
+            "dev_scored_seconds",
+            "source_records",
+        }
+    ),
+    check=_check_policy_selection,
+)
+
+
 def _check_confusion(metrics: Mapping[str, Any]) -> None:
     """Refuse a matrix that cannot be read in `labels.LABELS` order as counts."""
     if list(metrics["labels"]) != list(LABELS):
@@ -974,6 +1145,9 @@ KINDS: dict[str, RecordKind] = {
         KIND_DETECTION,
         KIND_THRESHOLD_SELECTION,
         KIND_CONFUSION,
+        KIND_FALSE_ACTIVATION_POLICY,
+        KIND_DETECTION_POLICY,
+        KIND_POLICY_SELECTION,
     )
 }
 

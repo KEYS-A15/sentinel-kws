@@ -1468,6 +1468,18 @@ def tradeoff_table(
 
 TASK_THRESHOLD_SELECTION = "threshold-selection"
 
+TASK_POLICY_SELECTION = "policy-selection"
+POLICY_CRITERIA_NAME = "policy-criteria.json"
+
+
+def policy_false_activation_task(subset: str, half: str) -> str:
+    return f"false-activation-policy-musan-{subset}-{half}"
+
+
+def policy_detection_task(split: str) -> str:
+    return "detection-policy" if split == "test" else f"detection-policy-{split}"
+
+
 
 def _mean_hit_rate(metrics: Mapping[str, Any], key: str, label: str) -> str:
     """A selection record's 3-seed mean hit rate at one threshold, from its counts."""
@@ -1822,14 +1834,14 @@ def headline_outcome(records: Iterable[ResultRecord], variants: Sequence[str]) -
 CRITERIA_NAME = "music-criteria.json"
 
 
-def criteria_path() -> Path:
-    """`manifests/music-criteria.json`, found by walking up from this file like the
-    configs are, so a render from any directory reads the committed bars."""
+def criteria_path(name: str = CRITERIA_NAME) -> Path:
+    """`manifests/<name>`, found by walking up from this file like the configs are,
+    so a render from any directory reads the committed bars."""
     for parent in Path(__file__).resolve().parents:
-        candidate = parent / "manifests" / CRITERIA_NAME
+        candidate = parent / "manifests" / name
         if candidate.is_file():
             return candidate
-    raise FileNotFoundError(f"could not locate manifests/{CRITERIA_NAME}")
+    raise FileNotFoundError(f"could not locate manifests/{name}")
 
 
 def load_criteria(path: Path | str | None = None) -> dict[str, Any]:
@@ -2579,6 +2591,7 @@ def readme_tables(
     threshold_sweep: Sequence[float],
     variants: Sequence[str] | None = None,
     criteria: Mapping[str, Any] | None = None,
+    policy_criteria: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
     """Every README results section, rendered from the records that exist.
 
@@ -2602,6 +2615,11 @@ def readme_tables(
         variants = _default_variants()
     if criteria is None:
         criteria = load_criteria()
+    if policy_criteria is None:
+        policy_criteria = load_criteria(criteria_path(POLICY_CRITERIA_NAME))
+    # Imported here: `policy_report` renders through this module's helpers.
+    from sentinel_kws import policy_report
+
     materialised = tuple(records)
     check_variants(materialised)
     check_confusion(materialised)
@@ -2610,6 +2628,7 @@ def readme_tables(
         return _per_variant(rows, variants)
 
     return {
+        **policy_report.sections(materialised, policy_criteria, threshold_sweep),
         "headline": headline(materialised),
         "headline_outcome": headline_outcome(materialised, variants),
         "accuracy": markdown_table(

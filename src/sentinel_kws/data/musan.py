@@ -75,6 +75,13 @@ PUBLISHED_MD5 = "0c472d4fc0c5141eca47ad1ffeb2a7df"
 #: Content-Length of MUSAN_URL, 2026-10-06.
 ARCHIVE_BYTES = 11_086_114_085
 
+#: Non-audio members whose text the speech/noise half split (`half_split`) reads.
+#: Captured whole during the one pass; nothing else about them is interpreted here.
+SIDECAR_MEMBERS: tuple[str, ...] = (
+    "musan/speech/librivox/ANNOTATIONS",
+    "musan/noise/sound-bible/LICENSE",
+)
+
 _ROOT = "musan"
 _READ_CHUNK = 1 << 20
 
@@ -185,6 +192,8 @@ class MusanArchive:
         self.vocals: dict[str, bool] | None = None
         self.genres: dict[str, str] | None = None
         self.artists: dict[str, str] | None = None
+        #: Member name -> text, for `SIDECAR_MEMBERS`; filled with the rest.
+        self.sidecars: dict[str, str] | None = None
 
     def recordings(self, sample_rate: int) -> Iterator[Recording]:
         """Every `.wav` in archive order, decoded and checked; then the MD5.
@@ -194,6 +203,7 @@ class MusanArchive:
         """
         annotations: dict[str, tuple[bool, str, str]] = {}
         music: set[str] = set()
+        sidecars: dict[str, str] = {}
         with self.path.open("rb") as handle:
             reader = _HashingReader(handle)
             with tarfile.open(fileobj=reader, mode="r|gz") as tar:
@@ -201,6 +211,12 @@ class MusanArchive:
                     if not member.isfile():
                         continue
                     path = PurePosixPath(member.name)
+                    if member.name in SIDECAR_MEMBERS:
+                        text = tar.extractfile(member)
+                        if text is None:
+                            raise ValueError(f"{member.name} has no readable content")
+                        sidecars[member.name] = text.read().decode("utf-8", errors="replace")
+                        continue
                     is_annotation = path.name == "ANNOTATIONS" and "music" in path.parts
                     if not is_annotation and path.suffix != ".wav":
                         continue
@@ -236,6 +252,7 @@ class MusanArchive:
                 f"{orphans} are annotated but are not music recordings in the archive"
             )
         self.md5, self.sha256 = md5, reader.sha256.hexdigest()
+        self.sidecars = sidecars
         self.vocals = {track: vocals for track, (vocals, _, _) in annotations.items()}
         self.genres = {track: genres for track, (_, genres, _) in annotations.items()}
         self.artists = {track: artist for track, (_, _, artist) in annotations.items()}

@@ -590,7 +590,12 @@ def test_a_dirty_tree_is_visible_in_a_rendered_commit_cell():
 
 #: Sections that read the same with no records: the pre-registered criteria, which
 #: is the point of them, and the split manifest's own count.
-FIXED_SECTIONS = ("criteria_intervention", "criteria_follow_up", "heldout_note")
+FIXED_SECTIONS = (
+    "criteria_intervention",
+    "criteria_follow_up",
+    "heldout_note",
+    "policy_criteria",
+)
 
 
 def test_readme_tables_render_all_pending_with_no_records():
@@ -601,6 +606,13 @@ def test_readme_tables_render_all_pending_with_no_records():
     """
     tables = reporting.readme_tables([], *_sweeps())
     assert set(tables) == {
+        "policy_framing",
+        "policy_halves",
+        "policy_criteria",
+        "policy_selection",
+        "policy_verdict",
+        "policy_latency",
+        "policy_points",
         "headline",
         "headline_outcome",
         "accuracy",

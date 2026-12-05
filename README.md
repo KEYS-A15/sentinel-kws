@@ -738,6 +738,193 @@ At a threshold chosen on validation to detect at least as well as the baseline, 
 No further threshold rule will be tried on these records. A rule chosen after two
 failures would be fitted to the evaluation.
 
+### Trigger policy: does any aggregator beat mean5's trade-off frontier?
+
+<!-- sentinel:report policy_framing begin -->
+**Does any aggregator beat mean5's trade-off frontier?** At 0.5, `mean5` already hits 0.8949–0.9055 of test commands, against 0.6021–0.6289 at the shipped 0.85, so lowering the threshold alone recovers most detections, at a false-activation cost. The question is whether max, a vote or shorter smoothing reaches a better (hit rate, false-activation rate) point than any threshold of `mean5`.
+<!-- sentinel:report policy_framing end -->
+
+The rule and the criteria below were committed in
+`manifests/policy-criteria.json` before any run of the policy grid. Nothing is
+retrained: every point is the baseline checkpoints under another trigger, replayed
+through the same `streaming.py` state machine.
+
+**What this phase can never treat as unseen.** The current policy's test detection,
+at every threshold, word and seed. The test command-only accuracy and confusion.
+Every current-policy MUSAN rate: whole-subset and per seed, and the first seed's
+breakdown and genre tables. The held-out music rates for both models. So the
+current policy's eval-half rates are known before this phase starts; the unseen
+numbers are every other policy's.
+
+**The criteria were changed before any grid run.** The first registration (commit
+`1625e2a`) judged every seed against one bar taken across the baseline's seeds:
+the best seed's test hit rate, and the worst seed's false-activation rate on each
+eval half. Both were replaced by a comparison of each seed with its own `mean5` at
+the configured threshold. Every policy is replayed on the same posteriors and audio
+as that baseline, so the paired comparison is exact, and the spread between seeds
+need not be allowed as slack: a worst-seed bar would have let the selected point
+raise false activations on the quieter seeds and still pass. The change moves the
+two criteria in opposite directions. The false-activation criterion is tighter or
+equal on every seed. The detection criterion is easier or equal on every seed,
+because its old bar was the best seed's. No run of the grid existed when this was
+changed, so nothing here was chosen after seeing a result.
+
+**The dev and eval halves.** Music dev is the artist split's train side and eval its
+held-out side. The held-out side was already used to judge the music variant, so it
+is reused as eval and is not fresh. Speech and noise are split by file
+(`manifests/musan-halves-split.json`). Speech is file-disjoint, not
+speaker-disjoint: the corpus has no speaker id, so the same reader, book or hearing
+can sit on both sides.
+
+<!-- sentinel:report policy_halves begin -->
+The noise sides are small, 2.98 scored hours for dev and 2.91 for eval, so their intervals are wide. `mean5` at 0.85 on every half, summed by `sentinel half`:
+
+| Half @ threshold | Tracks | Scored audio (h) | Count | Rate (per scored h) | 95% interval | Seed |
+| --- | --- | --- | --- | --- | --- | --- |
+| speech-dev @ 0.85 | 206 | 30.11 | 752 / 1235 / 1048 | 24.98 / 41.02 / 34.81 | [23.19, 26.76] / [38.73, 43.31] / [32.70, 36.92] | 0 / 1 / 2 |
+| speech-eval @ 0.85 | 219 | 30.08 | 851 / 1228 / 1100 | 28.29 / 40.83 / 36.57 | [26.39, 30.19] / [38.54, 43.11] / [34.41, 38.73] | 0 / 1 / 2 |
+| music-dev @ 0.85 | 473 | 29.13 | 1669 / 1008 / 2385 | 57.29 / 34.60 / 81.87 | [54.54, 60.04] / [32.46, 36.74] / [78.58, 85.15] | 0 / 1 / 2 |
+| music-eval @ 0.85 | 172 | 12.34 | 567 / 446 / 707 | 45.95 / 36.14 / 57.30 | [42.17, 49.73] / [32.79, 39.50] / [53.07, 61.52] | 0 / 1 / 2 |
+| noise-dev @ 0.85 | 372 | 2.98 | 92 / 80 / 184 | 30.90 / 26.87 / 61.79 | [24.58, 37.21] / [20.98, 32.75] / [52.86, 70.72] | 0 / 1 / 2 |
+| noise-eval @ 0.85 | 555 | 2.91 | 96 / 92 / 212 | 32.98 / 31.60 / 72.83 | [26.38, 39.58] / [25.15, 38.06] / [63.02, 82.63] | 0 / 1 / 2 |
+<!-- sentinel:report policy_halves end -->
+
+Selection tests feasibility on point estimates. On that little noise audio it can
+admit a lucky policy; the per-seed eval criteria are the guard against that.
+
+<!-- sentinel:report policy_criteria begin -->
+**The grid.** Mean over 1, 2, 3 or 5 windows; max over 3 or 5; a 2-of-3 or a 3-of-5 vote; each at every threshold of eval.threshold_sweep; cooldown 1.0 s (trigger-policy-grid-v1). mean5@0.85 is the current policy.
+
+**The selection rule.** A policy point is feasible if, for each of speech, music and noise, its 3-seed pooled dev false-activation rate (summed counts over summed scored seconds, compared as exact fractions) is at most that of mean5@0.85 on the same dev half. Choose the feasible point with the highest 3-seed sum of validation hits. Ties go to the highest threshold, then the smallest n, then the family order mean, max, vote. One policy for all seeds. mean5@0.85 is always feasible.
+
+**The criteria,** applied to the selected point, per seed:
+
+1. **Detection.** On test, on every seed, the selected point's hit rate is strictly above that same seed's mean5@0.85 hit rate, with no margin.
+2. **False activations.** On the eval half of each of speech, music and noise, on every seed, the selected point's false-activation rate per scored hour is at most that same seed's mean5@0.85 rate on that half, compared as exact fractions of count over scored seconds.
+3. **Frontier.** The selected point is not a mean5 point. If the rule selects a mean5 point, the verdict is "no aggregator beats mean5; threshold alone is the lever", whatever criteria 1 and 2 say.
+
+**Verdicts.**
+
+- 1, 2 and 3 pass: an aggregator beats mean5's frontier, and the policy is adopted.
+- 1 and 3 pass, 2 fails: detections are recovered at a false-activation cost; not adopted.
+- 3 fails: no aggregator beats mean5; threshold alone is the lever.
+- Anything else: not adopted.
+<!-- sentinel:report policy_criteria end -->
+
+Latency is reported, not a criterion: median and `p10`/`p90` over each point's hits, and
+both the current and the selected point over the clips both hit. It is measured from
+the clip end, not the word end, because Speech Commands does not say where the word
+sits inside its clip. A firing before the clip end is negative. Differences between
+policies are real; the absolute figure is not a delay from the end of the word.
+
+<!-- sentinel:report policy_selection begin -->
+The rule selected **`mean5@0.85`**: 6968 validation hits summed over the seeds, of 11109. 16 of the 64 points were feasible on the dev halves. Source: `policy-selection_python_amd64-family-26-model-68-stepping-0-authenticamd_20261204.json`.
+<!-- sentinel:report policy_selection end -->
+
+<!-- sentinel:report policy_verdict begin -->
+#### Verdict: no aggregator beats mean5; threshold alone is the lever
+
+- **1. Detection: not applicable: the selected point is the current policy.**
+- **2. False activations: not applicable: the selected point is the current policy.**
+- **3. Frontier: fails.** The rule selected `mean5@0.85`, a mean5 point.
+<!-- sentinel:report policy_verdict end -->
+
+The frontier is reported whatever the verdict:
+
+![Eval-half false activations against test hit rate, per policy family](docs/frontier.svg)
+
+<!-- sentinel:report policy_points begin -->
+<details><summary>Every point, per seed (the figure's table view)</summary>
+
+| Point | Test hit rate | Speech eval (per scored h) | Music eval (per scored h) | Noise eval (per scored h) |
+| --- | --- | --- | --- | --- |
+| `mean1@0.5` | 0.8829 / 0.8881 / 0.8967 | 628.71 / 754.14 / 695.14 | 1150.72 / 1018.10 / 1272.90 | 425.46 / 366.50 / 505.97 |
+| `mean1@0.6` | 0.8645 / 0.8689 / 0.8716 | 451.71 / 556.12 / 500.18 | 752.20 / 633.66 / 838.70 | 275.22 / 237.82 / 352.36 |
+| `mean1@0.7` | 0.8220 / 0.8230 / 0.8211 | 304.79 / 386.01 / 337.77 | 439.78 / 358.14 / 503.14 | 171.46 / 145.52 / 236.48 |
+| `mean1@0.8` | 0.7317 / 0.7398 / 0.7263 | 182.94 / 239.44 / 201.84 | 216.37 / 171.14 / 248.66 | 84.22 / 81.18 / 138.45 |
+| `mean1@0.85` | 0.6625 / 0.6674 / 0.6409 | 130.22 / 170.88 / 141.98 | 132.78 / 104.95 / 156.90 | 48.51 / 48.84 / 102.74 |
+| `mean1@0.9` | 0.5488 / 0.5422 / 0.5155 | 82.68 / 108.86 / 88.56 | 69.83 / 53.41 / 83.02 | 30.32 / 32.68 / 71.08 |
+| `mean1@0.95` | 0.3463 / 0.3279 / 0.2965 | 38.33 / 51.69 / 41.29 | 21.28 / 18.93 / 29.78 | 15.50 / 16.51 / 26.28 |
+| `mean1@0.99` | 0.0459 / 0.0270 / 0.0299 | 5.71 / 9.47 / 6.08 | 1.46 / 2.02 / 3.64 | 4.38 / 2.36 / 4.04 |
+| `mean2@0.5` | 0.8969 / 0.9018 / 0.9065 | 455.76 / 574.87 / 532.38 | 958.26 / 826.64 / 1059.53 | 376.45 / 317.54 / 456.00 |
+| `mean2@0.6` | 0.8643 / 0.8667 / 0.8719 | 312.36 / 402.00 / 367.31 | 596.51 / 478.00 / 661.91 | 234.60 / 205.15 / 310.43 |
+| `mean2@0.7` | 0.8103 / 0.8164 / 0.8137 | 200.02 / 268.60 / 236.63 | 328.41 / 254.91 / 367.34 | 136.09 / 123.56 / 211.58 |
+| `mean2@0.8` | 0.7165 / 0.7239 / 0.7101 | 113.47 / 156.33 / 136.06 | 153.88 / 116.32 / 177.36 | 60.26 / 63.64 / 123.23 |
+| `mean2@0.85` | 0.6436 / 0.6502 / 0.6220 | 78.18 / 109.38 / 93.46 | 89.37 / 69.37 / 109.77 | 41.98 / 42.32 / 88.02 |
+| `mean2@0.9` | 0.5236 / 0.5233 / 0.5005 | 48.04 / 67.65 / 58.05 | 43.95 / 34.97 / 54.48 | 26.41 / 26.41 / 63.64 |
+| `mean2@0.95` | 0.3274 / 0.3130 / 0.2818 | 20.73 / 31.23 / 24.85 | 13.19 / 12.06 / 19.43 | 11.85 / 13.20 / 24.04 |
+| `mean2@0.99` | 0.0398 / 0.0241 / 0.0280 | 3.09 / 5.22 / 3.59 | 0.65 / 0.81 / 1.86 | 3.72 / 2.71 / 3.72 |
+| `mean3@0.5` | 0.8996 / 0.9018 / 0.9080 | 360.71 / 463.89 / 430.06 | 853.69 / 718.29 / 931.91 | 344.61 / 299.03 / 426.94 |
+| `mean3@0.6` | 0.8623 / 0.8638 / 0.8714 | 234.26 / 314.68 / 286.56 | 509.04 / 398.50 / 557.30 | 220.78 / 187.10 / 294.95 |
+| `mean3@0.7` | 0.8063 / 0.8127 / 0.8083 | 145.69 / 201.06 / 180.12 | 272.82 / 205.53 / 301.73 | 122.81 / 112.26 / 193.91 |
+| `mean3@0.8` | 0.7094 / 0.7177 / 0.7042 | 77.86 / 111.40 / 99.17 | 121.87 / 90.86 / 142.04 | 53.07 / 58.51 / 111.24 |
+| `mean3@0.85` | 0.6343 / 0.6416 / 0.6136 | 52.41 / 76.04 / 66.40 | 68.59 / 53.61 / 85.84 | 37.08 / 39.12 / 80.29 |
+| `mean3@0.9` | 0.5152 / 0.5135 / 0.4919 | 31.80 / 45.69 / 39.85 | 33.12 / 26.24 / 41.46 | 22.79 / 24.15 / 60.21 |
+| `mean3@0.95` | 0.3198 / 0.3078 / 0.2769 | 12.79 / 20.14 / 15.95 | 9.80 / 8.99 / 14.58 | 10.21 / 12.25 / 20.75 |
+| `mean3@0.99` | 0.0380 / 0.0236 / 0.0270 | 1.96 / 3.22 / 2.16 | 0.24 / 0.73 / 1.62 | 3.74 / 2.38 / 3.06 |
+| `mean5@0.5` | 0.8949 / 0.9013 / 0.9055 | 240.24 / 324.18 / 299.68 | 712.69 / 572.97 / 773.79 | 311.92 / 272.07 / 396.08 |
+| `mean5@0.6` | 0.8567 / 0.8613 / 0.8677 | 146.91 / 207.06 / 187.01 | 402.94 / 303.75 / 436.17 | 190.31 / 168.33 / 262.80 |
+| `mean5@0.7` | 0.7987 / 0.8063 / 0.7995 | 83.75 / 121.55 / 110.51 | 202.36 / 150.50 / 223.92 | 102.37 / 96.87 / 178.29 |
+| `mean5@0.8` | 0.6993 / 0.7062 / 0.6929 | 43.05 / 63.40 / 56.82 | 85.01 / 61.84 / 98.47 | 45.35 / 50.15 / 97.90 |
+| `mean5@0.85` | 0.6210 / 0.6289 / 0.6021 | 28.29 / 40.83 / 36.57 | 45.95 / 36.14 / 57.30 | 32.98 / 31.60 / 72.83 |
+| `mean5@0.9` | 0.5037 / 0.5012 / 0.4742 | 15.76 / 23.34 / 20.28 | 22.37 / 16.78 / 28.53 | 20.61 / 21.30 / 55.31 |
+| `mean5@0.95` | 0.3095 / 0.2938 / 0.2680 | 6.28 / 9.77 / 7.41 | 6.00 / 6.08 / 9.89 | 9.28 / 11.34 / 16.83 |
+| `mean5@0.99` | 0.0358 / 0.0209 / 0.0238 | 0.80 / 1.26 / 0.80 | 0.08 / 0.32 / 0.97 | 3.09 / 2.06 / 2.75 |
+| `max3@0.5` | 0.9121 / 0.9136 / 0.9188 | 669.44 / 810.18 / 741.15 | 1251.38 / 1108.45 / 1385.64 | 460.96 / 391.56 / 540.56 |
+| `max3@0.6` | 0.8738 / 0.8775 / 0.8817 | 475.19 / 590.81 / 526.70 | 811.25 / 686.14 / 905.76 | 296.65 / 255.14 / 376.25 |
+| `max3@0.7` | 0.8252 / 0.8260 / 0.8238 | 317.20 / 405.17 / 352.36 | 470.90 / 382.79 / 537.78 | 182.34 / 154.79 / 250.38 |
+| `max3@0.8` | 0.7320 / 0.7401 / 0.7263 | 189.53 / 249.14 / 209.03 | 229.90 / 179.94 / 262.45 | 88.45 / 84.71 / 153.09 |
+| `max3@0.85` | 0.6625 / 0.6674 / 0.6409 | 134.23 / 176.07 / 146.02 | 140.82 / 109.16 / 164.39 | 52.39 / 52.05 / 114.30 |
+| `max3@0.9` | 0.5488 / 0.5422 / 0.5155 | 84.98 / 111.06 / 90.16 | 74.34 / 55.88 / 86.16 | 32.66 / 34.02 / 74.84 |
+| `max3@0.95` | 0.3463 / 0.3279 / 0.2965 | 38.95 / 52.37 / 41.91 | 22.43 / 19.68 / 30.29 | 16.33 / 18.37 / 27.56 |
+| `max3@0.99` | 0.0459 / 0.0270 / 0.0299 | 5.75 / 9.47 / 6.15 | 1.54 / 2.02 / 3.64 | 4.42 / 2.72 / 4.42 |
+| `max5@0.5` | 0.9146 / 0.9151 / 0.9207 | 723.80 / 883.38 / 809.64 | 1362.81 / 1214.09 / 1511.11 | 503.95 / 417.73 / 579.87 |
+| `max5@0.6` | 0.8748 / 0.8778 / 0.8834 | 510.96 / 642.71 / 571.63 | 887.74 / 749.40 / 992.77 | 320.85 / 274.48 / 404.33 |
+| `max5@0.7` | 0.8255 / 0.8262 / 0.8240 | 339.71 / 438.18 / 378.57 | 515.19 / 416.23 / 588.20 | 200.27 / 168.67 / 264.51 |
+| `max5@0.8` | 0.7320 / 0.7401 / 0.7263 | 201.01 / 266.10 / 222.45 | 251.23 / 194.83 / 288.27 | 98.59 / 90.35 / 163.52 |
+| `max5@0.85` | 0.6625 / 0.6674 / 0.6409 | 141.43 / 187.61 / 155.49 | 151.71 / 118.48 / 178.54 | 56.34 / 55.31 / 122.64 |
+| `max5@0.9` | 0.5488 / 0.5422 / 0.5155 | 88.73 / 117.36 / 95.05 | 78.61 / 60.62 / 93.04 | 35.73 / 37.10 / 86.22 |
+| `max5@0.95` | 0.3463 / 0.3279 / 0.2965 | 40.33 / 54.96 / 43.19 | 23.91 / 20.75 / 32.50 | 16.83 / 18.89 / 29.20 |
+| `max5@0.99` | 0.0459 / 0.0270 / 0.0299 | 5.82 / 9.74 / 6.25 | 1.54 / 2.03 / 3.89 | 4.47 / 2.75 / 4.47 |
+| `vote2of3@0.5` | 0.8957 / 0.8991 / 0.9055 | 372.70 / 480.14 / 446.01 | 859.84 / 721.20 / 945.19 | 349.04 / 300.39 / 431.02 |
+| `vote2of3@0.6` | 0.8594 / 0.8623 / 0.8699 | 252.14 / 338.87 / 306.40 | 524.26 / 412.19 / 576.74 | 222.48 / 192.55 / 295.29 |
+| `vote2of3@0.7` | 0.8041 / 0.8110 / 0.8056 | 160.15 / 225.38 / 198.17 | 285.70 / 220.67 / 318.90 | 129.27 / 113.28 / 200.37 |
+| `vote2of3@0.8` | 0.7059 / 0.7126 / 0.7020 | 91.06 / 130.64 / 113.36 | 131.11 / 99.28 / 152.24 | 55.79 / 60.55 / 114.30 |
+| `vote2of3@0.85` | 0.6294 / 0.6372 / 0.6129 | 64.04 / 91.66 / 78.83 | 76.61 / 61.06 / 93.94 | 38.44 / 39.80 / 84.03 |
+| `vote2of3@0.9` | 0.5110 / 0.5123 / 0.4892 | 39.05 / 55.83 / 48.29 | 37.66 / 29.80 / 45.92 | 24.49 / 24.15 / 62.94 |
+| `vote2of3@0.95` | 0.3164 / 0.3039 / 0.2759 | 16.45 / 26.02 / 20.50 | 11.01 / 10.69 / 16.36 | 10.55 / 13.27 / 22.11 |
+| `vote2of3@0.99` | 0.0385 / 0.0231 / 0.0263 | 2.46 / 3.99 / 2.96 | 0.40 / 0.65 / 1.86 | 3.74 / 2.04 / 3.40 |
+| `vote3of5@0.5` | 0.8937 / 0.8979 / 0.9045 | 251.94 / 339.51 / 313.54 | 722.65 / 584.23 / 790.49 | 315.70 / 278.60 / 397.46 |
+| `vote3of5@0.6` | 0.8549 / 0.8584 / 0.8660 | 164.83 / 230.49 / 206.86 | 419.64 / 316.47 / 458.70 | 194.78 / 170.04 / 271.04 |
+| `vote3of5@0.7` | 0.7975 / 0.8041 / 0.7982 | 102.07 / 145.92 / 131.62 | 222.06 / 163.22 / 244.02 | 113.71 / 102.03 / 184.13 |
+| `vote3of5@0.8` | 0.6988 / 0.7045 / 0.6912 | 56.02 / 83.25 / 72.28 | 98.79 / 71.32 / 111.76 | 48.44 / 53.93 / 105.81 |
+| `vote3of5@0.85` | 0.6186 / 0.6267 / 0.6021 | 38.53 / 55.52 / 49.67 | 55.19 / 42.55 / 68.40 | 33.32 / 36.76 / 76.26 |
+| `vote3of5@0.9` | 0.5020 / 0.5012 / 0.4777 | 22.44 / 34.01 / 28.66 | 26.74 / 20.50 / 34.04 | 20.95 / 23.02 / 59.09 |
+| `vote3of5@0.95` | 0.3095 / 0.2936 / 0.2671 | 9.41 / 14.30 / 11.44 | 7.29 / 7.46 / 12.16 | 9.28 / 11.68 / 17.52 |
+| `vote3of5@0.99` | 0.0366 / 0.0214 / 0.0248 | 1.46 / 2.23 / 1.50 | 0.24 / 0.49 / 1.30 | 3.78 / 1.72 / 2.75 |
+
+</details>
+<!-- sentinel:report policy_points end -->
+
+<!-- sentinel:report policy_latency begin -->
+| Point | Hits | Median (s) | p10 (s) | p90 (s) | Seeds |
+| --- | --- | --- | --- | --- | --- |
+| `mean1@0.85` | 2699 / 2719 / 2611 | -0.40 / -0.30 / -0.30 | -0.60 / -0.60 / -0.60 | -0.10 / -0.10 / -0.10 | 0 / 1 / 2 |
+| `mean2@0.85` | 2622 / 2649 / 2534 | -0.30 / -0.30 / -0.30 | -0.50 / -0.50 / -0.50 | 0.00 / 0.00 / 0.00 | 0 / 1 / 2 |
+| `mean3@0.85` | 2584 / 2614 / 2500 | -0.20 / -0.20 / -0.20 | -0.40 / -0.40 / -0.40 | 0.10 / 0.00 / 0.10 | 0 / 1 / 2 |
+| `mean5@0.85` | 2530 / 2562 / 2453 | 0.00 / 0.00 / 0.00 | -0.30 / -0.30 / -0.30 | 0.20 / 0.20 / 0.20 | 0 / 1 / 2 |
+| `max3@0.85` | 2699 / 2719 / 2611 | -0.40 / -0.30 / -0.30 | -0.60 / -0.60 / -0.60 | -0.10 / -0.10 / -0.10 | 0 / 1 / 2 |
+| `max5@0.85` | 2699 / 2719 / 2611 | -0.40 / -0.30 / -0.30 | -0.60 / -0.60 / -0.60 | -0.10 / -0.10 / -0.10 | 0 / 1 / 2 |
+| `vote2of3@0.85` | 2564 / 2596 / 2497 | -0.30 / -0.30 / -0.20 | -0.50 / -0.50 / -0.50 | 0.00 / 0.00 / 0.00 | 0 / 1 / 2 |
+| `vote3of5@0.85` | 2520 / 2553 / 2453 | -0.20 / -0.20 / -0.10 | -0.40 / -0.40 / -0.40 | 0.10 / 0.10 / 0.10 | 0 / 1 / 2 |
+
+Latency is the first right-label firing minus the clip end, over hits; the dataset does not say where the word ends.
+
+Shorter smoothing fires earlier and costs false activations: at 0.85 the median latency is -0.40 / -0.30 / -0.30 s for `mean1` against 0.00 / 0.00 / 0.00 s for `mean5`, and the speech eval rate is 130.22 / 170.88 / 141.98 against 28.29 / 40.83 / 36.57 per scored hour (per seed).
+
+On test, `max3` and `max5` match `mean1` on hits at 0.85, 0.9, 0.95, 0.99 on every seed and differ at 0.5, 0.6, 0.7, 0.8 (by at most 129 clips): a max over the last n windows first crosses a threshold on the same window `mean1` does, so the first firing agrees, but when the cooldown ends it still holds windows from inside it and can fire where `mean1` does not. Their eval-half false-activation counts at 0.85 differ by 8 to 499 (max minus `mean1`, over both policies, the three subsets and the seeds).
+<!-- sentinel:report policy_latency end -->
+
 ## Install
 
 ```bash
@@ -782,6 +969,15 @@ uv run sentinel detection --split val --checkpoint checkpoints/best_seed0.pt --r
                                     # validation-split detection, filed as detection-val
 uv run sentinel select-threshold --config configs/music-unknown.yaml
                                     # apply the committed threshold rule to the six detection-val records
+uv run sentinel detection --policies --split val --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the trigger-policy grid on validation detection
+uv run sentinel false-activation --half dev --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid over MUSAN's dev halves, checked against the published run
+uv run sentinel select-policy       # apply the committed rule to the validation and dev records
+uv run sentinel false-activation --half eval --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid over MUSAN's eval halves, once the selection is committed
+uv run sentinel detection --policies --split test --checkpoint checkpoints/best_seed0.pt --runtime onnxruntime --onnx artifacts/dscnn_seed0.onnx --threads 16
+                                    # the grid on test detection, once the selection is committed
 ```
 
 `results/SHA256SUMS` covers every file under `results/`, `superseded/` included, and
@@ -820,6 +1016,8 @@ degrades on deployment, where every speaker is unseen. `splits.py` does not trus
 the property, it enforces it: speaker ids are parsed out of the filenames and
 disjointness across splits is asserted. A filename it cannot parse raises, because
 a silently wrong speaker id defeats the check that justifies the whole policy.
+
+**MUSAN speech and noise are split by file, with one recorder exception.** Sound Bible recorder attribution comes from the archive's LICENSE as written, which has one misaligned block, and files it can't attribute are excluded.
 
 **Clips are centre-padded, not end-padded.** Speech Commands clips are nominally
 one second but many are shorter. End-padding every short clip places the word at

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from sentinel_kws import cli, reporting, results
+from sentinel_kws import cli, policy_report, reporting, results
 from sentinel_kws.config import load_config
 from sentinel_kws.reporting import PENDING
 
@@ -190,6 +190,14 @@ def test_check_fails_on_an_edited_or_missing_figure_and_leaves_it_alone(workspac
     assert _report(readme, records, "--check") == 1
 
 
+def test_the_committed_frontier_is_the_one_the_committed_records_draw():
+    root = Path(__file__).parents[1]
+    committed = results.load_records(root / "results")
+    drawn = policy_report.frontier_svg(committed, load_config().eval.threshold_sweep)
+    on_disk = cli._read_text_keeping_newlines(root / cli.FRONTIER_PATH)[0]
+    assert on_disk == drawn, "run `uv run sentinel report` and commit docs/frontier.svg"
+
+
 def test_the_committed_figure_is_the_one_the_committed_records_draw():
     root = Path(__file__).parents[1]
     committed = results.load_records(root / "results")
@@ -208,7 +216,9 @@ def test_an_empty_records_directory_renders_every_cell_pending(workspace, sectio
     assert _report(readme, records) == 0
     text = readme.read_bytes().decode("utf-8")
     for name in sections:
-        if name in ("criteria_intervention", "criteria_follow_up", "heldout_note"):
+        fixed = ("criteria_intervention", "criteria_follow_up", "heldout_note",
+                 "policy_criteria")
+        if name in fixed:
             continue  # read the same with no records: the bars, and the split's count
         rendered = _inside(text, name).strip()
         if not rendered.startswith("|"):

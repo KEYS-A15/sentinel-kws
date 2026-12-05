@@ -46,6 +46,10 @@ from sentinel_kws.labels import LABELS, NUM_CLASSES
 #: Bumped when a row's shape changes.
 FORMAT = 1
 
+#: A policy-grid pass stores per-recording counts, not detections: at 64 points a
+#: detection list runs to tens of MB per seed.
+FORMAT_POLICY = 2
+
 #: The order of each detection's fields in a row: a list per detection rather than
 #: an object, because there are ~10^5 of them and the keys would dominate the file.
 DETECTION_FIELDS = ("label", "score", "timestamp")
@@ -101,6 +105,35 @@ def recording_row(
     }
 
 
+def policy_header(grid_version: str, threshold_labels: Sequence[str]) -> dict[str, Any]:
+    return {
+        "format": FORMAT_POLICY,
+        "grid_version": grid_version,
+        "thresholds": list(threshold_labels),
+    }
+
+
+def policy_row(
+    *,
+    name: str,
+    subset: str,
+    samples: int,
+    scored_seconds_by_policy: Mapping[str, float],
+    detections: Mapping[str, Mapping[str, Sequence[streaming.Detection]]],
+) -> dict[str, Any]:
+    """One recording's firings per policy, threshold and word."""
+    return {
+        "name": name,
+        "subset": subset,
+        "samples": int(samples),
+        "scored_seconds_by_policy": dict(scored_seconds_by_policy),
+        "counts": {
+            policy: {t: dict(Counter(d.label for d in fired)) for t, fired in swept.items()}
+            for policy, swept in detections.items()
+        },
+    }
+
+
 def encode(head: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bytes:
     lines = [json.dumps(line, sort_keys=True, separators=(",", ":")) for line in (head, *rows)]
     return gzip.compress(("\n".join(lines) + "\n").encode("utf-8"), mtime=0)
@@ -108,8 +141,11 @@ def encode(head: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> bytes:
 
 def decode(payload: bytes) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     head, *rows = (json.loads(line) for line in gzip.decompress(payload).splitlines())
-    if head.get("format") != FORMAT:
-        raise ValueError(f"detail format {head.get('format')!r}; this code reads {FORMAT}")
+    if head.get("format") not in (FORMAT, FORMAT_POLICY):
+        raise ValueError(
+            f"detail format {head.get('format')!r}; this code reads {FORMAT} and "
+            f"{FORMAT_POLICY}"
+        )
     return head, rows
 
 
@@ -163,6 +199,13 @@ def problems(directory: Path | str) -> tuple[str, ...]:
                 metrics,
                 [r for r in decode(payload)[1] if r["name"] in named],
             )
+        elif raw["kind"] == results.KIND_FALSE_ACTIVATION_POLICY.name:
+            named = set(metrics["audio_tracks"])
+            found += _policy_disagreements(
+                record_path.name,
+                metrics,
+                [r for r in decode(payload)[1] if r["name"] in named],
+            )
     for orphan in sorted(root.rglob(f"*{results.DETAIL_SUFFIX}")):
         if orphan.resolve() not in bound:
             found.append(
@@ -194,6 +237,32 @@ def _false_activation_disagreements(
                 f"{name} at threshold {threshold} counts {dict(expected)}; its detail "
                 f"has {dict(fired)}"
             )
+    return found
+
+
+def _policy_disagreements(
+    name: str, metrics: Mapping[str, Any], mine: Sequence[Mapping[str, Any]]
+) -> list[str]:
+    """Where a policy-grid record and the detail rows it covers disagree."""
+    found = []
+    if len(mine) != metrics["audio_files"]:
+        found.append(
+            f"{name} counts {metrics['audio_files']} file(s); its detail has {len(mine)}"
+        )
+    for policy, scored in metrics["scored_seconds_by_policy"].items():
+        added = math.fsum(r["scored_seconds_by_policy"][policy] for r in mine)
+        if not math.isclose(added, scored, rel_tol=1e-9):
+            found.append(f"{name} {policy} scored {scored} s; its detail sums to {added} s")
+        for threshold, by_word in metrics["labels_by_policy"][policy].items():
+            fired: Counter[str] = Counter()
+            for r in mine:
+                fired.update(r["counts"][policy][threshold])
+            expected = Counter({word: n for word, n in by_word.items() if n})
+            if fired != expected:
+                found.append(
+                    f"{name} {policy} at {threshold} counts {dict(expected)}; its detail "
+                    f"has {dict(fired)}"
+                )
     return found
 
 

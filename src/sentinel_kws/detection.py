@@ -42,7 +42,7 @@ numpy and the standard library only.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -181,6 +181,57 @@ def render(
     return out
 
 
+def _owner(
+    plan: DetectionPlan, stream: streaming.StreamConfig
+) -> Callable[[float], int | None]:
+    """The clip whose tolerance holds a timestamp, or None for a gap."""
+    starts = plan.starts()
+    tolerance = tolerance_samples(stream, plan.clip_samples)
+
+    def owner(t: float) -> int | None:
+        at = int(round(t * stream.sample_rate))
+        index = int(np.searchsorted(starts, at, side="left")) - 1
+        if index >= 0 and at <= starts[index] + tolerance:
+            return index
+        return None
+
+    return owner
+
+
+def gap_decisions(
+    plan: DetectionPlan,
+    times: np.ndarray,
+    stream: streaming.StreamConfig,
+    smoothing_windows: int,
+) -> int:
+    """Warm trigger decisions outside every tolerance, for a policy smoothing over
+    `smoothing_windows` on a stream laid out for `stream`."""
+    owner = _owner(plan, stream)
+    warm = np.asarray(times)[smoothing_windows - 1 :]
+    return sum(1 for t in warm if owner(float(t)) is None)
+
+
+def latencies(
+    plan: DetectionPlan,
+    stream: streaming.StreamConfig,
+    fired: Sequence[streaming.Detection],
+) -> list[float | None]:
+    """Per clip, the first right-label firing time minus the clip's end, in seconds;
+    None for a clip never hit.
+
+    The clip's end, not the word's: Speech Commands does not say where the word sits
+    inside its clip. A firing before the end is negative.
+    """
+    owner = _owner(plan, stream)
+    ends = (plan.starts() + plan.clip_samples) / stream.sample_rate
+    first: list[float | None] = [None] * len(plan.clip_keys)
+    for d in sorted(fired, key=lambda d: d.timestamp):
+        index = owner(d.timestamp)
+        if index is not None and first[index] is None and d.label == plan.labels[index]:
+            first[index] = float(d.timestamp - ends[index])
+    return first
+
+
 def score(
     plan: DetectionPlan,
     times: np.ndarray,
@@ -193,19 +244,9 @@ def score(
     those outside every tolerance window are the gap time firings are counted over.
     """
     rate = stream.sample_rate
-    starts = plan.starts()
     tolerance = tolerance_samples(stream, plan.clip_samples)
-
-    def owner(t: float) -> int | None:
-        """The clip whose tolerance holds timestamp `t`, or None for a gap."""
-        at = int(round(t * rate))
-        index = int(np.searchsorted(starts, at, side="left")) - 1
-        if index >= 0 and at <= starts[index] + tolerance:
-            return index
-        return None
-
-    decisions = np.asarray(times)[stream.smoothing_windows - 1 :]
-    outside = sum(1 for t in decisions if owner(float(t)) is None)
+    owner = _owner(plan, stream)
+    outside = gap_decisions(plan, times, stream, stream.smoothing_windows)
     clips_by_word = {w: plan.labels.count(w) for w in TARGET_WORDS}
 
     hits, substitutions, misses, in_tolerance, gap_fires, hits_by_word = (
