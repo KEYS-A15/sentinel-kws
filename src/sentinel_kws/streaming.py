@@ -330,16 +330,64 @@ def window_offsets(num_samples: int, config: StreamConfig) -> tuple[int, ...]:
     return tuple(range(0, num_samples - window + 1, hop))
 
 
-def window_times(num_samples: int, config: StreamConfig) -> tuple[float, ...]:
+def window_times(
+    num_samples: int, config: StreamConfig, start_sample: int = 0
+) -> tuple[float, ...]:
     """Timestamp of each window, taken at its **end**.
 
     The end of the window is when the daemon could first have scored it, so this
     is the timestamp a latency measurement must be referenced to.
+
+    `start_sample` is where these samples begin in a longer stream. It is added as an
+    integer, before the one division, so a stream scheduled in pieces gets bit for bit
+    the times of the same stream scheduled whole.
     """
-    end = config.window_samples
+    end = start_sample + config.window_samples
     return tuple(
         (offset + end) / config.sample_rate for offset in window_offsets(num_samples, config)
     )
+
+
+class Windower:
+    """A stream arriving in chunks, cut into the windows the whole stream would be.
+
+    It schedules with :func:`window_offsets` and :func:`window_times` on what it holds,
+    so there is no second copy of the windowing for a daemon to drift from. A replay is
+    the same object fed one chunk. Only the samples a later window still needs are kept.
+    """
+
+    def __init__(self, config: StreamConfig) -> None:
+        self._config = config
+        self.reset()
+
+    def reset(self) -> None:
+        """Drop the held samples and restart the clock: after a gap in the audio, the
+        samples either side of it must never share a window."""
+        self._held: np.ndarray | None = None
+        self._start = 0
+
+    def push(self, chunk: np.ndarray) -> list[tuple[np.ndarray, float]]:
+        """Every window `chunk` completes, oldest first, as `(samples, end time)`."""
+        samples = np.asarray(chunk)
+        if samples.ndim != 1:
+            raise ValueError(f"expected a 1-D chunk, got shape {samples.shape}")
+        if self._held is not None:
+            samples = np.concatenate([self._held, samples])
+        offsets = window_offsets(samples.size, self._config)
+        # Passed only when nonzero: a whole recording pushed at once is scheduled by
+        # exactly the call a replay has always made.
+        later = {"start_sample": self._start} if self._start else {}
+        times = window_times(samples.size, self._config, **later)
+        width = self._config.window_samples
+        windows = [
+            (samples[offset : offset + width], time)
+            for offset, time in zip(offsets, times, strict=True)
+        ]
+        used = len(offsets) * self._config.hop_samples
+        self._start += used
+        # A copy: the caller may reuse its buffer, and a view would pin a whole recording.
+        self._held = samples[used:].copy()
+        return windows
 
 
 def scored_seconds(num_samples: int, config: StreamConfig) -> float:

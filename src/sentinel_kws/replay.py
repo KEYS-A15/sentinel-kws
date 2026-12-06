@@ -82,11 +82,7 @@ def stream_config_from(config: Config) -> streaming.StreamConfig:
 def _check_waveform(
     waveform: np.ndarray, sample_rate: int, stream: streaming.StreamConfig
 ) -> None:
-    """`replay_waveform`'s input checks, for `window_posteriors`.
-
-    Duplicated rather than shared: `replay_waveform` is the latency harness and is
-    left byte-for-byte as it was measured.
-    """
+    """The checks both replays make on a recording before windowing it."""
     if waveform.ndim != 1:
         raise ValueError(f"expected a 1-D waveform, got shape {waveform.shape}")
     if sample_rate != stream.sample_rate:
@@ -95,6 +91,43 @@ def _check_waveform(
             f"stream.sample_rate ({stream.sample_rate}): replaying at the wrong "
             "rate changes the window size the daemon would actually use"
         )
+
+
+class WindowScorer:
+    """One window of audio to posteriors, through `mel_numpy` and a runtime.
+
+    The one front end of both replays and the live daemon. The filterbank is built once,
+    here, so no caller pays for it per window.
+    """
+
+    def __init__(
+        self, features: FeatureConfig, sample_rate: int, runtime: InferenceRuntime
+    ) -> None:
+        self._features = features
+        self._sample_rate = sample_rate
+        self._runtime = runtime
+        self._bank = mel_numpy.mel_filterbank(features, sample_rate)
+
+    def __call__(self, window: np.ndarray) -> np.ndarray:
+        spectrogram = mel_numpy.log_mel_spectrogram(
+            np.asarray(window, dtype=np.float32),
+            self._features,
+            self._sample_rate,
+            filterbank=self._bank,
+        )
+        return self._runtime.predict_posteriors(spectrogram)
+
+
+def decide(
+    window: np.ndarray,
+    timestamp: float,
+    scorer: WindowScorer,
+    policy: streaming.TriggerPolicy,
+) -> tuple[np.ndarray, streaming.Detection | None]:
+    """One window's posteriors and the trigger's decision on them: what the latency
+    harness times and what the live daemon does with each window."""
+    posteriors = scorer(window)
+    return posteriors, policy.update(posteriors, timestamp)
 
 
 def replay_waveform(
@@ -106,41 +139,25 @@ def replay_waveform(
 ) -> ReplayResult:
     """Run one recording through `mel_numpy`, `runtime`, and `TriggerPolicy.update`.
 
-    Window-by-window at `stream.hop_seconds`, scheduled by `streaming.window_offsets`
-    and `streaming.window_times` -- the exact functions the live daemon will call --
-    so an offline measurement over this file is a measurement of the daemon's actual
+    Windows come from `streaming.Windower`, fed the whole recording, and each goes
+    through :func:`decide` -- the two things the live daemon does with its audio -- so an
+    offline measurement over this file is a measurement of the daemon's actual
     behaviour, not of a parallel approximation of it.
 
-    One window's latency is timed from the start of its feature extraction through
-    the trigger's decision on it, inclusive of both: never `model.forward` alone,
-    which would miss the feature cost the live callback pays on every window.
+    One window's latency covers feature extraction, the runtime and the trigger's
+    decision, never `model.forward` alone. Cutting the window out of the recording is
+    outside the timer.
     """
-    if waveform.ndim != 1:
-        raise ValueError(f"expected a 1-D waveform, got shape {waveform.shape}")
-    if sample_rate != stream.sample_rate:
-        raise ValueError(
-            f"waveform sample_rate ({sample_rate}) does not match "
-            f"stream.sample_rate ({stream.sample_rate}): replaying at the wrong "
-            "rate changes the window size the daemon would actually use"
-        )
-
-    bank = mel_numpy.mel_filterbank(features, sample_rate)
-    offsets = streaming.window_offsets(waveform.size, stream)
-    times = streaming.window_times(waveform.size, stream)
+    _check_waveform(waveform, sample_rate, stream)
+    scorer = WindowScorer(features, sample_rate, runtime)
+    windows = streaming.Windower(stream).push(waveform)
 
     policy = streaming.TriggerPolicy(stream)
     detections: list[streaming.Detection] = []
     elapsed: list[float] = []
-    for offset, timestamp in zip(offsets, times, strict=True):
+    for window, timestamp in windows:
         start = time.perf_counter()
-        window = np.asarray(
-            waveform[offset : offset + stream.window_samples], dtype=np.float32
-        )
-        spectrogram = mel_numpy.log_mel_spectrogram(
-            window, features, sample_rate, filterbank=bank
-        )
-        posteriors = runtime.predict_posteriors(spectrogram)
-        detection = policy.update(posteriors, timestamp)
+        _, detection = decide(window, timestamp, scorer, policy)
         elapsed.append(time.perf_counter() - start)
         if detection is not None:
             detections.append(detection)
@@ -156,33 +173,19 @@ def window_posteriors(
 ) -> tuple[np.ndarray, np.ndarray]:
     """`(times, posteriors)` for every window of one recording: inference, no trigger.
 
-    The same windows, the same `mel_numpy` front end and the same runtime as
-    :func:`replay_waveform`, scheduled by the same `streaming` functions -- but the
-    posteriors are kept rather than fed to one policy and discarded. That is what
+    The same `streaming.Windower` and :class:`WindowScorer` as :func:`replay_waveform`,
+    but the posteriors are kept rather than fed to one policy and discarded. That is what
     lets a threshold sweep run inference once: the trigger is a pure function of
     posteriors and timestamps, so :func:`activations_by_threshold` can replay these
     at any number of thresholds without touching the model again.
 
-    `replay_waveform` is deliberately not rebuilt on top of this. Its timed region
-    covers the trigger's decision on each window, which is what the live callback
-    pays; splitting inference from the trigger there would time something the daemon
-    never does.
-
     `times` are seconds, each window's end, from `streaming.window_times`.
     """
     _check_waveform(waveform, sample_rate, stream)
-    bank = mel_numpy.mel_filterbank(features, sample_rate)
-    offsets = streaming.window_offsets(waveform.size, stream)
-    times = np.asarray(streaming.window_times(waveform.size, stream), dtype=np.float64)
-    vectors = []
-    for offset in offsets:
-        window = np.asarray(
-            waveform[offset : offset + stream.window_samples], dtype=np.float32
-        )
-        spectrogram = mel_numpy.log_mel_spectrogram(
-            window, features, sample_rate, filterbank=bank
-        )
-        vectors.append(runtime.predict_posteriors(spectrogram))
+    scorer = WindowScorer(features, sample_rate, runtime)
+    windows = streaming.Windower(stream).push(waveform)
+    times = np.asarray([t for _, t in windows], dtype=np.float64)
+    vectors = [scorer(window) for window, _ in windows]
     posteriors = (
         np.stack([np.asarray(v, dtype=np.float64) for v in vectors])
         if vectors
