@@ -3,10 +3,12 @@ replay's posteriors and detections exactly. Every posterior here is invented."""
 
 from __future__ import annotations
 
+import io
+
 import numpy as np
 import pytest
 
-from sentinel_kws import streaming
+from sentinel_kws import progress, streaming
 from sentinel_kws.config import load_config
 
 SAMPLE_RATE = 16000
@@ -49,3 +51,24 @@ def test_reset_restarts_the_clock_and_forgets_the_tail(stream):
     assert windower.push(np.zeros(stream.window_samples - 1)) == []
     ((_, t),) = windower.push(np.zeros(1))
     assert t == stream.window_seconds
+
+
+class _Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+def test_a_live_line_redraws_over_a_longer_one_and_stays_out_of_a_log():
+    screen = _Terminal()
+    line = progress.LiveLine(screen)
+    line.draw("a long status")
+    line.draw("short")
+    assert screen.getvalue().endswith("\rshort        ")
+    line.clear()
+    assert screen.getvalue().endswith("\r" + " " * len("short") + "\r")
+
+    log = io.StringIO()
+    quiet = progress.LiveLine(log)
+    quiet.draw("a status")
+    quiet.clear()
+    assert log.getvalue() == ""
