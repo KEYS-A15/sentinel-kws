@@ -2295,6 +2295,58 @@ def _cmd_report(args: argparse.Namespace) -> int:
 # --- parser -------------------------------------------------------------------
 
 
+# --- sentinel listen -------------------------------------------------------------
+
+
+def _cmd_listen(args: argparse.Namespace) -> int:
+    """The live daemon. It writes no record; see `live`."""
+    try:
+        return _listen(args)
+    except KeyboardInterrupt:
+        print("stopped.")
+        return 0
+
+
+def _listen(args: argparse.Namespace) -> int:
+    from sentinel_kws import live
+    from sentinel_kws.replay import stream_config_from
+
+    # Before the model loads, so a missing extra is reported at once.
+    try:
+        import sounddevice
+    except (ImportError, OSError) as error:
+        print(
+            f"error: the microphone needs sounddevice ({error}); install with "
+            "`uv sync --extra dev --extra train --extra onnx --extra mic`",
+            file=sys.stderr,
+        )
+        return 2
+    setup = _streaming_setup(args)
+    if setup is None:
+        return 2
+    config, _, _, runtime, _, _ = setup
+    stream = stream_config_from(config)
+    records = results.load_records(DEFAULT_RESULTS_DIR) if DEFAULT_RESULTS_DIR.is_dir() else ()
+    for line in live.policy_lines(stream, tuple(records)):
+        print(line, flush=True)
+    listener = live.Listener(config.features, stream, runtime)
+    try:
+        with live.microphone(
+            args.input_device, stream.sample_rate, stream.hop_samples, sounddevice
+        ) as (name, blocks):
+            print(f'listening on "{name}" (Ctrl+C to stop)', flush=True)
+            live.run(blocks, listener, sys.stdout)
+    except live.MicrophoneError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _device_choice(text: str) -> int | str:
+    """A device ID, or part of a device's name."""
+    return int(text) if text.isdigit() else text
+
+
 def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
@@ -2637,6 +2689,39 @@ def build_parser() -> argparse.ArgumentParser:
         "the committed selection record",
     )
     detection_cmd.set_defaults(handler=_cmd_detection)
+
+    listen = subparsers.add_parser(
+        "listen",
+        help="print commands heard on the microphone, through the same windowing, front "
+        "end, runtime and trigger as the measurements; writes no record",
+    )
+    listen.add_argument(
+        "--config", type=Path, default=None, help="config file (default: configs/base.yaml)"
+    )
+    listen.add_argument(
+        "--checkpoint", type=Path, required=True, help="the .pt naming the model"
+    )
+    listen.add_argument(
+        "--runtime", choices=("pytorch", "onnxruntime"), default="onnxruntime"
+    )
+    listen.add_argument(
+        "--onnx", type=Path, default=None, help="the .onnx export; required with "
+        "--runtime onnxruntime"
+    )
+    listen.add_argument("--threads", type=int, required=True, help="thread count to run with")
+    listen.add_argument(
+        "--input-device",
+        type=_device_choice,
+        default=None,
+        help="device ID or part of its name (default: the system's default input)",
+    )
+    listen.add_argument(
+        "--allow-config-drift",
+        action="store_true",
+        help="run even when the checkpoint's data, features or model section "
+        "disagrees with the config",
+    )
+    listen.set_defaults(handler=_cmd_listen)
 
     reproduce = subparsers.add_parser(
         "reproduce",
