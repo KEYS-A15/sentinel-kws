@@ -40,10 +40,9 @@ from sentinel_kws.data.wavio import int16_to_float32
 from sentinel_kws.labels import LABELS
 from sentinel_kws.policy_selection import point
 
-COMPARISON_URL = (
-    "https://github.com/KEYS-A15/sentinel-kws"
-    "#trigger-policy-does-any-aggregator-beat-mean5s-trade-off-frontier"
-)
+#: How the README's heading on the comparison begins. Named, not linked: a URL to it
+#: does not fit a terminal line.
+README_SECTION = "Trigger policy"
 
 #: Blocks held between the callback and the main thread: five seconds at a 0.1 s hop.
 _QUEUE_BLOCKS = 50
@@ -174,18 +173,17 @@ def policy_lines(
     label = policies.Policy(stream.aggregator, stream.smoothing_windows, stream.votes).label
     running = point(label, results.threshold_label(stream.threshold))
     first = f"policy {running}, {stream.cooldown_seconds:g} s cooldown"
+    section = f'README "{README_SECTION}"'
     found = [r for r in records if r.task == reporting.TASK_POLICY_SELECTION]
     if not found:
-        return first, f"no selection record found; the comparison: {COMPARISON_URL}"
+        return first, f"no selection record found; see {section}"
     metrics = found[0].metrics
     kept = point(metrics["selected_policy"], metrics["selected_threshold"])
     default = streaming.StreamConfig()
     timing = ("window_seconds", "hop_seconds", "cooldown_seconds")
     if running == kept and all(getattr(stream, f) == getattr(default, f) for f in timing):
-        return first, f"kept after the trigger-policy comparison: {COMPARISON_URL}"
-    return first, (
-        f"not the policy the trigger-policy comparison kept ({kept}): {COMPARISON_URL}"
-    )
+        return first, f"kept after the trigger-policy comparison: {section}"
+    return first, f"not the kept policy ({kept}): {section}"
 
 
 # --- the microphone -----------------------------------------------------------

@@ -262,26 +262,25 @@ def test_kept_is_printed_only_for_the_point_the_comparison_selected():
     running = streaming.StreamConfig()
     first, second = live.policy_lines(running, [_Selection()])
     assert first == "policy mean5@0.85, 1 s cooldown"
-    assert second == f"kept after the trigger-policy comparison: {live.COMPARISON_URL}"
+    assert second == 'kept after the trigger-policy comparison: README "Trigger policy"'
     for other in (
         streaming.StreamConfig(threshold=0.8),
-        streaming.StreamConfig(smoothing_windows=3),
+        streaming.StreamConfig(aggregator="vote", votes=3),
         streaming.StreamConfig(cooldown_seconds=0.5),
     ):
         line = live.policy_lines(other, [_Selection()])[1]
-        assert line.startswith("not the policy the trigger-policy comparison kept")
+        assert line.startswith("not the kept policy (mean5@0.85)")
     assert "no selection record" in live.policy_lines(running, [])[1]
 
 
-def test_the_link_is_the_readme_section_that_exists():
-    anchor = live.COMPARISON_URL.split("#")[1]
-    headings = [
-        line.lstrip("#").strip()
-        for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
-        if line.startswith("### ")
-    ]
-    slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).replace(" ", "-") for h in headings}
-    assert anchor in slugs
+def test_the_startup_lines_fit_80_columns_and_name_a_readme_section_that_exists():
+    running = streaming.StreamConfig()
+    other = streaming.StreamConfig(aggregator="vote", votes=3)
+    cases = ((running, [_Selection()]), (other, [_Selection()]), (running, []))
+    lines = [line for case in cases for line in live.policy_lines(*case)]
+    assert all(len(line) < 80 and "http" not in line for line in lines), lines
+    readme = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+    assert any(line.startswith(f"### {live.README_SECTION}:") for line in readme)
 
 
 def test_listen_requires_threads_and_has_no_way_to_write_a_record(capsys):
