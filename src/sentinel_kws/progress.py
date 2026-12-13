@@ -70,6 +70,29 @@ def _duration(seconds: float) -> str:
     return f"{hours}h{minutes:02d}m" if hours else f"{minutes}m{seconds:02d}s"
 
 
+class LiveLine:
+    """One line of a terminal, redrawn in place. Does nothing on a stream nobody watches."""
+
+    def __init__(self, stream: TextIO) -> None:
+        self.stream = stream
+        self.live = interactive(stream)
+        self._width = 0
+
+    def draw(self, text: str) -> None:
+        if not self.live:
+            return
+        text = text[: shutil.get_terminal_size().columns - 1]
+        self.stream.write("\r" + text.ljust(self._width))
+        self._width = len(text)
+        self.stream.flush()
+
+    def clear(self) -> None:
+        """Blank the line and return to its start, so ordinary output can take it."""
+        if self.live and self._width:
+            self.stream.write("\r" + " " * self._width + "\r")
+            self._width = 0
+
+
 class Progress:
     """`label  done/total unit  pct% [#####-----]  ETA 3m12s`, kept on one line.
 
@@ -89,12 +112,12 @@ class Progress:
     ) -> None:
         self.label, self.total, self.unit, self.scale = label, total, unit, scale
         self.stream = sys.stdout if stream is None else stream
-        self.live = interactive(self.stream)
+        self._line = LiveLine(self.stream)
+        self.live = self._line.live
         self._every = redraw_every if self.live else plain_every
         self._done = 0.0
         self._start: tuple[float, float] | None = None
         self._next = 0.0
-        self._width = 0
         self._drawn: float | None = None
         self._started = time.monotonic()
 
@@ -144,22 +167,14 @@ class Progress:
         self._drawn = self._done
         text = self.line(now)
         if self.live:
-            columns = shutil.get_terminal_size().columns - 1
-            text = text[:columns]
-            self.stream.write("\r" + text.ljust(self._width))
-            self._width = len(text)
+            self._line.draw(text)
         else:
             self.stream.write(text + "\n")
-        self.stream.flush()
-
-    def _clear(self) -> None:
-        if self.live and self._width:
-            self.stream.write("\r" + " " * self._width + "\r")
-            self._width = 0
+            self.stream.flush()
 
     def write(self, text: str) -> None:
         """Print `text` as its own line above the bar, then redraw the bar."""
-        self._clear()
+        self._line.clear()
         self.stream.write(text + "\n")
         if self.live:
             self._draw(time.monotonic())
@@ -170,7 +185,7 @@ class Progress:
         """Leave the final state on its own line, in both modes, once."""
         if not self.live and self._drawn == self._done:
             return
-        self._clear()
+        self._line.clear()
         self.stream.write(self.line(time.monotonic()) + "\n")
         self.stream.flush()
 

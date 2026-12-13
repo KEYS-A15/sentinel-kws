@@ -1588,7 +1588,7 @@ def threshold_selection(records: Iterable[ResultRecord], variants: Sequence[str]
 
 _ANCHOR_ACCURACY = "#classification-accuracy-12-class-speaker-disjoint-test-split"
 _ANCHOR_FALSE_ACTIVATION = "#false-activations-on-continuous-non-command-audio"
-_ANCHOR_LATENCY = "#end-to-end-streaming-latency"
+_ANCHOR_LATENCY = "#per-window-replay-latency"
 _ANCHOR_SELECTION = "#follow-up-one-threshold-per-model-chosen-on-validation"
 _ANCHOR_OUTCOME = "#outcome-music-as-_unknown_-is-not-adopted"
 
@@ -1755,8 +1755,8 @@ def headline(records: Iterable[ResultRecord]) -> str:
                 f"{_cell(group, 'p99_ms', 2, 'mean')} ms")
 
     lines.append(
-        f"- **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime "
-        f"{timing(onnx)} against PyTorch {timing(torch)}, on "
+        "- **Latency per window in replay, features through trigger, p50 / p99:** "
+        f"ONNX Runtime {timing(onnx)} against PyTorch {timing(torch)}, on "
         f"{_cell((*onnx, *torch), '@device')}, {_cell((*onnx, *torch), '@threads')} "
         f"threads, one run each. [Table]({_ANCHOR_LATENCY})"
     )

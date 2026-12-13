@@ -152,9 +152,12 @@ GPU execution is **not** assumed faster. At batch 1 with a model this small, ker
 launch overhead and host-to-device copies routinely exceed the compute, so ONNX
 Runtime on CPU beating CUDA is a normal outcome, not an anomaly to explain away.
 
-Latency is measured **end to end**, from microphone callback to detection, feature
-extraction included. Never `model.forward` in isolation. Every latency record names
-the device, the runtime version and the thread count.
+Latency is never `model.forward` in isolation; feature extraction is always inside it.
+The committed latency records are per window in offline replay, **not** microphone
+callback to detection: no record measures that yet, and nothing may say one does.
+Records from commit `5a64174` on time features, runtime and trigger, with the window
+slice outside the timer; earlier ones had the slice, a view, inside it. Every latency
+record names the device, the runtime version and the thread count.
 
 ## Working agreements
 

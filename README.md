@@ -8,7 +8,7 @@ command.
 - **Accuracy, twelve-class:** 0.9456 on the speaker-disjoint test split, 95% interval [0.9411, 0.9501] over 3 seeds. [Table](#classification-accuracy-12-class-speaker-disjoint-test-split)
 - **Streaming detection at 0.85:** the trigger hits 0.6021–0.6289 of 4074 test commands played as one continuous stream, against 0.9453–0.9541 command-only accuracy on the same clips in isolation, so the trigger policy, not the classifier, is where most detections are lost. [Table](#false-activations-on-continuous-non-command-audio)
 - **False activations at 0.85, MUSAN:** 26.65–40.90 per scored hour on speech (60.29 h scored) and 35.10–74.49 on music (42.37 h scored); music fires more than speech on 2 of 3 seeds. [Table](#false-activations-on-continuous-non-command-audio)
-- **Latency, end to end with feature extraction, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#end-to-end-streaming-latency)
+- **Latency per window in replay, features through trigger, p50 / p99:** ONNX Runtime 1.30.0: 0.57 / 0.96 ms against PyTorch 2.14.0+cpu: 1.68 / 2.50 ms, on AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, 16 threads, one run each. [Table](#per-window-replay-latency)
 - Reproduction: seed 0 reproduced bit-for-bit between 2026-09-13 (commit 7e58d92) and 2026-10-03 (commit 347c1d5). [Records](#classification-accuracy-12-class-speaker-disjoint-test-split)
 <!-- sentinel:report headline end -->
 
@@ -62,7 +62,7 @@ says why.
 | Evaluation (SNR sweep, held-out noise, whole-pool rejection pass) | Implemented, tested |
 | ONNX export and parity check | Implemented, tested |
 | Offline replay (latency harness, same trigger state machine) | Implemented, tested |
-| Streaming daemon | Not started |
+| Streaming daemon (`sentinel listen`) | Implemented; tested without a microphone |
 | False-activation measurement (MUSAN, threshold sweep) | Implemented, tested, measured |
 | Detection rate on command audio, per threshold | Implemented, tested, measured |
 | MUSAN music as `_unknown_` (artist split, retrain) | Measured; verdicts under [Music as `_unknown_`](#music-as-_unknown_-passfail-fixed-before-retraining) |
@@ -154,10 +154,16 @@ failing parity check is a finding, not something the tolerance is loosened aroun
 | DS-CNN [music0.25] | 0 / 1 / 2 | 0.000005 / 0.000004 | 11 | opset 17, tolerance 0.001, checkpoint checkpoints\best_seed0-music0.25.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed1-music0.25.pt / opset 17, tolerance 0.001, checkpoint checkpoints\best_seed2-music0.25.pt | 2abc2dd | export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed0_20261025.json / export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed1_20261025.json / export-parity-music0-25_onnxruntime-cpu_amd64-family-26-model-68-stepping-0-authenticamd_seed2_20261025.json |
 <!-- sentinel:report export_parity end -->
 
-### End-to-end streaming latency
+### Per-window replay latency
 
-Measured from microphone callback to detection, feature extraction included —
-never `model.forward` in isolation.
+Measured per window in offline replay of synthetic audio (`replay.replay_waveform`):
+feature extraction, the runtime and the trigger's decision, never `model.forward` in
+isolation. This is not microphone-to-detection latency. No audio device, block
+buffering or queueing is in it, and that has not been measured.
+
+Records from commit `5a64174` on time features, runtime and trigger, with the window
+slice outside the timer. Records from earlier commits had the slice, a view of the
+recording, inside it. Each row's record names its commit.
 
 <!-- sentinel:report latency begin -->
 | Runtime | Device | Threads | Runtime version | p50 (ms) | p95 (ms) | p99 (ms) | Source |
@@ -940,6 +946,9 @@ uv sync --extra dev --extra onnx    # onnx + onnxruntime
 uv sync --extra dev --extra mic     # sounddevice, for the live daemon
 ```
 
+`sentinel listen` loads a checkpoint and its export, so it needs all of them at once:
+`uv sync --extra dev --extra train --extra onnx --extra mic`.
+
 `torch` and `torchaudio` are pinned to `https://download.pytorch.org/whl/cpu` in
 `[tool.uv.sources]`, so `--extra train` does not pull several gigabytes of CUDA
 wheels onto a CPU-first project.
@@ -950,6 +959,8 @@ wheels onto a CPU-first project.
 uv run pytest                      # tests
 uv run ruff check src tests        # lint
 uv run sentinel --help             # CLI entry point
+uv run sentinel listen --checkpoint checkpoints/best_seed0.pt --onnx artifacts/dscnn_seed0.onnx --threads 1
+                                    # live microphone: one line per command heard
 uv run sentinel report             # re-render the README tables from results/
 uv run sentinel report --check     # exit 1, with a diff, if they are stale
 uv run sentinel checksum           # regenerate results/SHA256SUMS
@@ -1002,7 +1013,14 @@ build_cache(splits, "data/cache", config.data.sample_rate, config.data.clip_samp
 
 `build_cache` is idempotent, so it can sit unconditionally at the top of a job.
 
-Dataset, training, evaluation and daemon subcommands arrive with their phases.
+`sentinel listen` is a demo: it writes no record and measures nothing. It runs the
+windowing, front end, runtime and trigger of the replay, and tests feed it audio in
+callback-sized chunks and require replay's posteriors and detections exactly. That
+covers everything after the audio arrives, not the microphone, the room or the OS's
+resampling, so no rate above is a claim about a live session. It asks the device for
+16 kHz and does not resample. If a device refuses, it lists the inputs by host API with
+a probe of each: MME and DirectSound usually resample in the OS, WASAPI shared mode
+usually does not (`--input-device ID`).
 
 ## Design notes
 
